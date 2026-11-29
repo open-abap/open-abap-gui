@@ -174,7 +174,8 @@ CLASS zcl_gg_shell IMPLEMENTATION.
       'sessions.push(session);' && ` ` &&
       'return session;' && ` ` &&
       '}' && ` ` &&
-      'function removeSession(session) {' && ` ` &&
+      'function removeSession(session) {' && ` `.
+    rv_text = rv_text &&
       'var index = sessions.indexOf(session);' && ` ` &&
       'if (index < 0) {' && ` ` &&
       'return;' && ` ` &&
@@ -214,7 +215,8 @@ CLASS zcl_gg_shell IMPLEMENTATION.
       'before the host named it wait, or each would open another. */' && ` ` &&
       'if (session.window === NEW_WINDOW && session.opening) {' && ` ` &&
       'return session.opening.then(function () {' && ` ` &&
-      'return request(session, value, init);' && ` ` &&
+      'return request(session, value, init);' && ` `.
+    rv_text = rv_text &&
       '});' && ` ` &&
       '}' && ` ` &&
       'init = init || {};' && ` ` &&
@@ -254,7 +256,8 @@ CLASS zcl_gg_shell IMPLEMENTATION.
       '}, function (error) {' && ` ` &&
       'removeSession(created);' && ` ` &&
       '/* The host opened the window already; end it there as well, or the host counts' && ` ` &&
-      'a session the rail does not show, and lets the last one shown end. */' && ` ` &&
+      'a session the rail does not show, and lets the last one shown end. */' && ` `.
+    rv_text = rv_text &&
       'fetch(BASE + "/transaction", {method: "POST", headers: {"x-gg-window": created.window},' && ` ` &&
       'body: new URLSearchParams({session: "end"})}).catch(function () {' && ` ` &&
       'return undefined;' && ` ` &&
@@ -294,7 +297,8 @@ CLASS zcl_gg_shell IMPLEMENTATION.
       'function install(session) {' && ` ` &&
       'var win = session.frame.contentWindow;' && ` ` &&
       'if (!session.handlers) {' && ` ` &&
-      'session.handlers = {' && ` ` &&
+      'session.handlers = {' && ` `.
+    rv_text = rv_text &&
       'click: function (event) { handleClick(session, event); },' && ` ` &&
       'submit: function (event) { handleSubmit(session, event); },' && ` ` &&
       'load: function (event) { relay(session, event.target); }' && ` ` &&
@@ -334,7 +338,8 @@ CLASS zcl_gg_shell IMPLEMENTATION.
       'function relay(session, nested) {' && ` ` &&
       'if (!isElement(nested) || nested.tagName !== "IFRAME") {' && ` ` &&
       'return;' && ` ` &&
-      '}' && ` ` &&
+      '}' && ` `.
+    rv_text = rv_text &&
       'try {' && ` ` &&
       'var nestedWin = nested.contentWindow;' && ` ` &&
       'if (!nestedWin || !nestedWin.document) {' && ` ` &&
@@ -374,7 +379,8 @@ CLASS zcl_gg_shell IMPLEMENTATION.
       'page''s origin, is the browser''s to follow. */' && ` ` &&
       'if (link.hasAttribute("download") || !/^(https?|file):$/.test(url.protocol) || !sameSite(url)) {' && ` ` &&
       'return;' && ` ` &&
-      '}' && ` ` &&
+      '}' && ` `.
+    rv_text = rv_text &&
       'event.preventDefault();' && ` ` &&
       'request(session, route(url));' && ` ` &&
       '}' && ` ` &&
@@ -414,7 +420,8 @@ CLASS zcl_gg_shell IMPLEMENTATION.
       'sessions.forEach(function (session) {' && ` ` &&
       'var label = session.tcode || session.title || "Session";' && ` ` &&
       'var item = document.createElement("li");' && ` ` &&
-      'item.className = "gg-rail-item" + (session === active ? " gg-rail-item--active" : "");' && ` ` &&
+      'item.className = "gg-rail-item" + (session === active ? " gg-rail-item--active" : "");' && ` `.
+    rv_text = rv_text &&
       'var select = document.createElement("button");' && ` ` &&
       'select.type = "button";' && ` ` &&
       'select.className = "gg-rail-select";' && ` ` &&
@@ -454,7 +461,8 @@ CLASS zcl_gg_shell IMPLEMENTATION.
       '}' && ` ` &&
       'return null;' && ` ` &&
       '}' && ` ` &&
-      'function collapsed() {' && ` ` &&
+      'function collapsed() {' && ` `.
+    rv_text = rv_text &&
       'try {' && ` ` &&
       'return window.localStorage.getItem(COLLAPSED_KEY) === "1";' && ` ` &&
       '} catch (error) {' && ` ` &&
@@ -494,7 +502,8 @@ CLASS zcl_gg_shell IMPLEMENTATION.
       'return;' && ` ` &&
       '}' && ` ` &&
       'var select = event.target.closest("[data-session]");' && ` ` &&
-      'if (select) {' && ` ` &&
+      'if (select) {' && ` `.
+    rv_text = rv_text &&
       'activate(byKey(select.getAttribute("data-session")));' && ` ` &&
       'return;' && ` ` &&
       '}' && ` ` &&
@@ -534,7 +543,8 @@ CLASS zcl_gg_shell IMPLEMENTATION.
       '})[0];' && ` ` &&
       'if (!named) {' && ` ` &&
       'return;' && ` ` &&
-      '}' && ` ` &&
+      '}' && ` `.
+    rv_text = rv_text &&
       'try {' && ` ` &&
       'fetch(BASE + "/transaction", {method: "POST", keepalive: true, headers: {"x-gg-window": named.window},' && ` ` &&
       'body: new URLSearchParams({session: "close"})}).catch(function () {' && ` ` &&
