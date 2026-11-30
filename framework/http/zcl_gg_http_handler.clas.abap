@@ -1268,18 +1268,13 @@ CLASS zcl_gg_http_handler IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD send_runtime_response.
-    DATA ls_message TYPE zif_gg_session_types_v1=>ty_message.
-
 * A program the user started from the workbench has ended, so the user is
 * back at the workbench, with the program's last message.
     IF is_response-valid = abap_true AND is_response-ended = abap_true.
       zcl_gg_host_runtime=>close( is_response-session_id ).
-      READ TABLE is_response-messages INTO ls_message INDEX lines( is_response-messages ).
       send_html(
         server  = server
-        iv_html = zcl_gg_workbench=>render_message(
-                    iv_message = ls_message-text
-                    iv_type    = ls_message-type ) ).
+        iv_html = zcl_gg_workbench=>render_message( is_response-messages ) ).
     ELSEIF is_response-valid = abap_true.
 * The session shell lists the GUI session under the program on screen, which
 * changes with CALL TRANSACTION, SUBMIT and the return from them.

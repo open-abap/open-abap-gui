@@ -89,6 +89,15 @@ export async function openExample(page, host, number) {
   await expect(page.locator("[data-page-kind]")).toHaveCount(1);
 }
 
+// A program that has ended after its first run, with no selection screen and
+// no list, leaves the user on the workbench it was started from (decision 15).
+export async function openEndedExample(page, host, number) {
+  const id = String(number).padStart(3, "0");
+  const response = await page.goto(`${host.baseUrl}/ZCL_GG_EX_${id}`);
+  expect(response?.status()).toBe(200);
+  await expectWorkbench(page);
+}
+
 // Search help bubbles are revealed only while their field has focus, so a test
 // has to put the cursor in the field before it can press the bubble.
 export async function clickHelp(page, fieldName, helpName) {

@@ -1,7 +1,7 @@
-import {test, expect, openExample, submit, expectPageKind} from "../fixtures.mjs";
+import {test, openEndedExample} from "../fixtures.mjs";
 
-test(`ZCL_GG_EX_027 — executes a named selection-screen report`, async ({page, host}) => {
-  await openExample(page, host, 27);
-  await expectPageKind(page, "LIST");
-  await expect(page.locator(".gg-list-line")).toHaveCount(0);
+// The selection screen is a named one and is never called, and nothing is
+// written: the program ends at once (decision 15).
+test(`ZCL_GG_EX_027 — a named selection screen nobody calls, the program has ended`, async ({page, host}) => {
+  await openEndedExample(page, host, 27);
 });
