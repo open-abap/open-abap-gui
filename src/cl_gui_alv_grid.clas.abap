@@ -53,7 +53,7 @@ CLASS cl_gui_alv_grid DEFINITION PUBLIC INHERITING FROM cl_gui_alv_grid_base GLO
         i_bypassing_buffer   TYPE abap_bool OPTIONAL
         i_consistency_check  TYPE abap_bool OPTIONAL
         i_structure_name     TYPE any OPTIONAL
-        is_variant           TYPE disvariant OPTIONAL
+        VALUE(is_variant)    TYPE disvariant OPTIONAL
         i_save               TYPE c OPTIONAL
         i_default            TYPE abap_bool DEFAULT abap_true
         is_layout            TYPE any OPTIONAL
@@ -509,12 +509,12 @@ CLASS cl_gui_alv_grid DEFINITION PUBLIC INHERITING FROM cl_gui_alv_grid_base GLO
     METHODS is_application_event REDEFINITION.
     DATA mt_outtab TYPE REF TO data.
     DATA mt_toolbar TYPE ttb_button.
-
-  PRIVATE SECTION.
     DATA mt_f4 TYPE lvc_t_f4.
     DATA m_cl_variant TYPE REF TO cl_alv_variant.
     DATA mt_hyperlinks TYPE lvc_t_hype.
     DATA m_init_toolbar TYPE c LENGTH 1.
+
+  PRIVATE SECTION.
     TYPES: BEGIN OF ty_html_cell,
              fieldname       TYPE lvc_fname,
              text            TYPE string,
