@@ -11,6 +11,11 @@ CLASS zcl_gg_system_table_data DEFINITION PUBLIC FINAL CREATE PUBLIC.
     CONSTANTS max_rows TYPE i VALUE 100.
 
   PRIVATE SECTION.
+    METHODS fixed_values
+      IMPORTING
+        iv_data_element  TYPE string
+      RETURNING
+        VALUE(rt_values) TYPE zif_gg_system_types_v1=>ty_ddic_fixed_values.
     METHODS internal_values
       IMPORTING
         is_row           TYPE zsflight
@@ -61,11 +66,33 @@ CLASS zcl_gg_system_table_data IMPLEMENTATION.
     rt_names = VALUE string_table( ( `ZSFLIGHT` ) ).
   ENDMETHOD.
 
+  METHOD fixed_values.
+    DATA lo_type TYPE REF TO cl_abap_typedescr.
+    DATA lo_element TYPE REF TO cl_abap_elemdescr.
+
+    IF iv_data_element IS INITIAL.
+      RETURN.
+    ENDIF.
+    cl_abap_typedescr=>describe_by_name(
+      EXPORTING
+        p_name         = iv_data_element
+      RECEIVING
+        p_descr_ref    = lo_type
+      EXCEPTIONS
+        type_not_found = 1
+        OTHERS         = 2 ).
+    IF sy-subrc <> 0 OR lo_type->kind <> cl_abap_typedescr=>kind_elem OR lo_type->is_ddic_type( ) = abap_false.
+      RETURN.
+    ENDIF.
+    lo_element ?= lo_type.
+    LOOP AT lo_element->get_ddic_fixed_values( ) INTO DATA(ls_fixed).
+      APPEND VALUE #( value = ls_fixed-low description = ls_fixed-ddtext ) TO rt_values.
+    ENDLOOP.
+  ENDMETHOD.
+
   METHOD zif_gg_table_data_service_v1~get_fields.
-* The fields are the ones RTTS describes for the table. The dictionary
-* fixture only adds what the table's metadata does not carry, such as the
-* texts and the search help of fields without a data element.
-    DATA(lo_dictionary) = NEW zcl_gg_system_dictionary( ).
+* The fields are the ones RTTS describes for the table; a field typed with a
+* data element also carries the fixed values of that element's domain.
     DATA lo_type TYPE REF TO cl_abap_typedescr.
     DATA lo_struct TYPE REF TO cl_abap_structdescr.
     DATA lt_ddic TYPE ddfields.
@@ -100,9 +127,6 @@ CLASS zcl_gg_system_table_data IMPLEMENTATION.
     IF lt_ddic IS INITIAL.
       RETURN.
     ENDIF.
-    DATA(ls_object) = lo_dictionary->zif_gg_dictionary_service_v1~get_object(
-      iv_object_type = zif_gg_system_types_v1=>ddic_table
-      iv_name        = lv_table_name ).
     LOOP AT lt_ddic INTO DATA(ls_ddic).
       ls_field = VALUE #(
         position     = ls_ddic-position
@@ -113,21 +137,8 @@ CLASS zcl_gg_system_table_data IMPLEMENTATION.
         int_type     = ls_ddic-inttype
         length       = ls_ddic-leng
         decimals     = ls_ddic-decimals
-        check_table  = ls_ddic-checktable
         description  = ls_ddic-fieldtext ).
-      READ TABLE ls_object-fields INTO DATA(ls_known) WITH KEY name = ls_field-name.
-      IF sy-subrc = 0.
-        IF ls_field-data_element IS INITIAL.
-          ls_field-data_element = ls_known-data_element.
-        ENDIF.
-        IF ls_field-check_table IS INITIAL.
-          ls_field-check_table = ls_known-check_table.
-        ENDIF.
-        IF ls_field-description IS INITIAL.
-          ls_field-description = ls_known-description.
-        ENDIF.
-        ls_field-search_help = ls_known-search_help.
-      ENDIF.
+      ls_field-fixed_values = fixed_values( ls_field-data_element ).
       APPEND ls_field TO rt_fields.
     ENDLOOP.
   ENDMETHOD.

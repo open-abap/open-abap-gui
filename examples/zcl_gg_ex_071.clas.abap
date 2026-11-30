@@ -39,7 +39,7 @@ CLASS zcl_gg_ex_071 IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD zif_gg_report_v1~build_screen.
-    io_builder->add_listbox( VALUE #( name = 'P_CAR' text = 'Carrier' data_type = VALUE #( typ = 'C' length = 3 visible_length = 12 ) default = 'AA' ucomm = 'CARRIER' ) ).
+    io_builder->add_listbox( VALUE #( name = 'P_CAR' text = 'Carrier' data_type = VALUE #( rollname = 'ZGG_CARRID' typ = 'C' length = 3 visible_length = 12 ) default = 'AA' ucomm = 'CARRIER' ) ).
     io_builder->add_listbox( VALUE #( name = 'P_CON' text = 'Connection' data_type = VALUE #( typ = 'C' length = 5 visible_length = 12 ) ) ).
   ENDMETHOD.
 

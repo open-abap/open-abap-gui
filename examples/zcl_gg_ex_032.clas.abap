@@ -37,7 +37,7 @@ CLASS zcl_gg_ex_032 IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD zif_gg_report_v1~build_screen.
-    io_builder->add_select_option( VALUE #( name = 'S_CARR' text = 'Carrier' data_type = VALUE #( typ = 'C' length = 3 ) ) ).
+    io_builder->add_select_option( VALUE #( name = 'S_CARR' text = 'Carrier' data_type = VALUE #( rollname = 'ZGG_CARRID' typ = 'C' length = 3 ) ) ).
   ENDMETHOD.
 
   METHOD zif_gg_report_v1~initialization.

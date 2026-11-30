@@ -41,7 +41,7 @@ CLASS zcl_gg_ex_074 IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD zif_gg_report_v1~build_screen.
-    io_builder->add_select_option( VALUE #( name = 'S_MUL' text = 'Multiple carriers' data_type = VALUE #( typ = 'C' length = 3 ) no_extension = abap_true value_help = abap_true ) ).
+    io_builder->add_select_option( VALUE #( name = 'S_MUL' text = 'Multiple carriers' data_type = VALUE #( rollname = 'ZGG_CARRID' typ = 'C' length = 3 ) no_extension = abap_true value_help = abap_true ) ).
     io_builder->add_parameter( VALUE #( name = 'P_REQ' text = 'Required value' data_type = VALUE #( typ = 'C' length = 20 ) obligatory = abap_true ) ).
   ENDMETHOD.
 

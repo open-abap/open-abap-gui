@@ -52,7 +52,7 @@ CLASS zcl_gg_ex_080 IMPLEMENTATION.
     io_builder->add_radiobutton( VALUE #( name = 'P_RAD1' text = 'First option' radio_group = 'VG1' default = abap_true ) ).
     io_builder->add_radiobutton( VALUE #( name = 'P_RAD2' text = 'Second option' radio_group = 'VG1' ) ).
     io_builder->end_block( ).
-    io_builder->add_select_option( VALUE #( name = 'S_END' text = 'End range' data_type = VALUE #( typ = 'C' length = 3 ) default = VALUE #( sign = 'I' option = 'EQ' low = 'AA' ) ) ).
+    io_builder->add_select_option( VALUE #( name = 'S_END' text = 'End range' data_type = VALUE #( rollname = 'ZGG_CARRID' typ = 'C' length = 3 ) default = VALUE #( sign = 'I' option = 'EQ' low = 'AA' ) ) ).
     io_builder->add_parameter( VALUE #( name = 'P_REQ' text = 'Required value' data_type = VALUE #( typ = 'C' length = 20 ) obligatory = abap_true ) ).
   ENDMETHOD.
 

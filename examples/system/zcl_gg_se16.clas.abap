@@ -186,7 +186,7 @@ CLASS zcl_gg_se16 IMPLEMENTATION.
                                         fixed_values = operator_values( ) ) ).
       io_builder->add_input_field( VALUE #( control    = VALUE #( name = |P_T{ iv_index }_LOW{ lv_position }| position = VALUE #( row = lv_row column = 396 width = 110 ) )
                                             data_type  = VALUE #( typ = ls_field-int_type length = ls_field-length decimals = ls_field-decimals )
-                                            value_help = xsdbool( ls_field-search_help IS NOT INITIAL )
+                                            value_help = xsdbool( ls_field-fixed_values IS NOT INITIAL )
                                             uppercase  = abap_true ) ).
       io_builder->add_input_field( VALUE #( control   = VALUE #( name = |P_T{ iv_index }_HIGH{ lv_position }| position = VALUE #( row = lv_row column = 546 width = 110 ) )
                                             data_type = VALUE #( typ = ls_field-int_type length = ls_field-length decimals = ls_field-decimals )
@@ -478,7 +478,6 @@ CLASS zcl_gg_se16 IMPLEMENTATION.
 
   METHOD zif_gg_dynpro_v1~process_on_value_request.
     DATA(lo_service) = NEW zcl_gg_system_table_data( ).
-    DATA(lo_dictionary) = NEW zcl_gg_system_dictionary( ).
     DATA lt_tables TYPE string_table.
     DATA lv_index TYPE i.
     DATA lv_table TYPE string.
@@ -498,17 +497,10 @@ CLASS zcl_gg_se16 IMPLEMENTATION.
     READ TABLE lt_tables INTO lv_table INDEX lv_index.
     LOOP AT lo_service->zif_gg_table_data_service_v1~get_fields( lv_table ) INTO DATA(ls_field).
       lv_position = ls_field-position.
-      IF ls_field-search_help IS INITIAL
-          OR is_context-field <> CONV zif_gg_dynpro_types_v1=>ty_field_name( |P_T{ lv_index }_LOW{ lv_position }| ).
+      IF is_context-field <> CONV zif_gg_dynpro_types_v1=>ty_field_name( |P_T{ lv_index }_LOW{ lv_position }| ).
         CONTINUE.
       ENDIF.
-      DATA(ls_element) = lo_dictionary->zif_gg_dictionary_service_v1~get_object(
-        iv_object_type = zif_gg_system_types_v1=>ddic_data_element
-        iv_name        = ls_field-data_element ).
-      DATA(ls_help) = lo_dictionary->zif_gg_dictionary_service_v1~get_object(
-        iv_object_type = zif_gg_system_types_v1=>ddic_domain
-        iv_name        = ls_element-data_element-domain ).
-      LOOP AT ls_help-domain-fixed_values INTO DATA(ls_fixed).
+      LOOP AT ls_field-fixed_values INTO DATA(ls_fixed).
         APPEND VALUE #( name = is_context-field row = lines( rt_values ) + 1 value = ls_fixed-value ) TO rt_values.
       ENDLOOP.
     ENDLOOP.
