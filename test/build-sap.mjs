@@ -2,6 +2,7 @@ import {spawnSync} from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import {fileURLToPath} from "node:url";
+import {readAbaplintConfig} from "./abaplint-config.mjs";
 
 // Builds a copy of src, framework and examples (without examples/integration)
 // that installs into a real SAP
@@ -19,7 +20,7 @@ import {fileURLToPath} from "node:url";
 // abapGit needs.
 
 const repository = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const config = JSON.parse(fs.readFileSync(path.join(repository, "abaplint.jsonc"), "utf8"));
+const config = readAbaplintConfig();
 const output = path.join(repository, config.rename.output);
 // Repository folder -> folder in the copy.
 const layout = [

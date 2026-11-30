@@ -1,7 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import {Config} from "@abaplint/core";
-import {repositoryRoot, runNode} from "./repository.mjs";
+import {readAbaplintConfig, repositoryRoot, runNode} from "./repository.mjs";
 import {prepareTranspileFixtures, checkRenamedSubmitTarget} from "./generated-transpile.mjs";
 import {prepareBehaviorFixtures} from "./generated-behavior.mjs";
 
@@ -37,7 +37,7 @@ export async function runGeneratedValidation({transpile = true, behavior = true}
     config.options.setup.filename = "../../../setup.mjs";
     await fs.writeFile(configPath, JSON.stringify(config, null, 2), "utf8");
 
-    const lintConfig = JSON.parse(await fs.readFile(path.join(repositoryRoot, "abaplint.jsonc"), "utf8"));
+    const lintConfig = await readAbaplintConfig();
     // abaplint resolves patterns against the config directory, unlike the transpiler.
     lintConfig.global.files = lintConfig.global.files.map((pattern) => `/..${pattern}`);
     if (transpile) lintConfig.global.files.push("/transpile-validation/input/*.clas.*", "/transpile-validation/helpers/*.clas.abap");

@@ -1,3 +1,4 @@
+import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { spawn } from "node:child_process";
@@ -25,4 +26,11 @@ export function runNode(args, {cwd = repositoryRoot} = {}) {
 export function repositoryTool(name) {
   const suffix = process.platform === "win32" ? ".cmd" : "";
   return path.join(repositoryRoot, "node_modules", ".bin", `${name}${suffix}`);
+}
+
+// abaplint.jsonc may hold comments, which JSON.parse rejects. They are dropped
+// outside of strings, so "https://..." in a string stays.
+export async function readAbaplintConfig() {
+  const text = await fs.readFile(path.join(repositoryRoot, "abaplint.jsonc"), "utf8");
+  return JSON.parse(text.replace(/"(?:[^"\\]|\\.)*"|\/\/[^\n]*|\/\*[\s\S]*?\*\//g, (match) => match.startsWith("\"") ? match : ""));
 }
