@@ -6,8 +6,15 @@ test("SE11 starts on the initial screen with Database table selected", async ({p
   await expect(page.getByText("ABAP Dictionary: Initial Screen")).toBeVisible();
   await expect(page.locator('[name="gg-radio-OBJ"][value="R_TABLE"]')).toBeChecked();
   await expect(page.locator('[name="gg-radio-OBJ"][value="R_DTYPE"]')).not.toBeChecked();
-  await expect(page.locator('input[name="P_TABLE"]')).toBeVisible();
-  await expect(page.locator('input[name="P_DTYPE"]')).toBeVisible();
+  await expect(page.locator('input[name="P_TABLE"]')).toBeEnabled();
+  await expect(page.locator('input[name="P_DTYPE"]')).toBeEnabled();
+  for (const kind of ["VIEW", "TGROUP", "DOMAIN", "SHLP", "ENQU"]) {
+    await expect(page.locator(`[name="gg-radio-OBJ"][value="R_${kind}"]`)).toBeDisabled();
+    await expect(page.locator(`input[name="P_${kind}"]`)).toBeDisabled();
+  }
+  for (const label of ["View", "Type Group", "Domain", "Search help", "Lock object"]) {
+    await expect(page.getByText(label, {exact: true})).toBeVisible();
+  }
   await expect(page.getByRole("button", {name: "Change", exact: true})).toBeDisabled();
   await expect(page.getByRole("button", {name: "Create", exact: true})).toBeDisabled();
 });

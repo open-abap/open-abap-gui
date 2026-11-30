@@ -7,6 +7,8 @@ CLASS ltcl_gg_se11 DEFINITION FINAL FOR TESTING DURATION SHORT RISK LEVEL HARMLE
     METHODS displays_table_type FOR TESTING.
     METHODS displays_structure FOR TESTING.
     METHODS reads_field_of_selected_radio FOR TESTING.
+    METHODS disables_unsupported_kinds FOR TESTING.
+    METHODS rejects_disabled_kind FOR TESTING.
     METHODS rejects_unknown_name FOR TESTING.
     METHODS rejects_other_kind FOR TESTING.
     METHODS rejects_contents_off_table FOR TESTING.
@@ -40,6 +42,39 @@ CLASS ltcl_gg_se11 IMPLEMENTATION.
     cl_abap_unit_assert=>assert_equals(
       act = zcl_gg_transaction_registry=>lookup( iv_tcode = `Se11` )-class_name
       exp = 'ZCL_GG_SE11' ).
+  ENDMETHOD.
+
+  METHOD disables_unsupported_kinds.
+    DATA(ls_result) = zcl_gg_host_dynpro=>run(
+      io_program   = NEW zcl_gg_se11( )
+      iv_submitted = abap_false ).
+    cl_abap_unit_assert=>assert_equals( act = ls_result-screen
+                                        exp = '0100' ).
+    cl_abap_unit_assert=>assert_equals( act = ls_result-values[ name = 'R_TABLE' ]-value
+                                        exp = 'X' ).
+    cl_abap_unit_assert=>assert_equals( act = ls_result-states[ name = 'R_TABLE' ]-enabled
+                                        exp = abap_true ).
+    cl_abap_unit_assert=>assert_equals( act = ls_result-states[ name = 'P_DTYPE' ]-enabled
+                                        exp = abap_true ).
+    LOOP AT VALUE string_table( ( `R_VIEW` ) ( `P_VIEW` ) ( `R_TGROUP` ) ( `P_TGROUP` )
+                                ( `R_DOMAIN` ) ( `P_DOMAIN` ) ( `R_SHLP` ) ( `P_SHLP` )
+                                ( `R_ENQU` ) ( `P_ENQU` ) ) INTO DATA(lv_name).
+      cl_abap_unit_assert=>assert_equals( act = ls_result-states[ name = lv_name ]-enabled
+                                          exp = abap_false
+                                          msg = lv_name ).
+    ENDLOOP.
+  ENDMETHOD.
+
+  METHOD rejects_disabled_kind.
+    DATA(ls_result) = zcl_gg_host_dynpro=>run(
+      io_program = NEW zcl_gg_se11( )
+      iv_ucomm   = 'DISPLAY'
+      it_values  = VALUE #( ( name = 'R_DOMAIN' value = 'X' )
+                            ( name = 'P_DOMAIN' value = 'ZGG_CARRID' ) ) ).
+    cl_abap_unit_assert=>assert_equals( act = ls_result-screen
+                                        exp = '0100' ).
+    cl_abap_unit_assert=>assert_equals( act = ls_result-messages[ 1 ]-text
+                                        exp = 'Dictionary object type is not supported.' ).
   ENDMETHOD.
 
   METHOD displays_dictionary_table.

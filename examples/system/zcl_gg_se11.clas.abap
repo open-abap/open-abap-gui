@@ -34,13 +34,23 @@ CLASS zcl_gg_se11 DEFINITION PUBLIC FINAL CREATE PUBLIC.
         it_values       TYPE zif_gg_dynpro_types_v1=>ty_values
       RETURNING
         VALUE(rv_field) TYPE zif_gg_dynpro_types_v1=>ty_field_name.
+    TYPES: BEGIN OF ty_choice,
+             radio     TYPE zif_gg_dynpro_types_v1=>ty_field_name,
+             field     TYPE zif_gg_dynpro_types_v1=>ty_field_name,
+             text      TYPE string,
+             length    TYPE i,
+             row       TYPE i,
+             supported TYPE abap_bool,
+           END OF ty_choice.
+    TYPES ty_choices TYPE STANDARD TABLE OF ty_choice WITH DEFAULT KEY.
+
+    METHODS choices
+      RETURNING
+        VALUE(rt_choices) TYPE ty_choices.
     METHODS add_choice
       IMPORTING
         io_builder TYPE REF TO zif_gg_dynpro_builder_v1
-        iv_radio   TYPE zif_gg_dynpro_types_v1=>ty_field_name
-        iv_text    TYPE string
-        iv_field   TYPE zif_gg_dynpro_types_v1=>ty_field_name
-        iv_row     TYPE i.
+        is_choice  TYPE ty_choice.
     METHODS describe
       IMPORTING
         is_kind        TYPE ty_kind
@@ -139,13 +149,31 @@ CLASS zcl_gg_se11 IMPLEMENTATION.
     ENDIF.
   ENDMETHOD.
 
+  METHOD choices.
+* The rows of the SAP initial screen, in its order and grouping. A row whose
+* object kind has no runtime source yet - neither TADIR entries nor RTTI
+* metadata in open-abap - is shown but disabled in PBO.
+    rt_choices = VALUE #(
+      ( radio = 'R_TABLE' field = 'P_TABLE' text = 'Database table' length = 30 row = 30 supported = abap_true )
+      ( radio = 'R_VIEW' field = 'P_VIEW' text = 'View' length = 30 row = 64 )
+      ( radio = 'R_DTYPE' field = 'P_DTYPE' text = 'Data type' length = 30 row = 118 supported = abap_true )
+      ( radio = 'R_TGROUP' field = 'P_TGROUP' text = 'Type Group' length = 5 row = 152 )
+      ( radio = 'R_DOMAIN' field = 'P_DOMAIN' text = 'Domain' length = 30 row = 206 )
+      ( radio = 'R_SHLP' field = 'P_SHLP' text = 'Search help' length = 30 row = 240 )
+      ( radio = 'R_ENQU' field = 'P_ENQU' text = 'Lock object' length = 16 row = 274 ) ).
+  ENDMETHOD.
+
   METHOD add_choice.
-    io_builder->add_radiobutton( VALUE #( control = VALUE #( name = iv_radio position = VALUE #( row = iv_row + 6 column = 18 width = 210 ) )
-                                          text    = iv_text
+* The field is as wide as SAP's for the name length, capped at the table field.
+    io_builder->add_radiobutton( VALUE #( control = VALUE #( name = is_choice-radio position = VALUE #( row = is_choice-row + 6 column = 18 width = 210 ) )
+                                          text    = is_choice-text
                                           group   = 'OBJ' ) ).
-    io_builder->add_input_field( VALUE #( control    = VALUE #( name = iv_field position = VALUE #( row = iv_row column = 240 width = 300 ) )
-                                          data_type  = VALUE #( typ = 'C' length = 30 )
-                                          value_help = abap_true
+    DATA(lv_width) = nmin( val1 = 300
+                           val2 = 40 + is_choice-length * 9 ).
+    io_builder->add_input_field( VALUE #( control    = VALUE #( name     = is_choice-field
+                                                                position = VALUE #( row = is_choice-row column = 240 width = lv_width ) )
+                                          data_type  = VALUE #( typ = 'C' length = is_choice-length )
+                                          value_help = is_choice-supported
                                           uppercase  = abap_true ) ).
   ENDMETHOD.
 
@@ -199,20 +227,14 @@ CLASS zcl_gg_se11 IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD zif_gg_dynpro_v1~build_screens.
-    io_builder->begin_screen( VALUE #( number = screen_chooser title = 'ABAP Dictionary: Initial Screen' height = 260 ) ).
-    add_choice( io_builder = io_builder
-                iv_radio   = 'R_TABLE'
-                iv_text    = 'Database table'
-                iv_field   = 'P_TABLE'
-                iv_row     = 60 ).
-    add_choice( io_builder = io_builder
-                iv_radio   = 'R_DTYPE'
-                iv_text    = 'Data type'
-                iv_field   = 'P_DTYPE'
-                iv_row     = 120 ).
-    io_builder->add_pushbutton( VALUE #( control = VALUE #( name = 'PB_DISPLAY' position = VALUE #( row = 200 column = 18 width = 170 ) ) text = 'Display' ucomm = 'DISPLAY' ) ).
-    io_builder->add_pushbutton( VALUE #( control = VALUE #( name = 'PB_CHANGE' position = VALUE #( row = 200 column = 200 width = 150 ) ) text = 'Change' ucomm = 'CHANGE' ) ).
-    io_builder->add_pushbutton( VALUE #( control = VALUE #( name = 'PB_CREATE' position = VALUE #( row = 200 column = 362 width = 178 ) ) text = 'Create' ucomm = 'CREATE' ) ).
+    io_builder->begin_screen( VALUE #( number = screen_chooser title = 'ABAP Dictionary: Initial Screen' height = 380 ) ).
+    LOOP AT choices( ) INTO DATA(ls_choice).
+      add_choice( io_builder = io_builder
+                  is_choice  = ls_choice ).
+    ENDLOOP.
+    io_builder->add_pushbutton( VALUE #( control = VALUE #( name = 'PB_DISPLAY' position = VALUE #( row = 330 column = 18 width = 170 ) ) text = 'Display' ucomm = 'DISPLAY' ) ).
+    io_builder->add_pushbutton( VALUE #( control = VALUE #( name = 'PB_CHANGE' position = VALUE #( row = 330 column = 200 width = 150 ) ) text = 'Change' ucomm = 'CHANGE' ) ).
+    io_builder->add_pushbutton( VALUE #( control = VALUE #( name = 'PB_CREATE' position = VALUE #( row = 330 column = 362 width = 178 ) ) text = 'Create' ucomm = 'CREATE' ) ).
     io_builder->end_screen( ).
 
     io_builder->begin_screen( VALUE #( number = screen_table title = 'Dictionary: Display Table' height = 430 ) ).
@@ -313,6 +335,13 @@ CLASS zcl_gg_se11 IMPLEMENTATION.
     ct_states[ name = 'PB_CHANGE' ]-enabled = abap_false.
     ct_states[ name = 'PB_CHANGE_DETAILS' ]-enabled = abap_false.
     ct_states[ name = 'PB_CREATE' ]-enabled = abap_false.
+    LOOP AT choices( ) INTO DATA(ls_choice) WHERE supported = abap_false.
+      LOOP AT ct_states ASSIGNING FIELD-SYMBOL(<ls_state>)
+          WHERE name = ls_choice-radio OR name = ls_choice-field.
+        <ls_state>-enabled = abap_false.
+        <ls_state>-input = abap_false.
+      ENDLOOP.
+    ENDLOOP.
   ENDMETHOD.
 
   METHOD zif_gg_dynpro_v1~process_input_module.
@@ -348,7 +377,18 @@ CLASS zcl_gg_se11 IMPLEMENTATION.
     ENDIF.
     IF is_context-screen = screen_chooser AND is_context-ucomm = 'DISPLAY'.
 * The selected radio button decides which name field is read; the first kind
-* of that field which knows the name wins.
+* of that field which knows the name wins. A disabled kind can still arrive
+* in a crafted request and is refused.
+      LOOP AT choices( ) INTO DATA(ls_choice) WHERE supported = abap_false.
+        IF value_of( it_values = ct_values
+                     iv_name   = ls_choice-radio ) = 'X'.
+          io_session->message( VALUE #(
+            type  = zif_gg_session_types_v1=>message_type_error
+            text  = 'Dictionary object type is not supported.'
+            field = ls_choice-field ) ).
+          RETURN.
+        ENDIF.
+      ENDLOOP.
       lv_field = selected_field( ct_values ).
       lv_name = value_of( it_values = ct_values
                           iv_name   = lv_field ).
