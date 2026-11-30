@@ -5,7 +5,8 @@ CLASS ltcl_gg_se11 DEFINITION FINAL FOR TESTING DURATION SHORT RISK LEVEL HARMLE
     METHODS displays_dictionary_table FOR TESTING.
     METHODS displays_data_element FOR TESTING.
     METHODS displays_table_type FOR TESTING.
-    METHODS rejects_unsupported_type FOR TESTING.
+    METHODS displays_structure FOR TESTING.
+    METHODS reads_field_of_selected_radio FOR TESTING.
     METHODS rejects_unknown_name FOR TESTING.
     METHODS rejects_other_kind FOR TESTING.
     METHODS rejects_contents_off_table FOR TESTING.
@@ -13,7 +14,7 @@ CLASS ltcl_gg_se11 DEFINITION FINAL FOR TESTING DURATION SHORT RISK LEVEL HARMLE
 
     METHODS display
       IMPORTING
-        iv_object_type   TYPE string
+        iv_data_type     TYPE abap_bool DEFAULT abap_false
         iv_name          TYPE string
       RETURNING
         VALUE(rs_result) TYPE zcl_gg_host_dynpro=>ty_result.
@@ -26,8 +27,10 @@ CLASS ltcl_gg_se11 IMPLEMENTATION.
     rs_result = zcl_gg_host_dynpro=>run(
       io_program = NEW zcl_gg_se11( )
       iv_ucomm   = 'DISPLAY'
-      it_values  = VALUE #( ( name = 'P_OBJECT_TYPE' value = iv_object_type )
-                            ( name = 'P_OBJECT_NAME' value = iv_name ) ) ).
+      it_values  = COND #(
+        WHEN iv_data_type = abap_true
+        THEN VALUE #( ( name = 'R_DTYPE' value = 'X' ) ( name = 'P_DTYPE' value = iv_name ) )
+        ELSE VALUE #( ( name = 'R_TABLE' value = 'X' ) ( name = 'P_TABLE' value = iv_name ) ) ) ).
   ENDMETHOD.
 
   METHOD metadata.
@@ -40,8 +43,7 @@ CLASS ltcl_gg_se11 IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD displays_dictionary_table.
-    DATA(ls_result) = display( iv_object_type = 'TABLE'
-                               iv_name        = 'zsflight' ).
+    DATA(ls_result) = display( iv_name = 'zsflight' ).
     cl_abap_unit_assert=>assert_equals( act = ls_result-screen
                                         exp = '0200' ).
     cl_abap_unit_assert=>assert_equals( act = ls_result-values[ name = 'O_TAB_NAME' ]-value
@@ -63,8 +65,8 @@ CLASS ltcl_gg_se11 IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD displays_data_element.
-    DATA(ls_result) = display( iv_object_type = 'DATA_ELEMENT'
-                               iv_name        = 'ZGG_CARRID' ).
+    DATA(ls_result) = display( iv_data_type = abap_true
+                               iv_name      = 'ZGG_CARRID' ).
     cl_abap_unit_assert=>assert_equals( act = ls_result-screen
                                         exp = '0220' ).
     cl_abap_unit_assert=>assert_equals( act = ls_result-values[ name = 'O_DTE_DESC' ]-value
@@ -80,8 +82,8 @@ CLASS ltcl_gg_se11 IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD displays_table_type.
-    DATA(ls_result) = display( iv_object_type = 'TABLE_TYPE'
-                               iv_name        = 'FILETABLE' ).
+    DATA(ls_result) = display( iv_data_type = abap_true
+                               iv_name      = 'FILETABLE' ).
     cl_abap_unit_assert=>assert_equals( act = ls_result-screen
                                         exp = '0270' ).
     cl_abap_unit_assert=>assert_equals( act = ls_result-values[ name = 'O_TTY_LINE' ]-value
@@ -90,18 +92,31 @@ CLASS ltcl_gg_se11 IMPLEMENTATION.
                                         exp = 'Standard table' ).
   ENDMETHOD.
 
-  METHOD rejects_unsupported_type.
-    DATA(ls_result) = display( iv_object_type = 'DOMAIN'
-                               iv_name        = 'ZGG_CARRID' ).
+  METHOD displays_structure.
+    DATA(ls_result) = display( iv_data_type = abap_true
+                               iv_name      = 'FILE_TABLE' ).
+    cl_abap_unit_assert=>assert_equals( act = ls_result-screen
+                                        exp = '0200' ).
+    cl_abap_unit_assert=>assert_equals( act = ls_result-values[ name = 'O_TAB_TYPE' ]-value
+                                        exp = 'STRUCTURE' ).
+    cl_abap_unit_assert=>assert_equals( act = ls_result-values[ container = 'TC_FIELDS' name = 'FIELD_NAME' row = 1 ]-value
+                                        exp = 'FILENAME' ).
+  ENDMETHOD.
+
+  METHOD reads_field_of_selected_radio.
+    DATA(ls_result) = zcl_gg_host_dynpro=>run(
+      io_program = NEW zcl_gg_se11( )
+      iv_ucomm   = 'DISPLAY'
+      it_values  = VALUE #( ( name = 'R_DTYPE' value = 'X' )
+                            ( name = 'P_TABLE' value = 'ZSFLIGHT' ) ) ).
     cl_abap_unit_assert=>assert_equals( act = ls_result-screen
                                         exp = '0100' ).
     cl_abap_unit_assert=>assert_equals( act = ls_result-messages[ 1 ]-text
-                                        exp = 'Dictionary object type is not supported.' ).
+                                        exp = 'Dictionary object is unknown or not permitted.' ).
   ENDMETHOD.
 
   METHOD rejects_unknown_name.
-    DATA(ls_result) = display( iv_object_type = 'TABLE'
-                               iv_name        = 'ZGG_NO_SUCH_TABLE' ).
+    DATA(ls_result) = display( iv_name = 'ZGG_NO_SUCH_TABLE' ).
     cl_abap_unit_assert=>assert_equals( act = ls_result-screen
                                         exp = '0100' ).
     cl_abap_unit_assert=>assert_equals( act = ls_result-messages[ 1 ]-text
@@ -109,10 +124,9 @@ CLASS ltcl_gg_se11 IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD rejects_other_kind.
-    DATA(ls_result) = display( iv_object_type = 'TABLE_TYPE'
-                               iv_name        = 'ZSFLIGHT' ).
-    cl_abap_unit_assert=>assert_equals( act = ls_result-values[ name = 'P_OBJECT_TYPE' ]-value
-                                        exp = 'TABLE_TYPE' ).
+    DATA(ls_result) = display( iv_name = 'ZGG_CARRID' ).
+    cl_abap_unit_assert=>assert_equals( act = ls_result-values[ name = 'R_TABLE' ]-value
+                                        exp = 'X' ).
     cl_abap_unit_assert=>assert_equals( act = ls_result-screen
                                         exp = '0100' ).
     cl_abap_unit_assert=>assert_equals( act = ls_result-messages[ 1 ]-text
@@ -123,13 +137,20 @@ CLASS ltcl_gg_se11 IMPLEMENTATION.
     DATA(ls_result) = zcl_gg_host_dynpro=>run(
       io_program       = NEW zcl_gg_se11( )
       iv_submitted     = abap_false
-      iv_value_request = 'P_OBJECT_NAME'
-      it_values        = VALUE #( ( name = 'P_OBJECT_TYPE' value = 'DATA_ELEMENT' )
-                                  ( name = 'P_OBJECT_NAME' value = 'zgg_c*' ) ) ).
+      iv_value_request = 'P_DTYPE'
+      it_values        = VALUE #( ( name = 'P_DTYPE' value = 'zgg_c*' ) ) ).
     cl_abap_unit_assert=>assert_equals( act = lines( ls_result-help_values )
                                         exp = 1 ).
     cl_abap_unit_assert=>assert_equals( act = ls_result-help_values[ 1 ]-value
                                         exp = 'ZGG_CARRID' ).
+
+    ls_result = zcl_gg_host_dynpro=>run(
+      io_program       = NEW zcl_gg_se11( )
+      iv_submitted     = abap_false
+      iv_value_request = 'P_TABLE'
+      it_values        = VALUE #( ( name = 'P_TABLE' value = 'ZSFL' ) ) ).
+    cl_abap_unit_assert=>assert_equals( act = ls_result-help_values[ 1 ]-value
+                                        exp = 'ZSFLIGHT' ).
   ENDMETHOD.
 
   METHOD rejects_contents_off_table.

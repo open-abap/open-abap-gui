@@ -1,10 +1,10 @@
 CLASS zcl_gg_se11 DEFINITION PUBLIC FINAL CREATE PUBLIC.
 
 * ABAP Dictionary display. Object names come from TADIR, the metadata from
-* RTTI, so a kind is offered only when both know it: tables (and structures,
-* which TADIR files as TABL too), data elements and table types. Change and
-* Create stay unavailable until a real repository write, check and activation
-* pipeline exists.
+* RTTI, so the initial screen offers only what both know: database tables,
+* and data types - a data element, a table type or a structure, tried in that
+* order as on a system. Change and Create stay unavailable until a real
+* repository write, check and activation pipeline exists.
 
   PUBLIC SECTION.
     INTERFACES zif_gg_dynpro_v1.
@@ -15,11 +15,11 @@ CLASS zcl_gg_se11 DEFINITION PUBLIC FINAL CREATE PUBLIC.
     CONSTANTS screen_table TYPE zif_gg_dynpro_types_v1=>ty_screen_number VALUE '0200'.
     CONSTANTS screen_data_element TYPE zif_gg_dynpro_types_v1=>ty_screen_number VALUE '0220'.
     CONSTANTS screen_table_type TYPE zif_gg_dynpro_types_v1=>ty_screen_number VALUE '0270'.
-    CONSTANTS capability TYPE string VALUE 'Display-only deployment: Dictionary changes require a repository activation pipeline.'.
     CONSTANTS max_names TYPE i VALUE 200.
 
     TYPES: BEGIN OF ty_kind,
              object_type TYPE string,
+             field       TYPE zif_gg_dynpro_types_v1=>ty_field_name,
              tadir       TYPE c LENGTH 4,
              type_kind   TYPE c LENGTH 1,
              screen      TYPE zif_gg_dynpro_types_v1=>ty_screen_number,
@@ -29,11 +29,18 @@ CLASS zcl_gg_se11 DEFINITION PUBLIC FINAL CREATE PUBLIC.
     METHODS kinds
       RETURNING
         VALUE(rt_kinds) TYPE ty_kinds.
-    METHODS kind_of
+    METHODS selected_field
       IMPORTING
-        iv_object_type TYPE string
+        it_values       TYPE zif_gg_dynpro_types_v1=>ty_values
       RETURNING
-        VALUE(rs_kind) TYPE ty_kind.
+        VALUE(rv_field) TYPE zif_gg_dynpro_types_v1=>ty_field_name.
+    METHODS add_choice
+      IMPORTING
+        io_builder TYPE REF TO zif_gg_dynpro_builder_v1
+        iv_radio   TYPE zif_gg_dynpro_types_v1=>ty_field_name
+        iv_text    TYPE string
+        iv_field   TYPE zif_gg_dynpro_types_v1=>ty_field_name
+        iv_row     TYPE i.
     METHODS describe
       IMPORTING
         is_kind        TYPE ty_kind
@@ -69,7 +76,7 @@ CLASS zcl_gg_se11 DEFINITION PUBLIC FINAL CREATE PUBLIC.
       IMPORTING
         io_builder TYPE REF TO zif_gg_dynpro_flow_builder_v1
         iv_screen  TYPE zif_gg_dynpro_types_v1=>ty_screen_number
-        iv_field   TYPE zif_gg_dynpro_types_v1=>ty_field_name OPTIONAL.
+        it_fields  TYPE string_table OPTIONAL.
     METHODS add_header
       IMPORTING
         io_builder TYPE REF TO zif_gg_dynpro_builder_v1
@@ -110,18 +117,36 @@ CLASS zcl_gg_se11 IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD kinds.
+* One row per object a name field can resolve to, in the order they are
+* tried. TADIR files a structure as TABL, like a database table.
     rt_kinds = VALUE #(
-      ( object_type = zif_gg_system_types_v1=>ddic_table tadir = 'TABL'
+      ( object_type = zif_gg_system_types_v1=>ddic_table field = 'P_TABLE' tadir = 'TABL'
         type_kind = cl_abap_typedescr=>kind_struct screen = screen_table )
-      ( object_type = zif_gg_system_types_v1=>ddic_data_element tadir = 'DTEL'
+      ( object_type = zif_gg_system_types_v1=>ddic_data_element field = 'P_DTYPE' tadir = 'DTEL'
         type_kind = cl_abap_typedescr=>kind_elem screen = screen_data_element )
-      ( object_type = zif_gg_system_types_v1=>ddic_table_type tadir = 'TTYP'
-        type_kind = cl_abap_typedescr=>kind_table screen = screen_table_type ) ).
+      ( object_type = zif_gg_system_types_v1=>ddic_table_type field = 'P_DTYPE' tadir = 'TTYP'
+        type_kind = cl_abap_typedescr=>kind_table screen = screen_table_type )
+      ( object_type = zif_gg_system_types_v1=>ddic_structure field = 'P_DTYPE' tadir = 'TABL'
+        type_kind = cl_abap_typedescr=>kind_struct screen = screen_table ) ).
   ENDMETHOD.
 
-  METHOD kind_of.
-    DATA(lv_object_type) = to_upper( normalized( iv_object_type ) ).
-    READ TABLE kinds( ) INTO rs_kind WITH KEY object_type = lv_object_type.
+  METHOD selected_field.
+    IF value_of( it_values = it_values
+                 iv_name   = 'R_DTYPE' ) = 'X'.
+      rv_field = 'P_DTYPE'.
+    ELSE.
+      rv_field = 'P_TABLE'.
+    ENDIF.
+  ENDMETHOD.
+
+  METHOD add_choice.
+    io_builder->add_radiobutton( VALUE #( control = VALUE #( name = iv_radio position = VALUE #( row = iv_row + 6 column = 18 width = 210 ) )
+                                          text    = iv_text
+                                          group   = 'OBJ' ) ).
+    io_builder->add_input_field( VALUE #( control    = VALUE #( name = iv_field position = VALUE #( row = iv_row column = 240 width = 300 ) )
+                                          data_type  = VALUE #( typ = 'C' length = 30 )
+                                          value_help = abap_true
+                                          uppercase  = abap_true ) ).
   ENDMETHOD.
 
   METHOD normalized.
@@ -174,28 +199,20 @@ CLASS zcl_gg_se11 IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD zif_gg_dynpro_v1~build_screens.
-    DATA lt_fixed_values TYPE zif_gg_dynpro_types_v1=>ty_fixed_values.
-
-    LOOP AT kinds( ) INTO DATA(ls_kind).
-      APPEND VALUE #( key  = ls_kind-object_type
-                      text = ls_kind-object_type ) TO lt_fixed_values.
-    ENDLOOP.
-
-    io_builder->begin_screen( VALUE #( number = screen_chooser title = 'ABAP Dictionary' height = 330 ) ).
-    io_builder->add_text( VALUE #( control = VALUE #( name = 'T_OBJECT_TYPE' position = VALUE #( row = 18 column = 18 width = 140 ) ) text = 'Object type' ) ).
-    io_builder->add_listbox( VALUE #( control = VALUE #( name = 'P_OBJECT_TYPE' position = VALUE #( row = 12 column = 170 width = 220 ) ) data_type = VALUE #( typ = 'C' length = 20 ) fixed_values = lt_fixed_values ) ).
-    io_builder->add_text( VALUE #( control = VALUE #( name = 'T_OBJECT_NAME' position = VALUE #( row = 60 column = 18 width = 140 ) ) text = 'Object name' ) ).
-    io_builder->add_input_field( VALUE #( control    = VALUE #( name = 'P_OBJECT_NAME' position = VALUE #( row = 54 column = 170 width = 220 ) )
-                                          data_type  = VALUE #( typ = 'C' length = 30 )
-                                          value_help = abap_true
-                                          required   = abap_true
-                                          uppercase  = abap_true ) ).
-    io_builder->add_text( VALUE #( control = VALUE #( name = 'T_CHOOSER_INFO' position = VALUE #( row = 102 column = 18 width = 540 ) )
-                                   text    = 'Display reads the object directory and the runtime type information. Change and Create are unavailable.' ) ).
-    io_builder->add_output_field( VALUE #( control = VALUE #( name = 'P_CAPABILITY' position = VALUE #( row = 142 column = 18 width = 540 ) ) data_type = VALUE #( typ = 'C' length = 120 ) ) ).
-    io_builder->add_pushbutton( VALUE #( control = VALUE #( name = 'PB_DISPLAY' position = VALUE #( row = 198 column = 18 width = 96 ) ) text = 'Display' ucomm = 'DISPLAY' ) ).
-    io_builder->add_pushbutton( VALUE #( control = VALUE #( name = 'PB_CHANGE' position = VALUE #( row = 198 column = 124 width = 96 ) ) text = 'Change' ucomm = 'CHANGE' ) ).
-    io_builder->add_pushbutton( VALUE #( control = VALUE #( name = 'PB_CREATE' position = VALUE #( row = 198 column = 230 width = 96 ) ) text = 'Create' ucomm = 'CREATE' ) ).
+    io_builder->begin_screen( VALUE #( number = screen_chooser title = 'ABAP Dictionary: Initial Screen' height = 260 ) ).
+    add_choice( io_builder = io_builder
+                iv_radio   = 'R_TABLE'
+                iv_text    = 'Database table'
+                iv_field   = 'P_TABLE'
+                iv_row     = 60 ).
+    add_choice( io_builder = io_builder
+                iv_radio   = 'R_DTYPE'
+                iv_text    = 'Data type'
+                iv_field   = 'P_DTYPE'
+                iv_row     = 120 ).
+    io_builder->add_pushbutton( VALUE #( control = VALUE #( name = 'PB_DISPLAY' position = VALUE #( row = 200 column = 18 width = 170 ) ) text = 'Display' ucomm = 'DISPLAY' ) ).
+    io_builder->add_pushbutton( VALUE #( control = VALUE #( name = 'PB_CHANGE' position = VALUE #( row = 200 column = 200 width = 150 ) ) text = 'Change' ucomm = 'CHANGE' ) ).
+    io_builder->add_pushbutton( VALUE #( control = VALUE #( name = 'PB_CREATE' position = VALUE #( row = 200 column = 362 width = 178 ) ) text = 'Create' ucomm = 'CREATE' ) ).
     io_builder->end_screen( ).
 
     io_builder->begin_screen( VALUE #( number = screen_table title = 'Dictionary: Display Table' height = 430 ) ).
@@ -261,40 +278,38 @@ CLASS zcl_gg_se11 IMPLEMENTATION.
     io_builder->begin_pai( ).
     io_builder->add_module( VALUE #( name = |PAI_{ iv_screen }| on_input = abap_true ) ).
     io_builder->end_processing( ).
-    IF iv_field IS NOT INITIAL.
-      io_builder->begin_value_request( iv_field ).
+    LOOP AT it_fields INTO DATA(lv_field).
+      io_builder->begin_value_request( CONV #( lv_field ) ).
       io_builder->add_module( VALUE #( name = |POV_{ iv_screen }| ) ).
       io_builder->end_processing( ).
-      io_builder->begin_help_request( iv_field ).
+      io_builder->begin_help_request( CONV #( lv_field ) ).
       io_builder->add_module( VALUE #( name = |POH_{ iv_screen }| ) ).
       io_builder->end_processing( ).
-    ENDIF.
+    ENDLOOP.
     io_builder->end_screen( ).
   ENDMETHOD.
 
   METHOD zif_gg_dynpro_v1~build_flow_logic.
     add_flow( io_builder = io_builder
               iv_screen  = screen_chooser
-              iv_field   = 'P_OBJECT_NAME' ).
-    LOOP AT kinds( ) INTO DATA(ls_kind).
-      add_flow( io_builder = io_builder
-                iv_screen  = ls_kind-screen ).
-    ENDLOOP.
+              it_fields  = VALUE #( ( `P_TABLE` ) ( `P_DTYPE` ) ) ).
+    add_flow( io_builder = io_builder
+              iv_screen  = screen_table ).
+    add_flow( io_builder = io_builder
+              iv_screen  = screen_data_element ).
+    add_flow( io_builder = io_builder
+              iv_screen  = screen_table_type ).
   ENDMETHOD.
 
   METHOD zif_gg_dynpro_v1~initialization.
-    put_value( EXPORTING iv_name = 'P_OBJECT_TYPE'
-                         iv_value = zif_gg_system_types_v1=>ddic_table CHANGING ct_values = ct_values ).
-    put_value( EXPORTING iv_name = 'P_CAPABILITY'
-                         iv_value = capability CHANGING ct_values = ct_values ).
+    put_value( EXPORTING iv_name = 'R_TABLE'
+                         iv_value = 'X' CHANGING ct_values = ct_values ).
   ENDMETHOD.
 
   METHOD zif_gg_dynpro_v1~process_output_module.
     io_session->get_dialog( )->set_status( VALUE #(
       status       = 'SE11'
       active_ucomm = VALUE #( ( 'DISPLAY' ) ( 'CHANGE' ) ( 'CREATE' ) ( 'CONTENTS' ) ) ) ).
-    put_value( EXPORTING iv_name = 'P_CAPABILITY'
-                         iv_value = capability CHANGING ct_values = ct_values ).
     ct_states[ name = 'PB_CHANGE' ]-enabled = abap_false.
     ct_states[ name = 'PB_CHANGE_DETAILS' ]-enabled = abap_false.
     ct_states[ name = 'PB_CREATE' ]-enabled = abap_false.
@@ -302,6 +317,7 @@ CLASS zcl_gg_se11 IMPLEMENTATION.
 
   METHOD zif_gg_dynpro_v1~process_input_module.
     DATA ls_kind TYPE ty_kind.
+    DATA lv_field TYPE zif_gg_dynpro_types_v1=>ty_field_name.
     DATA lv_name TYPE string.
     DATA lo_type TYPE REF TO cl_abap_typedescr.
 
@@ -331,24 +347,23 @@ CLASS zcl_gg_se11 IMPLEMENTATION.
       RETURN.
     ENDIF.
     IF is_context-screen = screen_chooser AND is_context-ucomm = 'DISPLAY'.
-      ls_kind = kind_of( value_of( it_values = ct_values
-                                   iv_name   = 'P_OBJECT_TYPE' ) ).
-      IF ls_kind IS INITIAL.
-        io_session->message( VALUE #(
-          type  = zif_gg_session_types_v1=>message_type_error
-          text  = 'Dictionary object type is not supported.'
-          field = 'P_OBJECT_TYPE' ) ).
-        RETURN.
-      ENDIF.
+* The selected radio button decides which name field is read; the first kind
+* of that field which knows the name wins.
+      lv_field = selected_field( ct_values ).
       lv_name = value_of( it_values = ct_values
-                          iv_name   = 'P_OBJECT_NAME' ).
-      lo_type = describe( is_kind = ls_kind
-                          iv_name = lv_name ).
+                          iv_name   = lv_field ).
+      LOOP AT kinds( ) INTO ls_kind WHERE field = lv_field.
+        lo_type = describe( is_kind = ls_kind
+                            iv_name = lv_name ).
+        IF lo_type IS BOUND.
+          EXIT.
+        ENDIF.
+      ENDLOOP.
       IF lo_type IS NOT BOUND.
         io_session->message( VALUE #(
           type  = zif_gg_session_types_v1=>message_type_error
           text  = 'Dictionary object is unknown or not permitted.'
-          field = 'P_OBJECT_NAME' ) ).
+          field = lv_field ) ).
         RETURN.
       ENDIF.
       CASE ls_kind-screen.
@@ -494,42 +509,40 @@ CLASS zcl_gg_se11 IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD zif_gg_dynpro_v1~process_on_value_request.
-* The names of the chosen kind from the object directory; what was typed
-* into the field narrows them as a prefix, or as a pattern with *.
-    DATA ls_kind TYPE ty_kind.
+* The names the field can resolve to, from the object directory; what was
+* typed into the field narrows them as a prefix, or as a pattern with *.
     DATA lv_pattern TYPE string.
+    DATA lt_objects TYPE RANGE OF tadir-object.
     DATA lt_names TYPE STANDARD TABLE OF tadir-obj_name WITH DEFAULT KEY.
 
-    IF is_context-field <> 'P_OBJECT_NAME'.
-      RETURN.
-    ENDIF.
-    ls_kind = kind_of( value_of( it_values = it_values
-                                 iv_name   = 'P_OBJECT_TYPE' ) ).
-    IF ls_kind IS INITIAL.
+    LOOP AT kinds( ) INTO DATA(ls_kind) WHERE field = is_context-field.
+      APPEND VALUE #( sign = 'I' option = 'EQ' low = ls_kind-tadir ) TO lt_objects.
+    ENDLOOP.
+    IF lt_objects IS INITIAL.
       RETURN.
     ENDIF.
     lv_pattern = to_upper( normalized( value_of( it_values = it_values
-                                                 iv_name   = 'P_OBJECT_NAME' ) ) ).
+                                                 iv_name   = is_context-field ) ) ).
     REPLACE ALL OCCURRENCES OF '*' IN lv_pattern WITH '%'.
     IF lv_pattern NA '%'.
       lv_pattern = lv_pattern && '%'.
     ENDIF.
-    SELECT obj_name FROM tadir INTO TABLE @lt_names UP TO @max_names ROWS
-      WHERE pgmid = 'R3TR' AND object = @ls_kind-tadir AND obj_name LIKE @lv_pattern
+    SELECT DISTINCT obj_name FROM tadir INTO TABLE @lt_names UP TO @max_names ROWS
+      WHERE pgmid = 'R3TR' AND object IN @lt_objects AND obj_name LIKE @lv_pattern
       ORDER BY obj_name.
     LOOP AT lt_names INTO DATA(lv_name).
-      APPEND VALUE #( name = 'P_OBJECT_NAME' row = sy-tabix value = lv_name ) TO rt_values.
+      APPEND VALUE #( name = is_context-field row = sy-tabix value = lv_name ) TO rt_values.
     ENDLOOP.
   ENDMETHOD.
 
   METHOD zif_gg_dynpro_v1~process_on_help_request.
     CASE is_context-field.
-      WHEN 'P_OBJECT_NAME'.
-        rv_text = 'Use F4 to select an object of the chosen kind from the object directory.'
-          && ` Text already in the field narrows the list as a prefix or a pattern with *.`.
-      WHEN 'P_OBJECT_TYPE'.
-        rv_text = 'Object kinds remain distinct; each kind opens its own display screen.'
-          && ` Only kinds the runtime type information can describe are offered.`.
+      WHEN 'P_TABLE'.
+        rv_text = 'Name of a database table. F4 lists the tables of the object directory;'
+          && ` text already in the field narrows the list as a prefix or a pattern with *.`.
+      WHEN 'P_DTYPE'.
+        rv_text = 'Name of a data element, a table type or a structure, tried in that order.'
+          && ` F4 lists all three; text already in the field narrows the list.`.
     ENDCASE.
   ENDMETHOD.
 

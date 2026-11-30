@@ -73,6 +73,7 @@ INTERFACE zif_gg_system_types_v1 PUBLIC.
 * TADIR object type and is described through RTTI; kinds without a runtime
 * source (domains, views, search helps, lock objects, type groups) are absent.
   CONSTANTS ddic_table TYPE string VALUE 'TABLE'.
+  CONSTANTS ddic_structure TYPE string VALUE 'STRUCTURE'.
   CONSTANTS ddic_data_element TYPE string VALUE 'DATA_ELEMENT'.
   CONSTANTS ddic_table_type TYPE string VALUE 'TABLE_TYPE'.
 
