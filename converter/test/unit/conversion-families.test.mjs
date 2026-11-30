@@ -6,7 +6,7 @@ import path from "node:path";
 import { convertProgram, generatedValidationDiagnostic } from "../../build/src/api.js";
 import { replaceIdentifiers } from "../../build/src/passes/replace-identifiers.js";
 import { withoutHeaderLines } from "../../build/src/passes/header-lines.js";
-import { repositoryRoot } from "../repository.mjs";
+import { readAbaplintConfig, repositoryRoot } from "../repository.mjs";
 
 // The three most frequent error families of a conversion run: GGCONV-E202
 // (generated source fails parser validation), GGCONV-E515 (field symbols
@@ -134,7 +134,7 @@ test("generated classes are validated for the release the scaffold needs", async
   const root = await fs.mkdtemp(path.join(os.tmpdir(), "ggconv-release-"));
   try {
     const configPath = path.join(root, "abaplint.jsonc");
-    const config = JSON.parse(await fs.readFile(path.join(repositoryRoot, "abaplint.jsonc"), "utf8"));
+    const config = await readAbaplintConfig();
     config.syntax.version = { release: "v702", language: "Normal" };
     await fs.writeFile(configPath, JSON.stringify(config));
     const result = await convertProgram({
