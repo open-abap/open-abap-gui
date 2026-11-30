@@ -12,11 +12,11 @@ CLASS zcl_gg_workbench DEFINITION PUBLIC FINAL CREATE PUBLIC.
         VALUE(rv_html) TYPE string.
 
 * The workbench a program returns to when it ends, with the program's last
-* message in the status bar.
+* message in the status bar as a page of the program shows it: in the colour
+* of its DISPLAY LIKE type, and with its technical information.
     CLASS-METHODS render_message
       IMPORTING
-        iv_message     TYPE string
-        iv_type        TYPE zif_gg_session_types_v1=>ty_message_type
+        it_messages    TYPE zif_gg_host_html_v1=>ty_messages
       RETURNING
         VALUE(rv_html) TYPE string.
 
@@ -33,6 +33,7 @@ CLASS zcl_gg_workbench DEFINITION PUBLIC FINAL CREATE PUBLIC.
       IMPORTING
         iv_error       TYPE string OPTIONAL
         iv_type        TYPE zif_gg_session_types_v1=>ty_message_type DEFAULT zif_gg_session_types_v1=>message_type_error
+        is_message     TYPE zif_gg_session_types_v1=>ty_message OPTIONAL
         iv_session_id  TYPE string OPTIONAL
         iv_page_id     TYPE string OPTIONAL
 * No program runs in this GUI session any more.
@@ -80,10 +81,12 @@ CLASS zcl_gg_workbench IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD render_message.
+    DATA(ls_shown) = zcl_gg_host_html=>status_message( it_messages ).
     rv_html = render_workbench(
-      iv_error = iv_message
-      iv_type  = iv_type
-      iv_menu  = abap_true ).
+      iv_error   = ls_shown-text
+      iv_type    = ls_shown-type
+      is_message = VALUE #( it_messages[ lines( it_messages ) ] OPTIONAL )
+      iv_menu    = abap_true ).
   ENDMETHOD.
 
   METHOD render_workbench.
@@ -182,7 +185,8 @@ CLASS zcl_gg_workbench IMPLEMENTATION.
       '</section></main></div>'.
     rv_html = rv_html && zcl_gg_workbench_utility=>render_bottom(
       iv_message = iv_error
-      iv_type    = iv_type ).
+      iv_type    = iv_type
+      is_message = is_message ).
   ENDMETHOD.
 
   METHOD render_splitter.

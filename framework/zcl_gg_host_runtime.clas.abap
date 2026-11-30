@@ -275,6 +275,24 @@ CLASS zcl_gg_host_runtime DEFINITION PUBLIC FINAL CREATE PUBLIC.
       RETURNING
         VALUE(rv_ended) TYPE abap_bool.
 
+* The run wrote no list lines and created no controls, so the page the host
+* chose (an empty list, or one that only repeats the messages) shows nothing
+* the status bar does not.
+    CLASS-METHODS nothing_to_display
+      IMPORTING
+        is_result         TYPE zcl_gg_host=>ty_result
+      RETURNING
+        VALUE(rv_nothing) TYPE abap_bool.
+
+* The run becomes the terminal "Program ended" result that respond ends the
+* session on.
+    CLASS-METHODS end_without_output
+      IMPORTING
+        iv_session_id TYPE string
+        iv_page_id    TYPE string
+      CHANGING
+        cs_result     TYPE zcl_gg_host=>ty_result.
+
     CLASS-METHODS resume_caller
       IMPORTING
         iv_session_id      TYPE string
@@ -346,6 +364,16 @@ CLASS zcl_gg_host_runtime IMPLEMENTATION.
         iv_session_id          = lv_session_id
         iv_page_id             = |{ lv_session_id }-1|
         iv_pause_at_navigation = abap_true ).
+* Without a selection screen and without output the report has finished on
+* its first run, as after a return to it.
+      IF nothing_to_display( ls_result ) = abap_true.
+        end_without_output(
+          EXPORTING
+            iv_session_id = lv_session_id
+            iv_page_id    = |{ lv_session_id }-1|
+          CHANGING
+            cs_result     = ls_result ).
+      ENDIF.
       TRY.
           lo_lifecycle ?= io_report.
         CATCH cx_root.
@@ -773,6 +801,31 @@ CLASS zcl_gg_host_runtime IMPLEMENTATION.
       is_session-last_result-page_kind = zif_gg_host_html_v1=>page_terminal
       AND ( is_session-last_result-navigation-kind = zcx_gg_control_flow=>kind_leave_program
         OR is_session-last_result-terminal = c_program_ended ) ).
+  ENDMETHOD.
+
+  METHOD nothing_to_display.
+    rv_nothing = xsdbool(
+      ( is_result-page_kind = zif_gg_host_html_v1=>page_list
+        OR is_result-page_kind = zif_gg_host_html_v1=>page_message )
+      AND is_result-lines IS INITIAL
+      AND zcl_gg_gui_runtime=>has_content( ) = abap_false ).
+  ENDMETHOD.
+
+  METHOD end_without_output.
+    cs_result-terminal = c_program_ended.
+    cs_result-page_kind = zif_gg_host_html_v1=>page_terminal.
+    cs_result-html = zcl_gg_host_renderer=>render_terminal(
+      iv_session_id = iv_session_id
+      iv_page_id    = iv_page_id
+      iv_title      = 'Terminal'
+      iv_text       = cs_result-terminal
+      it_messages   = cs_result-messages ).
+    cs_result-page-kind = cs_result-page_kind.
+    cs_result-page-processor = zif_gg_session_types_v1=>processor_report.
+    cs_result-page-title = 'Terminal'.
+    cs_result-page-terminal = abap_true.
+    cs_result-page-html = cs_result-html.
+    CLEAR cs_result-page-actions.
   ENDMETHOD.
 
   METHOD resume_caller.
@@ -1290,9 +1343,7 @@ CLASS zcl_gg_host_runtime IMPLEMENTATION.
 * A report run that ends without list output leaves nothing to display. A
 * report the user started on its selection screen shows that screen again;
 * any other report has finished.
-    IF ls_result-page_kind = zif_gg_host_html_v1=>page_list
-        AND ls_result-lines IS INITIAL
-        AND zcl_gg_gui_runtime=>has_content( ) = abap_false.
+    IF nothing_to_display( ls_result ) = abap_true.
       IF ls_session-selection_start = abap_true.
         DATA(lt_messages) = ls_result-messages.
         ls_result = zcl_gg_host=>run(
@@ -1308,20 +1359,12 @@ CLASS zcl_gg_host_runtime IMPLEMENTATION.
           ls_result-messages = lt_messages.
         ENDIF.
       ELSE.
-        ls_result-terminal = c_program_ended.
-        ls_result-page_kind = zif_gg_host_html_v1=>page_terminal.
-        ls_result-html = zcl_gg_host_renderer=>render_terminal(
-          iv_session_id = ls_session-session_id
-          iv_page_id    = iv_page_id
-          iv_title      = 'Terminal'
-          iv_text       = ls_result-terminal
-          it_messages   = ls_result-messages ).
-        ls_result-page-kind = ls_result-page_kind.
-        ls_result-page-processor = zif_gg_session_types_v1=>processor_report.
-        ls_result-page-title = 'Terminal'.
-        ls_result-page-terminal = abap_true.
-        ls_result-page-html = ls_result-html.
-        CLEAR ls_result-page-actions.
+        end_without_output(
+          EXPORTING
+            iv_session_id = ls_session-session_id
+            iv_page_id    = iv_page_id
+          CHANGING
+            cs_result     = ls_result ).
       ENDIF.
     ENDIF.
     CLEAR ls_session-results.

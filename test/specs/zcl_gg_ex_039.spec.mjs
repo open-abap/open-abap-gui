@@ -1,8 +1,9 @@
-import {test, expect, openExample, submit, expectPageKind, statusMessage} from "../fixtures.mjs";
+import {test, expect, openEndedExample, statusMessage} from "../fixtures.mjs";
 
-test(`ZCL_GG_EX_039 — renders a free-text message`, async ({page, host}) => {
-  await openExample(page, host, 39);
-  await expectPageKind(page, "MESSAGE");
+// No selection screen and no list: after the information message the program
+// has ended, and the message stays in the workbench's status bar.
+test(`ZCL_GG_EX_039 — a free-text message, then the program has ended`, async ({page, host}) => {
+  await openEndedExample(page, host, 39);
   await expect(statusMessage(page)).toHaveText("free text");
   await expect(statusMessage(page)).toHaveClass(/wb-status-info/);
 });
