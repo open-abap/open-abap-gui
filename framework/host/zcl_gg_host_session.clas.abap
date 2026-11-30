@@ -364,6 +364,15 @@ CLASS zcl_gg_host_session IMPLEMENTATION.
         OR ls_message-type = zif_gg_session_types_v1=>message_type_success.
       RETURN.
     ENDIF.
+* A termination message ends the program after the message is shown; it
+* does not go back to the screen like an error. SAP also ends the callers
+* of a CALL TRANSACTION or SUBMIT AND RETURN chain and rolls back; here
+* the program ends as on LEAVE PROGRAM.
+    IF ls_message-type = zif_gg_session_types_v1=>message_type_abort.
+      RAISE EXCEPTION TYPE zcx_gg_control_flow EXPORTING
+        iv_kind      = zcx_gg_control_flow=>kind_leave_program
+        iv_operation = ls_message-text.
+    ENDIF.
     RAISE EXCEPTION TYPE zcx_gg_control_flow EXPORTING
       iv_kind      = zcx_gg_control_flow=>kind_message
       iv_operation = ls_message-text.
