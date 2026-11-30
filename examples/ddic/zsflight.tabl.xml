@@ -39,6 +39,7 @@
      <INTLEN>000008</INTLEN>
      <DATATYPE>NUMC</DATATYPE>
      <LENG>000004</LENG>
+     <DDTEXT>Flight connection number</DDTEXT>
     </DD03P>
     <DD03P>
      <TABNAME>ZSFLIGHT</TABNAME>
@@ -51,6 +52,7 @@
      <INTLEN>000016</INTLEN>
      <DATATYPE>DATS</DATATYPE>
      <LENG>000008</LENG>
+     <DDTEXT>Flight date</DDTEXT>
     </DD03P>
     <DD03P>
      <TABNAME>ZSFLIGHT</TABNAME>
@@ -63,6 +65,7 @@
      <DATATYPE>DEC</DATATYPE>
      <LENG>000015</LENG>
      <DECIMALS>000002</DECIMALS>
+     <DDTEXT>Airfare</DDTEXT>
     </DD03P>
     <DD03P>
      <TABNAME>ZSFLIGHT</TABNAME>
@@ -74,6 +77,7 @@
      <INTLEN>000010</INTLEN>
      <DATATYPE>CUKY</DATATYPE>
      <LENG>000005</LENG>
+     <DDTEXT>Local currency of airline</DDTEXT>
     </DD03P>
     <DD03P>
      <TABNAME>ZSFLIGHT</TABNAME>
@@ -85,6 +89,7 @@
      <INTLEN>000020</INTLEN>
      <DATATYPE>CHAR</DATATYPE>
      <LENG>000010</LENG>
+     <DDTEXT>Aircraft type</DDTEXT>
     </DD03P>
     <DD03P>
      <TABNAME>ZSFLIGHT</TABNAME>
@@ -96,6 +101,7 @@
      <INTLEN>000040</INTLEN>
      <DATATYPE>CHAR</DATATYPE>
      <LENG>000020</LENG>
+     <DDTEXT>Departure city</DDTEXT>
     </DD03P>
     <DD03P>
      <TABNAME>ZSFLIGHT</TABNAME>
@@ -107,6 +113,7 @@
      <INTLEN>000040</INTLEN>
      <DATATYPE>CHAR</DATATYPE>
      <LENG>000020</LENG>
+     <DDTEXT>Arrival city</DDTEXT>
     </DD03P>
    </DD03P_TABLE>
   </asx:values>
