@@ -185,6 +185,19 @@ for (const host of hosts) {
       }
     });
 
+    // The page writes a date or time field back in its internal form before it
+    // is sent; through the shell the list shows the values the screen showed.
+    test("date and time parameters reach the program through the shell", async ({page}) => {
+      await open(page, "ZGG_EX_067");
+      await expect(onScreen(page).locator('[name="P_DATE"]')).toHaveValue("30.08.2026");
+      await onScreen(page).locator('[name="P_CHAR"]').fill("x");
+      await onScreen(page).locator('[name="P_CHAR"]').press("F8");
+      const lines = onScreen(page).locator(".gg-list-line");
+      await expect(lines.nth(1)).toHaveText("12:34:56");
+      await expect(lines.first()).not.toHaveText("00000000");
+      await expect(lines.first()).toContainText("2026");
+    });
+
     test("SUBMIT lists the submitted program in the rail", async ({page}) => {
       await open(page);
       await command(page, "/nZGG_EX_053");
