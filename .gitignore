@@ -1,6 +1,8 @@
 output
 build
-sap-build/src
+sap-build/src/*
+# the SICF node is checked in, the build keeps it
+!sap-build/src/*.sicf.xml
 sap-build/assets
 sap-build/deps
 node_modules

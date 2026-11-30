@@ -13,8 +13,10 @@ import {fileURLToPath} from "node:url";
 // folder is an abapGit repository with everything under src/ (src/ as
 // src/standard/, framework/ as src/framework/, examples/ as src/examples/) and
 // a package per folder: push it to a branch and pull it into a local package.
-// Its .abapgit.xml and abaplint.jsonc are checked in; the script writes only
-// src/, deps/ and assets/, including the package and object XML files abapGit needs.
+// Its .abapgit.xml, abaplint.jsonc and the SICF node in src/ (/sap/zgg_gui/,
+// handled by zcl_gg_http_handler) are checked in; the script writes only the
+// rest of src/, deps/ and assets/, including the package and object XML files
+// abapGit needs.
 
 const repository = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const config = JSON.parse(fs.readFileSync(path.join(repository, "abaplint.jsonc"), "utf8"));
@@ -154,9 +156,14 @@ function writeObjectXml() {
 // Rename inline inside a copy laid out as the output: the repository stays
 // untouched, and framework/ is already in src/framework/. abaplint takes its
 // base folder from the config's location. Only the generated folders are
-// cleared: .abapgit.xml and abaplint.jsonc in the output are checked in.
-for (const folder of ["src", "deps", ...outsideSrc.map(f => f.to)]) {
+// cleared: .abapgit.xml, abaplint.jsonc and the SICF node in src/ are checked in.
+for (const folder of ["deps", ...outsideSrc.map(f => f.to)]) {
   fs.rmSync(path.join(output, folder), {recursive: true, force: true});
+}
+for (const entry of fs.readdirSync(path.join(output, "src"))) {
+  if (!entry.endsWith(".sicf.xml")) {
+    fs.rmSync(path.join(output, "src", entry), {recursive: true, force: true});
+  }
 }
 for (const folder of layout) {
   fs.cpSync(path.join(repository, folder.from), path.join(output, folder.to), {recursive: true});
@@ -168,9 +175,10 @@ config.global.files = ["/src/**/*.*"];
 config.rename.output = "";
 // allowed_object_naming catches names SAP rejects: too long, or a table with
 // an underscore in its second or third character. Each rule keeps its settings
-// from abaplint.jsonc, such as the examples it excludes.
+// from abaplint.jsonc, such as the examples it excludes. sicf_consistency
+// checks the SICF node's handler class.
 config.rules = Object.fromEntries(
-  ["parser_error", "check_syntax", "unknown_types", "allowed_object_naming"]
+  ["parser_error", "check_syntax", "unknown_types", "allowed_object_naming", "sicf_consistency"]
     .map(rule => [rule, config.rules[rule] ?? true]));
 fs.writeFileSync(configPath, JSON.stringify(config, null, 2), "utf8");
 
