@@ -55,6 +55,7 @@
     "parser_error": true,
     "parser_missing_space": true,
     "range_row_values": true,
+    "sicf_consistency": true,
     "superclass_final": true,
     "unknown_types": {
       "exclude": ["zgg_ex_202\\.prog\\.abap$"]

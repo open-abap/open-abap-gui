@@ -46,7 +46,7 @@ CLASS zcl_gg_ex_078 IMPLEMENTATION.
 
   METHOD zif_gg_report_v1~build_screen.
     io_builder->add_parameter( VALUE #( name = 'P_CAR' text = 'Carrier' data_type = VALUE #( typ = 'C' length = 3 ) value_help = abap_true ) ).
-    io_builder->add_select_option( VALUE #( name = 'S_RNG' text = 'Range' data_type = VALUE #( typ = 'C' length = 3 ) value_help = abap_true ) ).
+    io_builder->add_select_option( VALUE #( name = 'S_RNG' text = 'Range' data_type = VALUE #( rollname = 'ZGG_CARRID' typ = 'C' length = 3 ) value_help = abap_true ) ).
     io_builder->add_parameter( VALUE #( name = 'P_REQ' text = 'Required value' data_type = VALUE #( typ = 'C' length = 20 ) obligatory = abap_true ) ).
   ENDMETHOD.
 

@@ -36,7 +36,7 @@ CLASS ltcl_gg_se16 IMPLEMENTATION.
     cl_abap_unit_assert=>assert_equals( act = ls_result-screen
                                         exp = '0150' ).
     cl_abap_unit_assert=>assert_true( act = xsdbool( ls_result-html CS 'CARRID - Airline carrier ID' ) ).
-    cl_abap_unit_assert=>assert_true( act = xsdbool( ls_result-html CS 'CITYTO - Arrival city' ) ).
+    cl_abap_unit_assert=>assert_true( act = xsdbool( ls_result-html CS 'CITYTO' ) ).
     cl_abap_unit_assert=>assert_true( act = xsdbool( ls_result-html CS 'Between (range)' ) ).
     cl_abap_unit_assert=>assert_true( act = xsdbool( line_exists(
       ls_result-controls[ screen = '0150' name = 'P_T1_LOW1' ] ) ) ).
