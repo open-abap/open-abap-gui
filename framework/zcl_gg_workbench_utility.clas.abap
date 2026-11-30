@@ -850,13 +850,17 @@ CLASS zcl_gg_workbench_utility IMPLEMENTATION.
       zcl_gg_host_html=>escape_text( CONV string( sy-uname ) ) &&
       '</span></div></footer>'
               && lv_details
+* Date and time fields go back to their internal form on submit, in the
+* capture phase on the window: before the session shell, which listens there
+* too and builds the request from the form, and before the browser sends it.
               && '</div><script>(function(){var feedback=document.querySelector(".wb-status-feedback");var statusTypes={E:"wb-status-error",A:"wb-status-error",X:"wb-status-error",W:"wb-status-warning",'
               && 'S:"wb-status-success",I:"wb-status-info"};function announce(text,type){feedback.textContent=text;feedback.classList.remove("wb-status-error","wb-status-warning","wb-status-success","wb-status-info");'
               && 'if(statusTypes[type]){feedback.classList.add(statusTypes[type]);}var urgent=type==="E"||type==="A"||type==="X"||type==="W";feedback.setAttribute("role",urgent?"alert":"status");'
               && 'feedback.setAttribute("aria-live",urgent?"assertive":"polite");feedback.style.animation="none";void feedback.offsetWidth;feedback.style.animation="";}var normalizeAbapFields=function(form){form.querySe'
               && 'lectorAll("[data-abap-type]").forEach(function(field){var type=field.getAttribute("data-abap-type");var value=field.value.trim();var match;if(type==="D"){match=value.match(/^(\\d{2})[.\\/-](\\d{2}'
               && ')[.\\/-](\\d{4})$/);if(match){field.value=match[3]+match[2]+match[1];}}else if(type==="T"){match=value.match(/^(\\d{2})[:.](\\d{2})[:.](\\d{2})$/);if(match){field.value=match[1]+match[2]+match[3];}}});'
-              && '};document.querySelectorAll("form").forEach(function(form){form.addEventListener("submit",function(){normalizeAbapFields(form);});});document.querySelectorAll(".wb-command-button,'
+              && '};window.addEventListener("submit",function(event){var form=event.target;if(form&&form.tagName==="FORM"){normalizeAbapFields(form);}},true);'
+              && 'document.querySelectorAll(".wb-command-button,'
               && '.wb-toolbar-button").forEach(function(button){button.addEventListener("click",function(){if(button.disabled){return;}announce((button.getAttribute("title")||button.getAttribute("aria-label")||"Command"'
               && ')+" pressed");});});document.addEventListener("keydown",function(event){if(event.defaultPrevented||(event.key!=="F3"&&event.code!=="F3")){return;}'
               && 'var back=document.querySelector(".wb-command-button--back:not(:disabled)");'
