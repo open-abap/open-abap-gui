@@ -97,8 +97,8 @@ CLASS zcl_gg_host_icons IMPLEMENTATION.
   METHOD class_constructor.
 * name is lower case without the icon_ prefix, code is the part between the @ signs.
 * Entries without code are semantic aliases and render without tone.
-    gt_entries = VALUE #(
 * status
+    gt_entries = VALUE #(
       ( name = 'green_light'         code = '08' symbol = 'status-light'      tone = 'success'  label = 'Green light' )
       ( name = 'yellow_light'        code = '09' symbol = 'status-light'      tone = 'warning'  label = 'Yellow light' )
       ( name = 'red_light'           code = '0A' symbol = 'status-light'      tone = 'error'    label = 'Red light' )
@@ -123,8 +123,10 @@ CLASS zcl_gg_host_icons IMPLEMENTATION.
       ( name = 'message_error'       code = '1B' symbol = 'alert-octagon'     tone = 'error'    label = 'Error message' )
       ( name = 'message_question'    code = '1C' symbol = 'help-circle'       tone = 'info'     label = 'Question' )
       ( name = 'message_critical'    code = '1D' symbol = 'alert-octagon'     tone = 'error'    label = 'Critical message' )
-      ( name = 'error_protocol'      code = 'DR' symbol = 'file-alert'        tone = ''         label = 'Error log' )
+      ( name = 'error_protocol'      code = 'DR' symbol = 'file-alert'        tone = ''         label = 'Error log' ) ).
+
 * functions
+    gt_entries = VALUE #( BASE gt_entries
       ( name = 'create'              code = '0Y' symbol = 'plus'              tone = ''         label = 'Create' )
       ( name = 'change'              code = '0Z' symbol = 'edit'              tone = ''         label = 'Change' )
       ( name = 'display'             code = '10' symbol = 'eye'               tone = ''         label = 'Display' )
@@ -162,8 +164,10 @@ CLASS zcl_gg_host_icons IMPLEMENTATION.
       ( name = 'expand'              code = '3S' symbol = 'chevron-down'      tone = ''         label = 'Expand' )
       ( name = 'collapse'            code = '3T' symbol = 'chevron-up'        tone = ''         label = 'Collapse' )
       ( name = 'calculation'         code = '0M' symbol = 'calculator'        tone = ''         label = 'Calculation' )
-      ( name = 'graphics'            code = '0N' symbol = 'chart-bar'         tone = ''         label = 'Graphics' )
+      ( name = 'graphics'            code = '0N' symbol = 'chart-bar'         tone = ''         label = 'Graphics' ) ).
+
 * system toolbar
+    gt_entries = VALUE #( BASE gt_entries
       ( name = 'system_okay'         code = '2K' symbol = 'check'             tone = 'success'  label = 'Enter' )
       ( name = 'system_save'         code = '2L' symbol = 'device-floppy'     tone = ''         label = 'Save' )
       ( name = 'system_back'         code = '2M' symbol = 'arrow-left'        tone = ''         label = 'Back' )
@@ -173,8 +177,10 @@ CLASS zcl_gg_host_icons IMPLEMENTATION.
       ( name = 'system_paste'        code = '2V' symbol = 'clipboard'         tone = ''         label = 'Paste' )
       ( name = 'system_undo'         code = '2W' symbol = 'arrow-back-up'     tone = ''         label = 'Undo' )
       ( name = 'system_help'         code = '35' symbol = 'help-circle'       tone = ''         label = 'Help' )
-      ( name = 'system_favorites'    code = '6D' symbol = 'star'              tone = ''         label = 'Favorites' )
+      ( name = 'system_favorites'    code = '6D' symbol = 'star'              tone = ''         label = 'Favorites' ) ).
+
 * objects
+    gt_entries = VALUE #( BASE gt_entries
       ( name = 'closed_folder'       code = 'FN' symbol = 'folder'            tone = ''         label = 'Folder' )
       ( name = 'open_folder'         code = 'FO' symbol = 'folder-open'       tone = ''         label = 'Open folder' )
       ( name = 'folder'              code = 'IH' symbol = 'folder'            tone = ''         label = 'Folder' )
@@ -192,8 +198,10 @@ CLASS zcl_gg_host_icons IMPLEMENTATION.
       ( name = 'tools'               code = '45' symbol = 'tool'              tone = ''         label = 'Tools' )
       ( name = 'transport'           code = '4A' symbol = 'truck'             tone = ''         label = 'Transport' )
       ( name = 'background_job'      code = 'M4' symbol = 'clock-play'        tone = ''         label = 'Background job' )
-      ( name = 'database_table'      code = 'PO' symbol = 'table'             tone = ''         label = 'Database table' )
+      ( name = 'database_table'      code = 'PO' symbol = 'table'             tone = ''         label = 'Database table' ) ).
+
 * logistics and business objects, named and described as in the ICON table
+    gt_entries = VALUE #( BASE gt_entries
       ( name = 'object_folder'       code = 'FP' symbol = 'folder-open'       tone = ''         label = 'Open object folder' )
       ( name = 'other_object'        code = '2Q' symbol = 'box'               tone = ''         label = 'Other object' )
       ( name = 'order'               code = '9Z' symbol = 'clipboard-list'    tone = ''         label = 'Order' )
@@ -205,8 +213,10 @@ CLASS zcl_gg_host_icons IMPLEMENTATION.
       ( name = 'material_revision'   code = 'AT' symbol = 'versions'          tone = ''         label = 'Article revision' )
       ( name = 'retail_product'      code = 'TT' symbol = 'shopping-bag'      tone = ''         label = 'Retail product' )
       ( name = 'dummy'               code = '00' symbol = 'blank'             tone = ''         label = '' )
-      ( name = 'space'               code = '5F' symbol = 'blank'             tone = ''         label = '' )
+      ( name = 'space'               code = '5F' symbol = 'blank'             tone = ''         label = '' ) ).
+
 * the rest of the open-abap ICON type pool, labelled with their quick info
+    gt_entries = VALUE #( BASE gt_entries
       ( name = 'abap'                code = '9U' symbol = 'code'              tone = ''         label = 'ABAP Routine' )
       ( name = 'action_success'      code = '9P' symbol = 'circle-check'      tone = 'success'  label = 'Request successful' )
       ( name = 'active_inactive'     code = '9B' symbol = 'toggle-left'       tone = ''         label = 'Display mode active/inactive' )
@@ -296,7 +306,9 @@ CLASS zcl_gg_host_icons IMPLEMENTATION.
       ( name = 'helpassistent_on'    code = 'OF' symbol = 'lifebuoy'          tone = ''         label = 'Activate Help Assistant' )
       ( name = 'hint'                code = 'AI' symbol = 'bulb'              tone = ''         label = 'Note' )
       ( name = 'host'                code = 'G6' symbol = 'server-2'          tone = ''         label = 'Computer/Host' )
-      ( name = 'hr_position'         code = 'LC' symbol = 'user-square'       tone = ''         label = 'Position with employee' )
+      ( name = 'hr_position'         code = 'LC' symbol = 'user-square'       tone = ''         label = 'Position with employee' ) ).
+
+    gt_entries = VALUE #( BASE gt_entries
       ( name = 'htm'                 code = 'J4' symbol = 'file-type-html'    tone = ''         label = 'HTML Document' )
       ( name = 'icon_list'           code = '3D' symbol = 'icons'             tone = ''         label = 'Icon list' )
       ( name = 'idoc'                code = 'G5' symbol = 'file-database'     tone = ''         label = 'Display IDocs' )
@@ -386,7 +398,9 @@ CLASS zcl_gg_host_icons IMPLEMENTATION.
       ( name = 'remove_row'          code = 'XQ' symbol = 'row-remove'        tone = ''         label = 'Delete Line' )
       ( name = 'replace'             code = '37' symbol = 'replace'           tone = ''         label = 'Replace' )
       ( name = 'report_template'     code = 'QH' symbol = 'report'            tone = ''         label = 'Formatted Report' )
-      ( name = 'resubmission'        code = 'FR' symbol = 'calendar-repeat'   tone = ''         label = 'Resubmit' )
+      ( name = 'resubmission'        code = 'FR' symbol = 'calendar-repeat'   tone = ''         label = 'Resubmit' ) ).
+
+    gt_entries = VALUE #( BASE gt_entries
       ( name = 'retail_store'        code = 'TU' symbol = 'building-store'    tone = ''         label = 'Retail Store' )
       ( name = 'sap'                 code = 'KR' symbol = 'world'             tone = ''         label = 'SAP' )
       ( name = 'sap_server'          code = 'X5' symbol = 'server'            tone = ''         label = 'SAP Server' )
@@ -467,15 +481,19 @@ CLASS zcl_gg_host_icons IMPLEMENTATION.
       ( name = 'working_plan'        code = 'AJ' symbol = 'route'             tone = ''         label = 'Routing' )
       ( name = 'ws_start_whse_proc_backgr' code = 'LT' symbol = 'clock-play'        tone = ''         label = 'Start whse proc. in background' )
       ( name = 'ws_truck'            code = '7Q' symbol = 'truck'             tone = ''         label = 'Transport (truck)' )
-      ( name = 'xml_doc'             code = 'R4' symbol = 'file-type-xml'     tone = ''         label = 'XML document' )
+      ( name = 'xml_doc'             code = 'R4' symbol = 'file-type-xml'     tone = ''         label = 'XML document' ) ).
+
 * no quick info in the ICON table, so the label follows the name
+    gt_entries = VALUE #( BASE gt_entries
       ( name = 'rating_minus'        code = 'P6' symbol = 'thumb-down'        tone = ''         label = 'Rating minus' )
       ( name = 'wd_context'          code = 'S8' symbol = 'hierarchy'         tone = ''         label = 'Web Dynpro context' )
       ( name = 'wd_iframe'           code = 'T9' symbol = 'frame'             tone = ''         label = 'Web Dynpro iframe' )
       ( name = 'wd_table'            code = 'T4' symbol = 'table'             tone = ''         label = 'Web Dynpro table' )
       ( name = 'wd_view'             code = 'RN' symbol = 'layout'            tone = ''         label = 'Web Dynpro view' )
-      ( name = 'wd_view_area'        code = 'RR' symbol = 'layout-board'      tone = ''         label = 'Web Dynpro view area' )
+      ( name = 'wd_view_area'        code = 'RR' symbol = 'layout-board'      tone = ''         label = 'Web Dynpro view area' ) ).
+
 * ICON_* names without a code in the open-abap icon type pool
+    gt_entries = VALUE #( BASE gt_entries
       ( name = 'execute'             symbol = 'player-play'       label = 'Execute' )
       ( name = 'back'                symbol = 'arrow-left'        label = 'Back' )
       ( name = 'forward'             symbol = 'arrow-right'       label = 'Forward' )
@@ -490,8 +508,10 @@ CLASS zcl_gg_host_icons IMPLEMENTATION.
       ( name = 'favorite'            symbol = 'star'              label = 'Favorite' )
       ( name = 'program'             symbol = 'file-code'         label = 'Program' )
       ( name = 'database'            symbol = 'database'          label = 'Database' )
-      ( name = 'screen'              symbol = 'device-desktop'    label = 'Screen' )
+      ( name = 'screen'              symbol = 'device-desktop'    label = 'Screen' ) ).
+
 * semantic aliases
+    gt_entries = VALUE #( BASE gt_entries
       ( name = 'go'                  symbol = 'player-play' )
       ( name = 'find-more'           symbol = 'binoculars' )
       ( name = 'find-next'           symbol = 'search-plus' )
@@ -680,7 +700,9 @@ CLASS zcl_gg_host_icons IMPLEMENTATION.
       && '<path d="M8 17l0 .01" /><path d="M12 17l0 .01" /><path d="M16 17l0 .01" /></symbol>' &&
       '<symbol id="wb-icon-chart-bar" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 13a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v6a1 1 0 0 1 -1 1h'
       && '-4a1 1 0 0 1 -1 -1l0 -6" /><path d="M15 9a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v10a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1l0 -10" /><path d="M9 5a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v14a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1l0 -14" /'
-      && '><path d="M4 20h14" /></symbol>' &&
+      && '><path d="M4 20h14" /></symbol>'.
+
+    rv_html = rv_html &&
       '<symbol id="wb-icon-file" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3v4a1 1 0 0 0 1 1h4" />'
       && '<path d="M17 21h-10a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2h7l5 5v11a2 2 0 0 1 -2 2" /></symbol>' &&
       '<symbol id="wb-icon-list" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l11 0" /><path d="M9 12l11 0" /><path d="M9 18l11 0" />'
@@ -803,7 +825,9 @@ CLASS zcl_gg_host_icons IMPLEMENTATION.
       && '<path d="M5 6l7 -3l7 3" /><path d="M4 10l0 11" /><path d="M20 10l0 11" /><path d="M8 14l0 3" /><path d="M12 14l0 3" /><path d="M16 14l0 3" /></symbol>' &&
       '<symbol id="wb-icon-building-factory" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 21c1.147 -4.02 1.983 -8.027 2 -12h6c.017 3.9'
       && '73 .853 7.98 2 12" /><path d="M12.5 13h4.5c.025 2.612 .894 5.296 2 8" /><path d="M9 5a2.4 2.4 0 0 1 2 -1a2.4 2.4 0 0 1 2 1a2.4 2.4 0 0 0 2 1a2.4 2.4 0 0 0 2 -1a2.4 2.4 0 0 1 2 -1a2.4 2.4 0 0 1 2 1" />'
-      && '<path d="M3 21l19 0" /></symbol>' &&
+      && '<path d="M3 21l19 0" /></symbol>'.
+
+    rv_html = rv_html &&
       '<symbol id="wb-icon-building-store" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21l18 0" />'
       && '<path d="M3 7v1a3 3 0 0 0 6 0v-1m0 1a3 3 0 0 0 6 0v-1m0 1a3 3 0 0 0 6 0v-1h-18l2 -4h14l2 4" /><path d="M5 21l0 -10.15" /><path d="M19 21l0 -10.15" /><path d="M9 21v-4a2 2 0 0 1 2 -2h2a2 2 0 0 1 2 2v4" />'
       && '</symbol>' &&
@@ -941,7 +965,9 @@ CLASS zcl_gg_host_icons IMPLEMENTATION.
       && ' -.301a2.877 2.877 0 0 1 0 -4.069l2.643 -2.643a2.877 2.877 0 0 1 4.069 0" /><path d="M15 9h.01" /></symbol>' &&
       '<symbol id="wb-icon-keyboard" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 8a2 2 0 0 1 2 -2h16a2 2 0 0 1 2 2v8a2 2 0 0 1 -2 2h-'
       && '16a2 2 0 0 1 -2 -2l0 -8" /><path d="M6 10l0 .01" /><path d="M10 10l0 .01" /><path d="M14 10l0 .01" /><path d="M18 10l0 .01" /><path d="M6 14l0 .01" /><path d="M18 14l0 .01" /><path d="M10 14l4 .01" />'
-      && '</symbol>' &&
+      && '</symbol>'.
+
+    rv_html = rv_html &&
       '<symbol id="wb-icon-layout" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6a2 2 0 0 1 2 -2h2a2 2 0 0 1 2 2v1a2 2 0 0 1 -2 2h-2a2'
       && ' 2 0 0 1 -2 -2l0 -1" /><path d="M4 15a2 2 0 0 1 2 -2h2a2 2 0 0 1 2 2v3a2 2 0 0 1 -2 2h-2a2 2 0 0 1 -2 -2l0 -3" /><path d="M14 6a2 2 0 0 1 2 -2h2a2 2 0 0 1 2 2v12a2 2 0 0 1 -2 2h-2a2 2 0 0 1 -2 -2l0 -12" />'
       && '</symbol>' &&
@@ -1075,7 +1101,9 @@ CLASS zcl_gg_host_icons IMPLEMENTATION.
       '<symbol id="wb-icon-thumb-down" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 13v-8a1 1 0 0 0 -1 -1h-2a1 1 0 0 0 -1 1v7a1 1 0 0'
       && ' 0 1 1h3a4 4 0 0 1 4 4v1a2 2 0 0 0 4 0v-5h3a2 2 0 0 0 2 -2l-1 -5a2 3 0 0 0 -2 -2h-7a3 3 0 0 0 -3 3" /></symbol>' &&
       '<symbol id="wb-icon-thumb-up" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 11v8a1 1 0 0 1 -1 1h-2a1 1 0 0 1 -1 -1v-7a1 1 0 0 1'
-      && ' 1 -1h3a4 4 0 0 0 4 -4v-1a2 2 0 0 1 4 0v5h3a2 2 0 0 1 2 2l-1 5a2 3 0 0 1 -2 2h-7a3 3 0 0 1 -3 -3" /></symbol>' &&
+      && ' 1 -1h3a4 4 0 0 0 4 -4v-1a2 2 0 0 1 4 0v5h3a2 2 0 0 1 2 2l-1 5a2 3 0 0 1 -2 2h-7a3 3 0 0 1 -3 -3" /></symbol>'.
+
+    rv_html = rv_html &&
       '<symbol id="wb-icon-toggle-left" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 12a2 2 0 1 0 4 0a2 2 0 1 0 -4 0" />'
       && '<path d="M2 12a6 6 0 0 1 6 -6h8a6 6 0 0 1 6 6a6 6 0 0 1 -6 6h-8a6 6 0 0 1 -6 -6" /></symbol>' &&
       '<symbol id="wb-icon-transfer" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10h-16l5.5 -6" /><path d="M4 14h16l-5.5 6" />'
