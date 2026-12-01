@@ -365,7 +365,7 @@ function normalize(result) {
 function inputValues(entries, hostClass) {
   const table = hostClass.METHODS.RUN.parameters.IT_INPUT.type();
   for (const [name, value] of entries) {
-    const row = table.cloneRow(table.rowType);
+    const row = table.getRowType().clone();
     row.get().name.set(name);
     row.get().value.set(value);
     table.append(row);
