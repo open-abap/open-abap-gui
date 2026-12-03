@@ -49,6 +49,16 @@ CLASS cl_gui_textedit DEFINITION INHERITING FROM cl_gui_control PUBLIC.
         table              TYPE STANDARD TABLE
         is_modified        TYPE i.
 
+    METHODS get_text_as_stream
+      IMPORTING
+        only_when_modified TYPE i DEFAULT false
+      EXPORTING
+        text               TYPE STANDARD TABLE
+        is_modified        TYPE i
+      EXCEPTIONS
+        error_dp
+        error_cntl_call_method.
+
     METHODS set_wordwrap_behavior
       IMPORTING
         wordwrap_mode              TYPE i DEFAULT -1
@@ -263,6 +273,12 @@ CLASS cl_gui_textedit IMPLEMENTATION.
 
   METHOD set_text_as_stream.
     set_text_as_r3table( text ).
+  ENDMETHOD.
+
+  METHOD get_text_as_stream.
+    get_text_as_r3table( EXPORTING only_when_modified = only_when_modified
+                         IMPORTING table              = text
+                                   is_modified        = is_modified ).
   ENDMETHOD.
 
   METHOD delete_text.
