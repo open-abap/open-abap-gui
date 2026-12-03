@@ -156,8 +156,9 @@
     "short_case": true,
     "sql_escape_host_variables": false,
     "slow_parameter_passing": {
-      // the SAP signature passes is_variant of set_table_for_first_display by value, redefinitions change it
-      "exclude": ["cl_gui_alv_grid.clas.abap"]
+      // the SAP signature passes is_variant of set_table_for_first_display by value, redefinitions change it,
+      // and cl_salv_column passes the value of set_fixed_header_text by value
+      "exclude": ["cl_gui_alv_grid.clas.abap", "cl_salv_column.clas.abap"]
     },
     "no_aliases": false,
     "no_chained_assignment": true,

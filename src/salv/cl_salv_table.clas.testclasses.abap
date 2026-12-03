@@ -288,6 +288,7 @@ CLASS ltcl_salv_table_support IMPLEMENTATION.
         t_table      = lt_rows ).
     lo_column ?= lo_salv->get_columns( )->get_column( 'TRAFFIC_LIGHT' ).
     lo_column->set_icon( abap_true ).
+    lo_column->set_fixed_header_text( 'L' ).
     cl_abap_unit_assert=>assert_true( act = lo_column->is_icon( ) ).
   ENDMETHOD.
 
