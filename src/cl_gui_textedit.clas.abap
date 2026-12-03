@@ -49,6 +49,14 @@ CLASS cl_gui_textedit DEFINITION INHERITING FROM cl_gui_control PUBLIC.
         table              TYPE STANDARD TABLE
         is_modified        TYPE i.
 
+    METHODS get_line_text
+      IMPORTING
+        line_number TYPE i
+      EXPORTING
+        text        TYPE c
+      EXCEPTIONS
+        error_cntl_call_method.
+
     METHODS get_text_as_stream
       IMPORTING
         only_when_modified TYPE i DEFAULT false
@@ -273,6 +281,17 @@ CLASS cl_gui_textedit IMPLEMENTATION.
 
   METHOD set_text_as_stream.
     set_text_as_r3table( text ).
+  ENDMETHOD.
+
+  METHOD get_line_text.
+    DATA lt_lines TYPE STANDARD TABLE OF string WITH DEFAULT KEY.
+
+    CLEAR text.
+    SPLIT mv_text AT cl_abap_char_utilities=>newline INTO TABLE lt_lines.
+    READ TABLE lt_lines INDEX line_number INTO DATA(lv_line).
+    IF sy-subrc = 0.
+      text = lv_line.
+    ENDIF.
   ENDMETHOD.
 
   METHOD get_text_as_stream.

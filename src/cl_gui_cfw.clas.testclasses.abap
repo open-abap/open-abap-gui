@@ -8,6 +8,7 @@ CLASS ltcl_test DEFINITION FOR TESTING RISK LEVEL HARMLESS DURATION SHORT FINAL.
     METHODS cfw_lifecycle FOR TESTING.
     METHODS textedit_roundtrip FOR TESTING.
     METHODS textedit_text_as_stream FOR TESTING.
+    METHODS textedit_line_text FOR TESTING.
     METHODS container_and_column_state FOR TESTING.
     METHODS alv_editable_metadata FOR TESTING.
     METHODS alv_sort_filter_total FOR TESTING.
@@ -272,6 +273,26 @@ CLASS ltcl_test IMPLEMENTATION.
     cl_abap_unit_assert=>assert_subrc( ).
     cl_abap_unit_assert=>assert_equals( act = lt_output
                                         exp = VALUE string_table( ( `first` ) ( `second` ) ) ).
+    zcl_gg_gui_runtime=>clear( ).
+  ENDMETHOD.
+
+  METHOD textedit_line_text.
+    DATA lv_line TYPE c LENGTH 72.
+
+    zcl_gg_gui_runtime=>clear( ).
+    DATA(lo_root) = NEW cl_gui_custom_container( container_name = 'TEXTEDIT-LINE' ).
+    DATA(lo_editor) = NEW cl_gui_textedit( parent = lo_root ).
+    lo_editor->set_text_as_r3table( VALUE string_table( ( `first` ) ( `second` ) ) ).
+    lo_editor->get_line_text(
+      EXPORTING
+        line_number            = 2
+      IMPORTING
+        text                   = lv_line
+      EXCEPTIONS
+        error_cntl_call_method = 1 ).
+    cl_abap_unit_assert=>assert_subrc( ).
+    cl_abap_unit_assert=>assert_equals( act = lv_line
+                                        exp = 'second' ).
     zcl_gg_gui_runtime=>clear( ).
   ENDMETHOD.
 
