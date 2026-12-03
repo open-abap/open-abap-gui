@@ -16,6 +16,9 @@ CLASS ltcl_salv_table_support DEFINITION FINAL FOR TESTING DURATION SHORT RISK L
     METHODS entry_columns_on_list FOR TESTING
       RAISING
         cx_salv_data_error.
+    METHODS tooltips_by_type_and_value FOR TESTING
+      RAISING
+        cx_salv_existing.
     METHODS column_is_column_table FOR TESTING
       RAISING
         cx_salv_not_found.
@@ -271,6 +274,36 @@ CLASS ltcl_salv_table_support IMPLEMENTATION.
                                         exp = 'LINKS' ).
     cl_abap_unit_assert=>assert_equals( act = lo_columns->get_dropdown_entry_column( )
                                         exp = 'DROPDOWN' ).
+  ENDMETHOD.
+
+  METHOD tooltips_by_type_and_value.
+    DATA lt_rows TYPE STANDARD TABLE OF i WITH DEFAULT KEY.
+    DATA lo_salv TYPE REF TO cl_salv_table.
+
+    cl_salv_table=>factory(
+      IMPORTING
+        r_salv_table = lo_salv
+      CHANGING
+        t_table      = lt_rows ).
+    DATA(lo_tooltips) = lo_salv->get_functional_settings( )->get_tooltips( ).
+    lo_tooltips->add_tooltip( type    = cl_salv_tooltip=>c_type_icon
+                              value   = CONV #( icon_led_green )
+                              tooltip = 'Released' ).
+    cl_abap_unit_assert=>assert_equals(
+      act = lo_tooltips->get_tooltip( type  = cl_salv_tooltip=>c_type_icon
+                                      value = CONV #( icon_led_green ) )->get_tooltip( )
+      exp = 'Released' ).
+    TRY.
+        lo_tooltips->add_tooltip( type    = cl_salv_tooltip=>c_type_icon
+                                  value   = CONV #( icon_led_green )
+                                  tooltip = 'Again' ).
+        cl_abap_unit_assert=>fail( 'a second tooltip for the same value is refused' ).
+      CATCH cx_salv_existing ##NO_HANDLER.
+    ENDTRY.
+    lo_tooltips->remove_tooltip( type  = cl_salv_tooltip=>c_type_icon
+                                 value = CONV #( icon_led_green ) ).
+    cl_abap_unit_assert=>assert_not_bound( lo_tooltips->get_tooltip( type  = cl_salv_tooltip=>c_type_icon
+                                                                     value = CONV #( icon_led_green ) ) ).
   ENDMETHOD.
 
   METHOD column_is_column_table.
