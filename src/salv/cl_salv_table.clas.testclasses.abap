@@ -392,7 +392,7 @@ CLASS ltcl_salv_table_support IMPLEMENTATION.
       text     = 'Refresh'
       tooltip  = 'Refresh'
       position = 1 ).
-    lo_salv->get_functions( )->set_all( abap_false ).
+    lo_salv->get_functions( )->set_all( value = abap_false ).
 
     DATA(lv_html) = lo_salv->get_html( ).
     cl_abap_unit_assert=>assert_false( act = xsdbool( lv_html CS 'gg-alv-toolbar' ) ).
