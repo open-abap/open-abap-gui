@@ -62,6 +62,19 @@ CLASS cl_gui_control DEFINITION PUBLIC INHERITING FROM cl_gui_object GLOBAL FRIE
         cntl_system_error
         illegal_event_combination.
 
+    METHODS set_mode
+      IMPORTING
+        mode TYPE i
+      EXCEPTIONS
+        cntl_error
+        cntl_system_error.
+
+    METHODS get_registered_events
+      EXPORTING
+        events TYPE cntl_simple_events
+      EXCEPTIONS
+        cntl_error.
+
     CLASS-METHODS get_focus
       EXPORTING
         control TYPE REF TO cl_gui_control.
@@ -1651,6 +1664,15 @@ CLASS cl_gui_control IMPLEMENTATION.
 
   METHOD set_registered_events.
     mt_frontend_events = events.
+  ENDMETHOD.
+
+  METHOD set_mode.
+* Design mode is for the screen painter; a running program is always in run mode.
+    RETURN.
+  ENDMETHOD.
+
+  METHOD get_registered_events.
+    events = mt_frontend_events.
   ENDMETHOD.
 
   METHOD find_control.

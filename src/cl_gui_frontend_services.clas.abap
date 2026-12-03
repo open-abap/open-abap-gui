@@ -15,7 +15,10 @@ CLASS cl_gui_frontend_services DEFINITION PUBLIC.
     CONSTANTS platform_nt50 TYPE i VALUE 5.
     CONSTANTS platform_windowsxp TYPE i VALUE 14.
 
+    CONSTANTS hkey_classes_root TYPE i VALUE 0.
     CONSTANTS hkey_current_user TYPE i VALUE 1.
+    CONSTANTS hkey_local_machine TYPE i VALUE 2.
+    CONSTANTS hkey_users TYPE i VALUE 3.
 
     CLASS-METHODS get_temp_directory
       CHANGING
@@ -74,6 +77,10 @@ CLASS cl_gui_frontend_services DEFINITION PUBLIC.
           trunc_trailing_blanks_eol TYPE abap_bool OPTIONAL
           append                    TYPE abap_bool OPTIONAL
           no_auth_check             TYPE abap_bool OPTIONAL
+          col_select                TYPE char1 OPTIONAL
+          col_select_mask           TYPE clike OPTIONAL
+          write_bom                 TYPE abap_bool OPTIONAL
+          fieldnames                TYPE STANDARD TABLE OPTIONAL
         EXPORTING
           filelength                TYPE i
         CHANGING
@@ -139,7 +146,12 @@ CLASS cl_gui_frontend_services DEFINITION PUBLIC.
           filetype            TYPE char10 DEFAULT 'ASC'
           codepage            TYPE abap_encoding DEFAULT space
           has_field_separator TYPE abap_bool OPTIONAL
+          header_length       TYPE i DEFAULT 0
           read_by_line        TYPE abap_bool DEFAULT abap_true
+          dat_mode            TYPE char1 DEFAULT space
+          ignore_cerr         TYPE abap_bool DEFAULT abap_true
+          replacement         TYPE char1 DEFAULT '#'
+          virus_scan_profile  TYPE clike OPTIONAL
         EXPORTING
           filelength          TYPE i
           header              TYPE xstring
@@ -174,10 +186,12 @@ CLASS cl_gui_frontend_services DEFINITION PUBLIC.
           multiselection    TYPE abap_bool OPTIONAL
           file_filter       TYPE string OPTIONAL
           initial_directory TYPE string OPTIONAL
+          with_encoding     TYPE abap_bool OPTIONAL
         CHANGING
           file_table        TYPE filetable
           rc                TYPE i
           user_action       TYPE i OPTIONAL
+          file_encoding     TYPE abap_encoding OPTIONAL
         EXCEPTIONS
           file_open_dialog_failed
           cntl_error
@@ -198,11 +212,13 @@ CLASS cl_gui_frontend_services DEFINITION PUBLIC.
           file_filter         TYPE string OPTIONAL
           initial_directory   TYPE string OPTIONAL
           prompt_on_overwrite TYPE abap_bool OPTIONAL
+          with_encoding       TYPE abap_bool OPTIONAL
         CHANGING
           filename            TYPE string
           path                TYPE string
           fullpath            TYPE string
           user_action         TYPE i OPTIONAL
+          file_encoding       TYPE abap_encoding OPTIONAL
         EXCEPTIONS
           cntl_error
           error_no_gui
@@ -364,6 +380,69 @@ CLASS cl_gui_frontend_services DEFINITION PUBLIC.
         gui_upload_download_path
         upload_download_path_failed.
 
+    CLASS-METHODS get_user_name
+      CHANGING
+        user_name TYPE string
+      EXCEPTIONS
+        cntl_error
+        error_no_gui
+        not_supported_by_gui.
+
+    CLASS-METHODS get_ip_address
+      RETURNING
+        VALUE(ip_address) TYPE string
+      EXCEPTIONS
+        cntl_error
+        error_no_gui
+        not_supported_by_gui.
+
+    CLASS-METHODS get_gui_properties
+      CHANGING
+        stream TYPE string
+      EXCEPTIONS
+        cntl_error
+        error_no_gui
+        not_supported_by_gui.
+
+    CLASS-METHODS show_document
+      IMPORTING
+        document_name  TYPE clike
+        mime_type      TYPE clike
+        data_length    TYPE i
+        keep_file      TYPE abap_bool OPTIONAL
+      EXPORTING
+        temp_file_path TYPE string
+      CHANGING
+        document_data  TYPE STANDARD TABLE
+      EXCEPTIONS
+        cntl_error
+        error_no_gui
+        bad_parameter
+        error_writing_data
+        error_starting_viewer
+        unknown_mimetype
+        not_supported_by_gui
+        access_denied
+        no_authority.
+
+    CLASS-METHODS get_windows_directory
+      CHANGING
+        windows_directory TYPE string
+      EXCEPTIONS
+        cntl_error
+        error_no_gui
+        not_supported_by_gui.
+
+    CLASS-METHODS get_saplogon_encoding
+      CHANGING
+        file_encoding TYPE abap_encoding
+        rc            TYPE i
+      EXCEPTIONS
+        cntl_error
+        error_no_gui
+        not_supported_by_gui
+        cannot_initialize_globalstate.
+
   PRIVATE SECTION.
 * A browser saves a download under the last segment of the path only.
     CLASS-METHODS file_name_only
@@ -496,6 +575,16 @@ CLASS cl_gui_frontend_services IMPLEMENTATION.
         lv_content = lv_content(bin_filesize).
       ENDIF.
     ELSE.
+      LOOP AT fieldnames ASSIGNING <lv_line>.
+        IF sy-tabix > 1.
+          lv_text = lv_text && cl_abap_char_utilities=>horizontal_tab.
+        ENDIF.
+        lv_text = lv_text && line_text( is_line      = <lv_line>
+                                        iv_separator = abap_false ).
+      ENDLOOP.
+      IF fieldnames IS NOT INITIAL.
+        lv_text = lv_text && cl_abap_char_utilities=>cr_lf.
+      ENDIF.
       LOOP AT data_tab ASSIGNING <lv_line>.
         lv_text = lv_text && line_text( is_line      = <lv_line>
                                         iv_separator = xsdbool( write_field_separator IS NOT INITIAL ) ).
@@ -504,6 +593,9 @@ CLASS cl_gui_frontend_services IMPLEMENTATION.
         ENDIF.
       ENDLOOP.
       lv_content = cl_abap_codepage=>convert_to( lv_text ).
+      IF write_bom = abap_true.
+        CONCATENATE cl_abap_char_utilities=>byte_order_mark_utf8 lv_content INTO lv_content IN BYTE MODE.
+      ENDIF.
     ENDIF.
     lo_host->add_download( iv_filename = file_name_only( filename )
                            iv_content  = lv_content ).
@@ -716,6 +808,47 @@ CLASS cl_gui_frontend_services IMPLEMENTATION.
 
   METHOD get_system_directory.
     CLEAR system_directory.
+  ENDMETHOD.
+
+  METHOD get_user_name.
+    CLEAR user_name.
+  ENDMETHOD.
+
+  METHOD get_ip_address.
+    CLEAR ip_address.
+  ENDMETHOD.
+
+  METHOD get_gui_properties.
+    CLEAR stream.
+  ENDMETHOD.
+
+  METHOD show_document.
+* The browser opens the document the way it opens a download.
+    FIELD-SYMBOLS <lv_line> TYPE any.
+    DATA lv_content TYPE xstring.
+
+    CLEAR temp_file_path.
+    DATA(lo_host) = zcl_gg_host_compatibility=>current( ).
+    IF lo_host IS NOT BOUND.
+      RAISE not_supported_by_gui.
+    ENDIF.
+    LOOP AT document_data ASSIGNING <lv_line>.
+      CONCATENATE lv_content <lv_line> INTO lv_content IN BYTE MODE.
+    ENDLOOP.
+    IF data_length > 0 AND data_length < xstrlen( lv_content ).
+      lv_content = lv_content(data_length).
+    ENDIF.
+    lo_host->add_download( iv_filename = file_name_only( CONV string( document_name ) )
+                           iv_content  = lv_content ).
+  ENDMETHOD.
+
+  METHOD get_windows_directory.
+    CLEAR windows_directory.
+  ENDMETHOD.
+
+  METHOD get_saplogon_encoding.
+    CLEAR file_encoding.
+    rc = action_cancel.
   ENDMETHOD.
 
   METHOD get_gui_version.

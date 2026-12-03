@@ -24,6 +24,7 @@ CLASS ltcl_salv_table_support DEFINITION FINAL FOR TESTING DURATION SHORT RISK L
         cx_salv_wrong_call.
     METHODS set_all_defaults_to_true FOR TESTING.
     METHODS set_all_false_hides_toolbar FOR TESTING.
+    METHODS grid_less_functions_add_none FOR TESTING.
     METHODS set_all_keeps_later_settings FOR TESTING
       RAISING
         cx_salv_not_found
@@ -348,6 +349,32 @@ CLASS ltcl_salv_table_support IMPLEMENTATION.
     cl_abap_unit_assert=>assert_true( act = xsdbool( lv_html CS '|&amp;SORT_ASC"' ) ).
     cl_abap_unit_assert=>assert_true( act = xsdbool( lv_html CS '|REFRESH"' ) ).
     cl_abap_unit_assert=>assert_true( act = xsdbool( lv_html CS '>Refresh</button>' ) ).
+  ENDMETHOD.
+
+  METHOD grid_less_functions_add_none.
+* Views, graphics and the detail screen have no counterpart in the grid, so
+* enabling them adds no button and no toolbar; changing the layout does.
+    DATA lt_rows TYPE STANDARD TABLE OF i WITH DEFAULT KEY.
+    DATA lo_salv TYPE REF TO cl_salv_table.
+
+    APPEND 1 TO lt_rows.
+    cl_salv_table=>factory(
+      IMPORTING
+        r_salv_table = lo_salv
+      CHANGING
+        t_table      = lt_rows ).
+    lo_salv->get_functions( )->set_group_view( ).
+    lo_salv->get_functions( )->set_graphics( ).
+    lo_salv->get_functions( )->set_detail( ).
+
+    DATA(lv_html) = lo_salv->get_html( ).
+    cl_abap_unit_assert=>assert_false( act = xsdbool( lv_html CS 'gg-alv-toolbar' ) ).
+    cl_abap_unit_assert=>assert_false( act = xsdbool( lv_html CS '|GRAPHICS"' ) ).
+
+    lo_salv->get_functions( )->set_layout_maintain( ).
+    lv_html = lo_salv->get_html( ).
+    cl_abap_unit_assert=>assert_true( act = xsdbool( lv_html CS '|&amp;COL0"' ) ).
+    cl_abap_unit_assert=>assert_false( act = xsdbool( lv_html CS '|&amp;GRAPH"' ) ).
   ENDMETHOD.
 
   METHOD set_all_false_hides_toolbar.

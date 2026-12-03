@@ -20,6 +20,12 @@ CLASS cl_salv_layout_service DEFINITION PUBLIC.
     CLASS-METHODS get_layouts
       IMPORTING
         s_key           TYPE salv_s_layout_key
+        layout          TYPE clike DEFAULT '*'
+        restrict        TYPE salv_de_layout_restriction DEFAULT if_salv_c_layout=>restrict_none
+        with_default    TYPE abap_bool DEFAULT abap_true
+        with_text       TYPE abap_bool DEFAULT abap_true
+        mandt           TYPE mandt DEFAULT sy-mandt
+        bypass_buffer   TYPE abap_bool DEFAULT abap_false
       RETURNING
         VALUE(t_layout) TYPE salv_t_layout_info.
 ENDCLASS.

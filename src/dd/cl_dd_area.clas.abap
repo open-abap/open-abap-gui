@@ -3,6 +3,10 @@ CLASS cl_dd_area DEFINITION PUBLIC GLOBAL FRIENDS cl_dd_form_area cl_dd_table_ar
 
     CONSTANTS col_background_level2 TYPE i VALUE 35.
     CONSTANTS col_textarea TYPE i VALUE 31.
+    CONSTANTS col_tree_level1 TYPE i VALUE 60.
+    CONSTANTS col_tree_level2 TYPE i VALUE 61.
+    CONSTANTS col_tree_level3 TYPE i VALUE 62.
+    CONSTANTS col_tree_level4 TYPE i VALUE 63.
     CONSTANTS cursor TYPE sdydo_attribute VALUE '<!%_CURSOR!>'.
     CONSTANTS emphasis TYPE sdydo_attribute VALUE 'EMPHASIS'.
     CONSTANTS heading TYPE sdydo_attribute VALUE 'HEADING'.

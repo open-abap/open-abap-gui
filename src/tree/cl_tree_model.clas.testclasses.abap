@@ -3,11 +3,59 @@ CLASS ltcl_tree_model DEFINITION FINAL FOR TESTING DURATION SHORT RISK LEVEL HAR
     METHODS keeps_tree_state FOR TESTING.
     METHODS renders_simple_model_control FOR TESTING.
     METHODS renders_item_model_controls FOR TESTING.
+    METHODS simple_model_node_api FOR TESTING.
 ENDCLASS.
 
 CLASS cl_tree_model DEFINITION LOCAL FRIENDS ltcl_tree_model.
 
 CLASS ltcl_tree_model IMPLEMENTATION.
+  METHOD simple_model_node_api.
+    DATA ls_properties TYPE treemsnodt.
+    DATA lv_selected TYPE tm_nodekey.
+    DATA(lo_model) = NEW cl_simple_tree_model( ).
+
+    lo_model->add_node( node_key = 'ROOT'
+                        isfolder = abap_true
+                        text     = 'Root' ).
+    lo_model->add_node( node_key          = 'LEAF'
+                        relative_node_key = 'ROOT'
+                        relationship      = cl_tree_model=>relat_last_child
+                        text              = 'Leaf' ).
+    lo_model->add_node(
+      EXPORTING
+        node_key        = 'LEAF'
+      EXCEPTIONS
+        node_key_exists = 1
+        OTHERS          = 2 ).
+    cl_abap_unit_assert=>assert_equals( act = sy-subrc
+                                        exp = 1 ).
+
+    lo_model->node_get_properties(
+      EXPORTING
+        node_key   = 'LEAF'
+      IMPORTING
+        properties = ls_properties ).
+    cl_abap_unit_assert=>assert_equals( act = ls_properties-relatkey
+                                        exp = `ROOT` ).
+    cl_abap_unit_assert=>assert_equals( act = ls_properties-text
+                                        exp = `Leaf` ).
+
+    lo_model->set_selected_node( 'LEAF' ).
+    lo_model->get_selected_node( IMPORTING node_key = lv_selected ).
+    cl_abap_unit_assert=>assert_equals( act = lv_selected
+                                        exp = `LEAF` ).
+
+    lo_model->delete_node( 'LEAF' ).
+    lo_model->node_get_properties(
+      EXPORTING
+        node_key       = 'LEAF'
+      EXCEPTIONS
+        node_not_found = 1
+        OTHERS         = 2 ).
+    cl_abap_unit_assert=>assert_equals( act = sy-subrc
+                                        exp = 1 ).
+  ENDMETHOD.
+
   METHOD renders_simple_model_control.
     DATA lt_nodes TYPE treemsnota.
     DATA lv_html TYPE string.

@@ -57,6 +57,46 @@ CLASS cl_salv_functions_list DEFINITION PUBLIC INHERITING FROM cl_salv_functions
       IMPORTING
         value TYPE abap_bool DEFAULT abap_true.
 
+    METHODS set_group_view
+      IMPORTING
+        value TYPE abap_bool DEFAULT abap_true.
+
+    METHODS set_group_export
+      IMPORTING
+        value TYPE abap_bool DEFAULT abap_true.
+
+    METHODS set_group_aggregation
+      IMPORTING
+        value TYPE abap_bool DEFAULT abap_true.
+
+    METHODS set_group_subtotal
+      IMPORTING
+        value TYPE abap_bool DEFAULT abap_true.
+
+    METHODS set_view_lotus
+      IMPORTING
+        value TYPE abap_bool DEFAULT abap_true.
+
+    METHODS set_view_grid
+      IMPORTING
+        value TYPE abap_bool DEFAULT abap_true.
+
+    METHODS set_graphics
+      IMPORTING
+        value TYPE abap_bool DEFAULT abap_true.
+
+    METHODS set_detail
+      IMPORTING
+        value TYPE abap_bool DEFAULT abap_true.
+
+    METHODS set_layout_load
+      IMPORTING
+        value TYPE abap_bool DEFAULT abap_true.
+
+    METHODS set_layout_maintain
+      IMPORTING
+        value TYPE abap_bool DEFAULT abap_true.
+
 ENDCLASS.
 
 CLASS cl_salv_functions_list IMPLEMENTATION.
@@ -135,6 +175,66 @@ CLASS cl_salv_functions_list IMPLEMENTATION.
   METHOD set_view_excel.
     set_named_visibility(
       name  = 'VIEW_EXCEL'
+      value = value ).
+  ENDMETHOD.
+
+  METHOD set_group_view.
+    set_named_visibility(
+      name  = 'GROUP_VIEW'
+      value = value ).
+  ENDMETHOD.
+
+  METHOD set_group_export.
+    set_named_visibility(
+      name  = 'GROUP_EXPORT'
+      value = value ).
+  ENDMETHOD.
+
+  METHOD set_group_aggregation.
+    set_named_visibility(
+      name  = 'GROUP_AGGREGATION'
+      value = value ).
+  ENDMETHOD.
+
+  METHOD set_group_subtotal.
+    set_named_visibility(
+      name  = 'GROUP_SUBTOTAL'
+      value = value ).
+  ENDMETHOD.
+
+  METHOD set_view_lotus.
+    set_named_visibility(
+      name  = 'VIEW_LOTUS'
+      value = value ).
+  ENDMETHOD.
+
+  METHOD set_view_grid.
+    set_named_visibility(
+      name  = 'VIEW_GRID'
+      value = value ).
+  ENDMETHOD.
+
+  METHOD set_graphics.
+    set_named_visibility(
+      name  = 'GRAPHICS'
+      value = value ).
+  ENDMETHOD.
+
+  METHOD set_detail.
+    set_named_visibility(
+      name  = 'DETAIL'
+      value = value ).
+  ENDMETHOD.
+
+  METHOD set_layout_load.
+    set_named_visibility(
+      name  = 'LAYOUT_LOAD'
+      value = value ).
+  ENDMETHOD.
+
+  METHOD set_layout_maintain.
+    set_named_visibility(
+      name  = 'LAYOUT_MAINTAIN'
       value = value ).
   ENDMETHOD.
 

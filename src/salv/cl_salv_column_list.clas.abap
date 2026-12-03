@@ -40,12 +40,21 @@ CLASS cl_salv_column_list DEFINITION PUBLIC INHERITING FROM cl_salv_column.
       RETURNING
         VALUE(value) TYPE abap_bool.
 
+    METHODS set_specific_group
+      IMPORTING
+        id TYPE clike.
+
+    METHODS get_specific_group
+      RETURNING
+        VALUE(value) TYPE cl_salv_specific_groups=>y_id.
+
   PRIVATE SECTION.
     DATA mv_icon TYPE abap_bool.
     DATA mv_cell_type TYPE i.
     DATA mv_key TYPE abap_bool.
     DATA ms_color TYPE lvc_s_colo.
     DATA mv_f4 TYPE abap_bool.
+    DATA mv_specific_group TYPE cl_salv_specific_groups=>y_id.
 ENDCLASS.
 
 CLASS cl_salv_column_list IMPLEMENTATION.
@@ -87,5 +96,13 @@ CLASS cl_salv_column_list IMPLEMENTATION.
 
   METHOD has_f4.
     value = mv_f4.
+  ENDMETHOD.
+
+  METHOD set_specific_group.
+    mv_specific_group = id.
+  ENDMETHOD.
+
+  METHOD get_specific_group.
+    value = mv_specific_group.
   ENDMETHOD.
 ENDCLASS.

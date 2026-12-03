@@ -43,12 +43,6 @@ CLASS cl_alv_tree_base DEFINITION PUBLIC INHERITING FROM cl_gui_control
         i_end_column      TYPE lvc_fname OPTIONAL
         i_include_heading TYPE abap_bool DEFAULT abap_true.
 
-    METHODS get_registered_events
-      EXPORTING
-        events TYPE cntl_simple_events
-      EXCEPTIONS
-        cntl_error.
-
     METHODS get_toolbar_object
       EXPORTING
         er_toolbar TYPE REF TO cl_gui_toolbar.
@@ -1087,10 +1081,6 @@ CLASS cl_alv_tree_base IMPLEMENTATION.
     i_drag_drop->get_handle( IMPORTING handle = lv_handle ).
     cl_gui_control=>set_payload( control = me
                                  payload = |Default drag/drop handle={ lv_handle }| ).
-  ENDMETHOD.
-
-  METHOD get_registered_events.
-    CLEAR events.
   ENDMETHOD.
 
   METHOD get_selected_columns.

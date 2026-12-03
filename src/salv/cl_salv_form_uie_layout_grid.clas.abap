@@ -3,6 +3,11 @@ CLASS cl_salv_form_uie_layout_grid DEFINITION PUBLIC INHERITING FROM cl_salv_for
     METHODS add_row
       RETURNING
         VALUE(value) TYPE REF TO cl_salv_form_layout_flow.
+    METHODS set_element
+      IMPORTING
+        row       TYPE i
+        column    TYPE i
+        r_element TYPE REF TO cl_salv_form_element.
   PROTECTED SECTION.
     TYPES: BEGIN OF ty_cell,
              row     TYPE i,
@@ -35,6 +40,13 @@ CLASS cl_salv_form_uie_layout_grid IMPLEMENTATION.
               column  = 1
               colspan = 0
               element = value ).
+  ENDMETHOD.
+
+  METHOD set_element.
+    add_cell( row     = row
+              column  = column
+              colspan = 0
+              element = r_element ).
   ENDMETHOD.
 
   METHOD add_cell.
