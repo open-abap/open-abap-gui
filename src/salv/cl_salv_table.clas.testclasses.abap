@@ -11,7 +11,11 @@ CLASS ltcl_salv_table_support DEFINITION FINAL FOR TESTING DURATION SHORT RISK L
         cx_salv_not_found.
     METHODS hides_technical_columns FOR TESTING
       RAISING
-        cx_salv_not_found.
+        cx_salv_not_found
+        cx_salv_data_error.
+    METHODS entry_columns_on_list FOR TESTING
+      RAISING
+        cx_salv_data_error.
     METHODS column_is_column_table FOR TESTING
       RAISING
         cx_salv_not_found.
@@ -237,6 +241,36 @@ CLASS ltcl_salv_table_support IMPLEMENTATION.
     cl_abap_unit_assert=>assert_false( act = xsdbool( lv_html CS 'data-fieldname="CELL_COLORS"' ) ).
     cl_abap_unit_assert=>assert_false( act = xsdbool( lv_html CS 'data-fieldname="CELL_TYPES"' ) ).
     cl_abap_unit_assert=>assert_false( act = xsdbool( lv_html CS 'data-fieldname="LINK_HANDLES"' ) ).
+  ENDMETHOD.
+
+  METHOD entry_columns_on_list.
+    TYPES: BEGIN OF ty_row,
+             id         TYPE i,
+             t_celltype TYPE string,
+             links      TYPE i,
+             dropdown   TYPE i,
+           END OF ty_row.
+    DATA lt_rows TYPE STANDARD TABLE OF ty_row WITH DEFAULT KEY.
+    DATA lo_salv TYPE REF TO cl_salv_table.
+    DATA lo_columns TYPE REF TO cl_salv_columns_list.
+
+    cl_salv_table=>factory(
+      IMPORTING
+        r_salv_table = lo_salv
+      CHANGING
+        t_table      = lt_rows ).
+* SAP defines the entry columns on CL_SALV_COLUMNS_LIST, the superclass.
+    lo_columns = lo_salv->get_columns( ).
+    lo_columns->set_cell_type_column( 'T_CELLTYPE' ).
+    lo_columns->set_hyperlink_entry_column( 'LINKS' ).
+    lo_columns->set_dropdown_entry_column( 'DROPDOWN' ).
+
+    cl_abap_unit_assert=>assert_equals( act = lo_columns->get_cell_type_column( )
+                                        exp = 'T_CELLTYPE' ).
+    cl_abap_unit_assert=>assert_equals( act = lo_columns->get_hyperlink_entry_column( )
+                                        exp = 'LINKS' ).
+    cl_abap_unit_assert=>assert_equals( act = lo_columns->get_dropdown_entry_column( )
+                                        exp = 'DROPDOWN' ).
   ENDMETHOD.
 
   METHOD column_is_column_table.
