@@ -1,6 +1,8 @@
 CLASS cl_gui_cfw DEFINITION PUBLIC GLOBAL FRIENDS zcl_gg_host_dynpro zcl_gg_host_runtime zcl_gg_host.
   PUBLIC SECTION.
     CONSTANTS rc_noevent TYPE i VALUE -1.
+    CONSTANTS true TYPE char1 VALUE 'X'.
+    CONSTANTS false TYPE char1 VALUE space.
 
     CLASS-METHODS compute_pixel_from_metric
       IMPORTING

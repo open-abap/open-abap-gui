@@ -81,7 +81,18 @@ CLASS cl_salv_hierseq_table DEFINITION PUBLIC INHERITING FROM cl_salv_model_base
 
     METHODS display.
 
-    METHODS refresh.
+    METHODS refresh
+      IMPORTING
+        s_stable     TYPE any OPTIONAL
+        refresh_mode TYPE any OPTIONAL
+      PREFERRED PARAMETER s_stable.
+
+    METHODS set_screen_popup
+      IMPORTING
+        start_column TYPE i
+        end_column   TYPE i OPTIONAL
+        start_line   TYPE i
+        end_line     TYPE i OPTIONAL.
 
   PRIVATE SECTION.
     DATA mr_table_level1 TYPE REF TO data.
@@ -93,6 +104,7 @@ CLASS cl_salv_hierseq_table DEFINITION PUBLIC INHERITING FROM cl_salv_model_base
     DATA mo_layout TYPE REF TO cl_salv_layout.
     DATA mo_events TYPE REF TO cl_salv_events_hierseq.
     DATA mo_display_settings TYPE REF TO cl_salv_display_settings.
+    DATA mv_popup TYPE abap_bool.
 
 * The visible columns of a level: not technical, not hidden, and not the
 * expand column, whose value only decides whether the items are shown.
@@ -325,6 +337,11 @@ CLASS cl_salv_hierseq_table IMPLEMENTATION.
 
   METHOD refresh.
     display( ).
+  ENDMETHOD.
+
+  METHOD set_screen_popup.
+* The output is the same page in a popup or not; the size has no effect.
+    mv_popup = abap_true.
   ENDMETHOD.
 
   METHOD visible_columns.

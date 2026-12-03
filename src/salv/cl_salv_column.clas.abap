@@ -5,12 +5,28 @@ CLASS cl_salv_column DEFINITION PUBLIC.
     METHODS set_medium_text IMPORTING value TYPE clike.
     METHODS set_long_text IMPORTING value TYPE clike.
     METHODS set_output_length IMPORTING value TYPE any.
-    METHODS get_output_length RETURNING VALUE(length) TYPE i.
+    METHODS get_output_length RETURNING VALUE(value) TYPE i.
     METHODS set_sign IMPORTING value TYPE any OPTIONAL.
     METHODS set_optimized IMPORTING value TYPE abap_bool DEFAULT abap_true.
     METHODS set_alignment IMPORTING value TYPE any OPTIONAL.
     METHODS set_visible IMPORTING value TYPE abap_bool.
     METHODS set_zero IMPORTING value TYPE abap_bool DEFAULT abap_true.
+
+    METHODS set_decimals
+      IMPORTING
+        value TYPE any.
+
+    METHODS set_round
+      IMPORTING
+        value TYPE any.
+
+    METHODS set_lowercase
+      IMPORTING
+        value TYPE abap_bool DEFAULT abap_true.
+
+    METHODS set_leading_zero
+      IMPORTING
+        value TYPE abap_bool DEFAULT abap_true.
 
     METHODS constructor
       IMPORTING
@@ -121,6 +137,10 @@ CLASS cl_salv_column DEFINITION PUBLIC.
     DATA mv_ddic_inttype TYPE char1.
     DATA mv_ddic_domain TYPE char30.
     DATA ms_ddic_reference TYPE salv_s_ddic_reference.
+    DATA mv_decimals TYPE i.
+    DATA mv_round TYPE i.
+    DATA mv_lowercase TYPE abap_bool.
+    DATA mv_leading_zero TYPE abap_bool.
 ENDCLASS.
 
 CLASS cl_salv_column IMPLEMENTATION.
@@ -246,10 +266,26 @@ CLASS cl_salv_column IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD get_output_length.
-    length = mv_output_length.
+    value = mv_output_length.
   ENDMETHOD.
 
   METHOD set_sign.
     mv_sign = value.
+  ENDMETHOD.
+
+  METHOD set_decimals.
+    mv_decimals = value.
+  ENDMETHOD.
+
+  METHOD set_round.
+    mv_round = value.
+  ENDMETHOD.
+
+  METHOD set_lowercase.
+    mv_lowercase = value.
+  ENDMETHOD.
+
+  METHOD set_leading_zero.
+    mv_leading_zero = value.
   ENDMETHOD.
 ENDCLASS.

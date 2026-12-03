@@ -25,7 +25,7 @@ CLASS cl_salv_table DEFINITION PUBLIC INHERITING FROM cl_salv_model_base.
         report   TYPE syrepid
         pfstatus TYPE any.
 
-    METHODS get_selections RETURNING VALUE(val) TYPE REF TO cl_salv_selections.
+    METHODS get_selections RETURNING VALUE(value) TYPE REF TO cl_salv_selections.
     METHODS close_screen.
     METHODS refresh
       IMPORTING
@@ -47,31 +47,32 @@ CLASS cl_salv_table DEFINITION PUBLIC INHERITING FROM cl_salv_model_base.
 
     METHODS get_event
       RETURNING
-        VALUE(val) TYPE REF TO cl_salv_events_table.
+        VALUE(value) TYPE REF TO cl_salv_events_table.
 
     METHODS get_display_settings
       RETURNING
-        VALUE(val) TYPE REF TO cl_salv_display_settings.
+        VALUE(value) TYPE REF TO cl_salv_display_settings.
 
     METHODS set_striped_pattern IMPORTING value TYPE any.
-    METHODS set_list_header IMPORTING val TYPE any.
+    METHODS set_list_header IMPORTING value TYPE any.
     METHODS set_top_of_list IMPORTING value TYPE REF TO cl_salv_form_element.
     METHODS set_top_of_list_print IMPORTING value TYPE REF TO cl_salv_form_element.
-    METHODS get_columns RETURNING VALUE(val) TYPE REF TO cl_salv_columns_table.
-    METHODS get_functions RETURNING VALUE(val) TYPE REF TO cl_salv_functions_list.
+    METHODS get_columns RETURNING VALUE(value) TYPE REF TO cl_salv_columns_table.
+    METHODS get_functions RETURNING VALUE(value) TYPE REF TO cl_salv_functions_list.
 
     METHODS get_aggregations
       RETURNING
         VALUE(value) TYPE REF TO cl_salv_aggregations.
     METHODS get_filters
       RETURNING
-        VALUE(foo) TYPE REF TO cl_salv_filters.
+        VALUE(value) TYPE REF TO cl_salv_filters.
 
     METHODS to_xml
       IMPORTING
-        xml_type   TYPE any
+        xml_type    TYPE any
+        xml_flavour TYPE any OPTIONAL
       RETURNING
-        VALUE(xml) TYPE xstring.
+        VALUE(xml)  TYPE xstring.
 
     METHODS get_sorts
       RETURNING
@@ -84,6 +85,20 @@ CLASS cl_salv_table DEFINITION PUBLIC INHERITING FROM cl_salv_model_base.
     METHODS get_html
       RETURNING
         VALUE(value) TYPE string.
+
+    METHODS set_data
+      CHANGING
+        t_table TYPE STANDARD TABLE
+      RAISING
+        cx_salv_no_new_data_allowed.
+
+    METHODS set_modus
+      IMPORTING
+        value TYPE any.
+
+    METHODS get_print
+      RETURNING
+        VALUE(value) TYPE REF TO cl_salv_print.
 
   PRIVATE SECTION.
     TYPES: BEGIN OF ty_html_cell,
@@ -115,6 +130,8 @@ CLASS cl_salv_table DEFINITION PUBLIC INHERITING FROM cl_salv_model_base.
     DATA mo_grid TYPE REF TO cl_gui_alv_grid.
     DATA mo_top_of_list TYPE REF TO cl_salv_form_element.
     DATA mo_end_of_list TYPE REF TO cl_salv_form_element.
+    DATA mo_print TYPE REF TO cl_salv_print.
+    DATA mv_modus TYPE i.
 * In a container the SALV table is a grid control; its events are the SALV
 * table's events.
     METHODS on_grid_double_click FOR EVENT double_click OF cl_gui_alv_grid
@@ -231,11 +248,28 @@ CLASS cl_salv_table IMPLEMENTATION.
     xml = lo_converter->get_buffer( ).
   ENDMETHOD.
 
+  METHOD set_data.
+    mv_row_count = lines( t_table ).
+    GET REFERENCE OF t_table INTO mr_table.
+    build_metadata( ).
+  ENDMETHOD.
+
+  METHOD set_modus.
+    mv_modus = value.
+  ENDMETHOD.
+
+  METHOD get_print.
+    IF mo_print IS NOT BOUND.
+      mo_print = NEW cl_salv_print( ).
+    ENDIF.
+    value = mo_print.
+  ENDMETHOD.
+
   METHOD get_filters.
     IF mo_filters IS NOT BOUND.
       mo_filters = NEW cl_salv_filters( ).
     ENDIF.
-    foo = mo_filters.
+    value = mo_filters.
   ENDMETHOD.
 
   METHOD get_aggregations.
@@ -249,7 +283,7 @@ CLASS cl_salv_table IMPLEMENTATION.
     IF mo_functions IS NOT BOUND.
       mo_functions = NEW cl_salv_functions_list( ).
     ENDIF.
-    val = mo_functions.
+    value = mo_functions.
   ENDMETHOD.
 
   METHOD get_metadata.
@@ -262,7 +296,7 @@ CLASS cl_salv_table IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD set_list_header.
-    mv_header = val.
+    mv_header = value.
   ENDMETHOD.
 
   METHOD factory.
@@ -297,7 +331,7 @@ CLASS cl_salv_table IMPLEMENTATION.
     IF mo_selections IS NOT BOUND.
       mo_selections = NEW cl_salv_selections( ).
     ENDIF.
-    val = mo_selections.
+    value = mo_selections.
   ENDMETHOD.
 
   METHOD close_screen.
@@ -320,14 +354,14 @@ CLASS cl_salv_table IMPLEMENTATION.
     IF mo_events IS NOT BOUND.
       mo_events = NEW cl_salv_events_table( ).
     ENDIF.
-    val = mo_events.
+    value = mo_events.
   ENDMETHOD.
 
   METHOD get_display_settings.
     IF mo_display_settings IS NOT BOUND.
       mo_display_settings = NEW cl_salv_display_settings( ).
     ENDIF.
-    val = mo_display_settings.
+    value = mo_display_settings.
   ENDMETHOD.
 
   METHOD set_top_of_list.
@@ -339,7 +373,7 @@ CLASS cl_salv_table IMPLEMENTATION.
     IF mo_columns IS NOT BOUND.
       mo_columns = NEW cl_salv_columns_table( ).
     ENDIF.
-    val = mo_columns.
+    value = mo_columns.
   ENDMETHOD.
 
   METHOD get_html.
@@ -713,6 +747,26 @@ CLASS cl_salv_table IMPLEMENTATION.
         result = VALUE #( ( '&SAVE' ) ).
       WHEN 'GROUP_LAYOUT'.
         result = VALUE #( ( '&COL0' ) ( '&LOAD' ) ( '&SAVE' ) ).
+      WHEN 'LAYOUT_LOAD'.
+        result = VALUE #( ( '&LOAD' ) ).
+      WHEN 'LAYOUT_MAINTAIN'.
+        result = VALUE #( ( '&COL0' ) ).
+      WHEN 'GROUP_SUBTOTAL'.
+        result = VALUE #( ( '&SUBTOT' ) ).
+      WHEN 'GROUP_EXPORT'.
+        result = VALUE #( ( '&XML' ) ( '&PC' ) ).
+* Views, graphics and the detail screen are grid functions this grid does not
+* offer: they map to their codes so they never become application buttons.
+      WHEN 'GROUP_VIEW'.
+        result = VALUE #( ( '&VIEW' ) ( '&VEXCEL' ) ( '&VLOTUS' ) ( '&VGRID' ) ).
+      WHEN 'VIEW_LOTUS'.
+        result = VALUE #( ( '&VLOTUS' ) ).
+      WHEN 'VIEW_GRID'.
+        result = VALUE #( ( '&VGRID' ) ).
+      WHEN 'GRAPHICS'.
+        result = VALUE #( ( '&GRAPH' ) ).
+      WHEN 'DETAIL'.
+        result = VALUE #( ( '&DETAIL' ) ).
     ENDCASE.
   ENDMETHOD.
 
@@ -733,7 +787,8 @@ CLASS cl_salv_table IMPLEMENTATION.
       LOOP AT mo_functions->mt_functions INTO DATA(ls_function).
         LOOP AT function_codes( ls_function-name ) INTO lv_code.
           DELETE lt_allowed WHERE table_line = lv_code.
-          IF ls_function-function->get_visible( ) = abap_true.
+          IF ls_function-function->get_visible( ) = abap_true
+              AND line_exists( lt_offered[ table_line = lv_code ] ).
             APPEND lv_code TO lt_allowed.
           ENDIF.
         ENDLOOP.

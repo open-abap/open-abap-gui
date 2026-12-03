@@ -92,6 +92,17 @@ CLASS cl_tree_model DEFINITION PUBLIC.
 
     METHODS update_view.
 
+    METHODS get_selected_node
+      EXPORTING
+        node_key TYPE tm_nodekey.
+
+    METHODS set_selected_node
+      IMPORTING
+        node_key TYPE tm_nodekey
+      EXCEPTIONS
+        node_not_found
+        single_node_selection_only.
+
   PROTECTED SECTION.
     METHODS get_state_summary
       RETURNING
@@ -223,6 +234,23 @@ CLASS cl_tree_model IMPLEMENTATION.
       DELETE mt_model_nodes WHERE node_key = lv_delete_key.
     ENDLOOP.
     update_view( ).
+  ENDMETHOD.
+
+  METHOD get_selected_node.
+    CLEAR node_key.
+    READ TABLE mt_model_nodes INTO DATA(ls_node) WITH KEY selected = abap_true.
+    IF sy-subrc = 0.
+      node_key = ls_node-node_key.
+    ENDIF.
+  ENDMETHOD.
+
+  METHOD set_selected_node.
+    IF NOT line_exists( mt_model_nodes[ node_key = node_key ] ).
+      RAISE node_not_found.
+    ENDIF.
+    LOOP AT mt_model_nodes ASSIGNING FIELD-SYMBOL(<node>).
+      <node>-selected = xsdbool( <node>-node_key = node_key ).
+    ENDLOOP.
   ENDMETHOD.
 
   METHOD update_view.

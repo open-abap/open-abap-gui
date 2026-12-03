@@ -7,7 +7,20 @@ CLASS cl_gui_textedit DEFINITION INHERITING FROM cl_gui_control PUBLIC.
     CONSTANTS wordwrap_at_windowborder TYPE i VALUE 2.
     CONSTANTS wordwrap_off TYPE i VALUE 3.
 
+    CONSTANTS event_singlefiledropped TYPE i VALUE 1.
+    CONSTANTS event_multiplefilesdropped TYPE i VALUE 2.
+    CONSTANTS event_f1 TYPE i VALUE 3.
+    CONSTANTS event_f4 TYPE i VALUE 4.
+    CONSTANTS event_context_menu TYPE i VALUE 5.
+    CONSTANTS event_context_menu_selected TYPE i VALUE 6.
     CONSTANTS event_double_click TYPE i VALUE -601.
+
+    CONSTANTS dropfile_event_off TYPE i VALUE 0.
+    CONSTANTS dropfile_event_single TYPE i VALUE 1.
+    CONSTANTS dropfile_event_multiple TYPE i VALUE 2.
+
+    DATA m_readonly_mode TYPE i VALUE false READ-ONLY.
+    DATA m_filedrop_mode TYPE i VALUE dropfile_event_off READ-ONLY.
 
     METHODS constructor
       IMPORTING
@@ -112,6 +125,21 @@ CLASS cl_gui_textedit DEFINITION INHERITING FROM cl_gui_control PUBLIC.
       RETURNING
         VALUE(result) TYPE abap_bool.
 
+    METHODS set_filedrop_mode
+      IMPORTING
+        filedrop_mode TYPE i DEFAULT dropfile_event_off
+      EXCEPTIONS
+        error_cntl_call_method
+        invalid_parameter.
+
+* Files cannot be dropped onto the editor in the browser, so there are never
+* any dropped files.
+    METHODS get_path_of_dropped_files
+      EXPORTING
+        table TYPE STANDARD TABLE
+      EXCEPTIONS
+        error_dp.
+
   PROTECTED SECTION.
     METHODS receive_frontend_values REDEFINITION.
 
@@ -119,7 +147,6 @@ CLASS cl_gui_textedit DEFINITION INHERITING FROM cl_gui_control PUBLIC.
     DATA mv_text TYPE string.
     DATA mv_saved_text TYPE string.
     DATA mv_modified TYPE i.
-    DATA mv_readonly TYPE i.
     DATA mv_cursor_line TYPE i.
     DATA mv_cursor_pos TYPE i.
     DATA mv_selection_from_line TYPE i.
@@ -140,7 +167,7 @@ ENDCLASS.
 CLASS cl_gui_textedit IMPLEMENTATION.
   METHOD receive_frontend_values.
     READ TABLE values INTO DATA(ls_text) WITH KEY name = 'TEXT'.
-    IF sy-subrc <> 0 OR mv_readonly = 1.
+    IF sy-subrc <> 0 OR m_readonly_mode = 1.
       RETURN.
     ENDIF.
     IF mv_text <> ls_text-value.
@@ -301,13 +328,21 @@ CLASS cl_gui_textedit IMPLEMENTATION.
       cursor_pos  = mv_cursor_pos ).
   ENDMETHOD.
 
+  METHOD set_filedrop_mode.
+    m_filedrop_mode = filedrop_mode.
+  ENDMETHOD.
+
+  METHOD get_path_of_dropped_files.
+    CLEAR table.
+  ENDMETHOD.
+
   METHOD set_readonly_mode.
 * Read-only text can still be scrolled, selected and copied; only editing
 * stops. The control stays enabled.
-    mv_readonly = readonly_mode.
+    m_readonly_mode = readonly_mode.
     cl_gui_control=>set_text_state(
       control  = me
-      readonly = xsdbool( mv_readonly <> 0 ) ).
+      readonly = xsdbool( m_readonly_mode <> 0 ) ).
   ENDMETHOD.
 
   METHOD constructor.
@@ -330,7 +365,7 @@ CLASS cl_gui_textedit IMPLEMENTATION.
       cursor_line       = mv_cursor_line
       cursor_pos        = mv_cursor_pos
       modified          = mv_modified
-      readonly          = xsdbool( mv_readonly <> 0 ) ).
+      readonly          = xsdbool( m_readonly_mode <> 0 ) ).
   ENDMETHOD.
 
   METHOD set_toolbar_mode.

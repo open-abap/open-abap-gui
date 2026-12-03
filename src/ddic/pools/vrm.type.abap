@@ -1,7 +1,7 @@
 TYPE-POOL vrm.
 
 TYPES vrm_id TYPE c LENGTH 132.
-TYPES vrm_key TYPE c LENGTH 80.
+TYPES vrm_key TYPE c LENGTH 40.
 TYPES vrm_text TYPE c LENGTH 80.
 
 TYPES: BEGIN OF vrm_value,

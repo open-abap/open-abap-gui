@@ -29,6 +29,13 @@ CLASS cl_tree_control_base DEFINITION PUBLIC INHERITING FROM cl_gui_control.
     CONSTANTS relat_prev_sibling TYPE i VALUE 5.
     CONSTANTS relat_last_child TYPE i VALUE 6.
 
+    CONSTANTS scroll_up_line TYPE i VALUE 1.
+    CONSTANTS scroll_down_line TYPE i VALUE 2.
+    CONSTANTS scroll_up_page TYPE i VALUE 3.
+    CONSTANTS scroll_down_page TYPE i VALUE 4.
+    CONSTANTS scroll_home TYPE i VALUE 5.
+    CONSTANTS scroll_end TYPE i VALUE 6.
+
     CONSTANTS key_f1 TYPE i VALUE 1.
     CONSTANTS key_enter TYPE i VALUE 5.
 
@@ -41,6 +48,15 @@ CLASS cl_tree_control_base DEFINITION PUBLIC INHERITING FROM cl_gui_control.
              hidden     TYPE abap_bool,
            END OF ty_html_node.
     TYPES ty_html_nodes TYPE STANDARD TABLE OF ty_html_node WITH DEFAULT KEY.
+
+* The browser scrolls the tree itself; a program cannot move it.
+    METHODS scroll
+      IMPORTING
+        scroll_command TYPE i
+      EXCEPTIONS
+        failed
+        illegal_scroll_command
+        cntl_system_error.
 
     METHODS add_key_stroke
       IMPORTING
@@ -352,6 +368,12 @@ CLASS cl_tree_control_base DEFINITION PUBLIC INHERITING FROM cl_gui_control.
 ENDCLASS.
 
 CLASS cl_tree_control_base IMPLEMENTATION.
+
+  METHOD scroll.
+    IF scroll_command < scroll_up_line OR scroll_command > scroll_end.
+      RAISE illegal_scroll_command.
+    ENDIF.
+  ENDMETHOD.
 
   METHOD add_key_stroke.
     IF key <> key_f1 AND key <> key_enter.

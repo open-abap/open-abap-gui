@@ -24,6 +24,7 @@
       { "type": "CLAS", "oldName": "^cl_salv_functional_settings$", "newName": "zcl_gg_salv_func_settings" },
       { "type": "CLAS", "oldName": "^cl_gui_ilidragndrop_control$", "newName": "zcl_gg_gui_ilidragndrop_ctrl" },
       { "type": "CLAS", "oldName": "^cx_salv_method_not_supported$", "newName": "zcx_gg_salv_meth_not_supported" },
+      { "type": "CLAS", "oldName": "^cx_salv_no_new_data_allowed$", "newName": "zcx_gg_salv_no_new_data_allow" },
       { "type": "INTF", "oldName": "^if_salv_events_actions_table$", "newName": "zif_gg_salv_events_actions_tab" },
       { "type": "INTF", "oldName": "^if_salv_c_function_position$", "newName": "zif_gg_salv_c_function_pos" },
       { "type": "CLAS", "oldName": "^cl_(.*)$", "newName": "zcl_gg_$1" },

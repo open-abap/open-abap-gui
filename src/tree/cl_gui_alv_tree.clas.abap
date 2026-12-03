@@ -143,7 +143,7 @@ CLASS cl_gui_alv_tree DEFINITION INHERITING FROM cl_alv_tree_base PUBLIC.
         it_item_layout   TYPE lvc_t_layi OPTIONAL
         i_node_text      TYPE any OPTIONAL
       EXPORTING
-        e_new_node_key   TYPE any
+        e_new_node_key   TYPE lvc_nkey
       EXCEPTIONS
         relat_node_not_found
         node_not_found.

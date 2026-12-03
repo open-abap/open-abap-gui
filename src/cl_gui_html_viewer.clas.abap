@@ -1,7 +1,9 @@
 CLASS cl_gui_html_viewer DEFINITION PUBLIC INHERITING FROM cl_gui_control.
   PUBLIC SECTION.
 
+    CONSTANTS uiflag_noiemenu TYPE i VALUE 2.
     CONSTANTS uiflag_no3dborder TYPE i VALUE 4.
+    CONSTANTS uiflag_use_sapgui_charset TYPE i VALUE 2097152.
     CONSTANTS m_id_sapevent TYPE i VALUE 1.
 
     EVENTS sapevent
@@ -66,6 +68,20 @@ CLASS cl_gui_html_viewer DEFINITION PUBLIC INHERITING FROM cl_gui_control.
         uiflag TYPE i DEFAULT 0
       EXCEPTIONS
         cntl_error.
+
+    METHODS enable_sapsso
+      IMPORTING
+        enabled     TYPE c
+        in_protocol TYPE clike OPTIONAL
+      EXCEPTIONS
+        cntl_error.
+
+    METHODS detach_url_in_browser
+      IMPORTING
+        url TYPE c
+      EXCEPTIONS
+        cntl_error
+        dp_error_general.
 
     METHODS show_data
       IMPORTING
@@ -270,6 +286,16 @@ CLASS cl_gui_html_viewer IMPLEMENTATION.
 
   METHOD set_ui_flag.
     mv_ui_flag = uiflag.
+  ENDMETHOD.
+
+  METHOD enable_sapsso.
+* Single sign-on belongs to the SAP GUI; the browser session is already the
+* user's.
+    RETURN.
+  ENDMETHOD.
+
+  METHOD detach_url_in_browser.
+    RETURN.
   ENDMETHOD.
 
   METHOD show_data.

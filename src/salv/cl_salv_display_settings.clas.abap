@@ -3,6 +3,9 @@ CLASS cl_salv_display_settings DEFINITION PUBLIC.
 
     CONSTANTS true TYPE abap_bool VALUE abap_true.
     CONSTANTS false TYPE abap_bool VALUE abap_false.
+    CONSTANTS c_header_size_large TYPE salv_de_header_size VALUE 0.
+    CONSTANTS c_header_size_small TYPE salv_de_header_size VALUE 1.
+    CONSTANTS c_header_size_medium TYPE salv_de_header_size VALUE 2.
 
     METHODS set_list_header_size
       IMPORTING
@@ -20,6 +23,10 @@ CLASS cl_salv_display_settings DEFINITION PUBLIC.
       IMPORTING
         value TYPE abap_bool DEFAULT abap_true.
 
+    METHODS set_no_merging
+      IMPORTING
+        value TYPE abap_bool.
+
     METHODS get_list_header
       RETURNING
         VALUE(value) TYPE lvc_title.
@@ -33,6 +40,7 @@ CLASS cl_salv_display_settings DEFINITION PUBLIC.
     DATA mv_striped_pattern TYPE abap_bool.
     DATA mv_list_header TYPE lvc_title.
     DATA mv_fit_column TYPE abap_bool.
+    DATA mv_no_merging TYPE abap_bool.
 
 ENDCLASS.
 
@@ -51,6 +59,10 @@ CLASS cl_salv_display_settings IMPLEMENTATION.
 
   METHOD set_list_header_size.
     mv_list_header_size = value.
+  ENDMETHOD.
+
+  METHOD set_no_merging.
+    mv_no_merging = value.
   ENDMETHOD.
 
   METHOD get_list_header.

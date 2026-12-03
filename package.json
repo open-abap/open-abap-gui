@@ -26,8 +26,8 @@
   },
   "license": "",
   "dependencies": {
-    "@abaplint/cli": "^2.120.127",
-    "@abaplint/core": "^2.120.127",
+    "@abaplint/cli": "^2.120.129",
+    "@abaplint/core": "^2.120.129",
     "@abaplint/database-sqlite": "^2.14.35",
     "@abaplint/runtime": "^2.14.42",
     "@abaplint/transpiler-cli": "^2.14.42",

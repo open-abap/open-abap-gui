@@ -1,6 +1,10 @@
 CLASS cl_salv_layout DEFINITION PUBLIC.
   PUBLIC SECTION.
-    CONSTANTS restrict_none TYPE i VALUE 3.
+    CONSTANTS true TYPE abap_bool VALUE abap_true.
+    CONSTANTS false TYPE abap_bool VALUE abap_false.
+    CONSTANTS restrict_user_independant TYPE salv_de_layout_restriction VALUE if_salv_c_layout=>restrict_user_independant.
+    CONSTANTS restrict_user_dependant TYPE salv_de_layout_restriction VALUE if_salv_c_layout=>restrict_user_dependant.
+    CONSTANTS restrict_none TYPE salv_de_layout_restriction VALUE if_salv_c_layout=>restrict_none.
 
     METHODS set_key
       IMPORTING
@@ -24,7 +28,7 @@ CLASS cl_salv_layout DEFINITION PUBLIC.
 
     METHODS get_default_layout
       RETURNING
-        VALUE(sdf) TYPE string.
+        VALUE(value) TYPE salv_s_layout.
 
     METHODS get_layouts
       RETURNING
@@ -52,7 +56,7 @@ CLASS cl_salv_layout IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD get_default_layout.
-    sdf = mv_initial_layout.
+    value-layout = mv_initial_layout.
   ENDMETHOD.
 
   METHOD get_current_layout.
