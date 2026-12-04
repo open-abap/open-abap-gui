@@ -43,6 +43,36 @@ CLASS cl_salv_columns_list DEFINITION PUBLIC INHERITING FROM cl_salv_columns.
       RETURNING
         VALUE(value) TYPE abap_bool.
 
+    METHODS set_cell_type_column
+      IMPORTING
+        value TYPE lvc_fname
+      RAISING
+        cx_salv_data_error.
+
+    METHODS get_cell_type_column
+      RETURNING
+        VALUE(value) TYPE lvc_fname.
+
+    METHODS set_hyperlink_entry_column
+      IMPORTING
+        value TYPE lvc_fname
+      RAISING
+        cx_salv_data_error.
+
+    METHODS get_hyperlink_entry_column
+      RETURNING
+        VALUE(value) TYPE lvc_fname.
+
+    METHODS set_dropdown_entry_column
+      IMPORTING
+        value TYPE lvc_fname
+      RAISING
+        cx_salv_data_error.
+
+    METHODS get_dropdown_entry_column
+      RETURNING
+        VALUE(value) TYPE lvc_fname.
+
   PROTECTED SECTION.
     METHODS create_column REDEFINITION.
 
@@ -54,6 +84,9 @@ CLASS cl_salv_columns_list DEFINITION PUBLIC INHERITING FROM cl_salv_columns.
     DATA mv_exception_condensed TYPE abap_bool.
     DATA mv_count_column TYPE lvc_fname.
     DATA mv_headers_hidden TYPE abap_bool.
+    DATA mv_cell_type_column TYPE lvc_fname.
+    DATA mv_hyperlink_entry_column TYPE lvc_fname.
+    DATA mv_dropdown_entry_column TYPE lvc_fname.
 
 ENDCLASS.
 
@@ -108,6 +141,41 @@ CLASS cl_salv_columns_list IMPLEMENTATION.
 
   METHOD is_headers_visible.
     value = xsdbool( mv_headers_hidden = abap_false ).
+  ENDMETHOD.
+
+  METHOD set_cell_type_column.
+* The cell type and hyperlink handle columns hold data for the grid, not for display.
+    mv_cell_type_column = value.
+    TRY.
+        get_column( value )->set_technical( abap_true ).
+      CATCH cx_salv_not_found.
+        RETURN.
+    ENDTRY.
+  ENDMETHOD.
+
+  METHOD get_cell_type_column.
+    value = mv_cell_type_column.
+  ENDMETHOD.
+
+  METHOD set_hyperlink_entry_column.
+    mv_hyperlink_entry_column = value.
+    TRY.
+        get_column( value )->set_technical( abap_true ).
+      CATCH cx_salv_not_found.
+        RETURN.
+    ENDTRY.
+  ENDMETHOD.
+
+  METHOD get_hyperlink_entry_column.
+    value = mv_hyperlink_entry_column.
+  ENDMETHOD.
+
+  METHOD set_dropdown_entry_column.
+    mv_dropdown_entry_column = value.
+  ENDMETHOD.
+
+  METHOD get_dropdown_entry_column.
+    value = mv_dropdown_entry_column.
   ENDMETHOD.
 
 ENDCLASS.

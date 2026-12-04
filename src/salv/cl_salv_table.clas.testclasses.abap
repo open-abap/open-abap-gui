@@ -11,7 +11,14 @@ CLASS ltcl_salv_table_support DEFINITION FINAL FOR TESTING DURATION SHORT RISK L
         cx_salv_not_found.
     METHODS hides_technical_columns FOR TESTING
       RAISING
-        cx_salv_not_found.
+        cx_salv_not_found
+        cx_salv_data_error.
+    METHODS entry_columns_on_list FOR TESTING
+      RAISING
+        cx_salv_data_error.
+    METHODS tooltips_by_type_and_value FOR TESTING
+      RAISING
+        cx_salv_existing.
     METHODS column_is_column_table FOR TESTING
       RAISING
         cx_salv_not_found.
@@ -239,6 +246,66 @@ CLASS ltcl_salv_table_support IMPLEMENTATION.
     cl_abap_unit_assert=>assert_false( act = xsdbool( lv_html CS 'data-fieldname="LINK_HANDLES"' ) ).
   ENDMETHOD.
 
+  METHOD entry_columns_on_list.
+    TYPES: BEGIN OF ty_row,
+             id         TYPE i,
+             t_celltype TYPE string,
+             links      TYPE i,
+             dropdown   TYPE i,
+           END OF ty_row.
+    DATA lt_rows TYPE STANDARD TABLE OF ty_row WITH DEFAULT KEY.
+    DATA lo_salv TYPE REF TO cl_salv_table.
+    DATA lo_columns TYPE REF TO cl_salv_columns_list.
+
+    cl_salv_table=>factory(
+      IMPORTING
+        r_salv_table = lo_salv
+      CHANGING
+        t_table      = lt_rows ).
+* SAP defines the entry columns on CL_SALV_COLUMNS_LIST, the superclass.
+    lo_columns = lo_salv->get_columns( ).
+    lo_columns->set_cell_type_column( 'T_CELLTYPE' ).
+    lo_columns->set_hyperlink_entry_column( 'LINKS' ).
+    lo_columns->set_dropdown_entry_column( 'DROPDOWN' ).
+
+    cl_abap_unit_assert=>assert_equals( act = lo_columns->get_cell_type_column( )
+                                        exp = 'T_CELLTYPE' ).
+    cl_abap_unit_assert=>assert_equals( act = lo_columns->get_hyperlink_entry_column( )
+                                        exp = 'LINKS' ).
+    cl_abap_unit_assert=>assert_equals( act = lo_columns->get_dropdown_entry_column( )
+                                        exp = 'DROPDOWN' ).
+  ENDMETHOD.
+
+  METHOD tooltips_by_type_and_value.
+    DATA lt_rows TYPE STANDARD TABLE OF i WITH DEFAULT KEY.
+    DATA lo_salv TYPE REF TO cl_salv_table.
+
+    cl_salv_table=>factory(
+      IMPORTING
+        r_salv_table = lo_salv
+      CHANGING
+        t_table      = lt_rows ).
+    DATA(lo_tooltips) = lo_salv->get_functional_settings( )->get_tooltips( ).
+    lo_tooltips->add_tooltip( type    = cl_salv_tooltip=>c_type_icon
+                              value   = CONV #( icon_led_green )
+                              tooltip = 'Released' ).
+    cl_abap_unit_assert=>assert_equals(
+      act = lo_tooltips->get_tooltip( type  = cl_salv_tooltip=>c_type_icon
+                                      value = CONV #( icon_led_green ) )->get_tooltip( )
+      exp = 'Released' ).
+    TRY.
+        lo_tooltips->add_tooltip( type    = cl_salv_tooltip=>c_type_icon
+                                  value   = CONV #( icon_led_green )
+                                  tooltip = 'Again' ).
+        cl_abap_unit_assert=>fail( 'a second tooltip for the same value is refused' ).
+      CATCH cx_salv_existing ##NO_HANDLER.
+    ENDTRY.
+    lo_tooltips->remove_tooltip( type  = cl_salv_tooltip=>c_type_icon
+                                 value = CONV #( icon_led_green ) ).
+    cl_abap_unit_assert=>assert_not_bound( lo_tooltips->get_tooltip( type  = cl_salv_tooltip=>c_type_icon
+                                                                     value = CONV #( icon_led_green ) ) ).
+  ENDMETHOD.
+
   METHOD column_is_column_table.
     TYPES: BEGIN OF ty_row,
              traffic_light TYPE c LENGTH 4,
@@ -254,6 +321,7 @@ CLASS ltcl_salv_table_support IMPLEMENTATION.
         t_table      = lt_rows ).
     lo_column ?= lo_salv->get_columns( )->get_column( 'TRAFFIC_LIGHT' ).
     lo_column->set_icon( abap_true ).
+    lo_column->set_fixed_header_text( 'L' ).
     cl_abap_unit_assert=>assert_true( act = lo_column->is_icon( ) ).
   ENDMETHOD.
 
@@ -392,7 +460,7 @@ CLASS ltcl_salv_table_support IMPLEMENTATION.
       text     = 'Refresh'
       tooltip  = 'Refresh'
       position = 1 ).
-    lo_salv->get_functions( )->set_all( abap_false ).
+    lo_salv->get_functions( )->set_all( value = abap_false ).
 
     DATA(lv_html) = lo_salv->get_html( ).
     cl_abap_unit_assert=>assert_false( act = xsdbool( lv_html CS 'gg-alv-toolbar' ) ).

@@ -14,6 +14,8 @@ CLASS ltcl_grid_regressions DEFINITION FINAL FOR TESTING DURATION SHORT RISK LEV
     METHODS layout_modes_and_order FOR TESTING.
     METHODS help_and_menu_events FOR TESTING.
     METHODS protocol_marks_bad_cells FOR TESTING.
+    METHODS sort_keeps_its_text FOR TESTING.
+    METHODS filter_keeps_its_order FOR TESTING.
     METHODS on_f4 FOR EVENT onf4 OF cl_gui_alv_grid IMPORTING e_fieldname es_row_no.
     METHODS on_menu FOR EVENT menu_button OF cl_gui_alv_grid IMPORTING e_object e_ucomm.
     METHODS on_context FOR EVENT context_menu_request OF cl_gui_alv_grid IMPORTING e_object.
@@ -151,5 +153,33 @@ CLASS ltcl_grid_regressions IMPLEMENTATION.
                                       params = VALUE #( ( `1` ) ( `NAME` ) ) ).
     cl_abap_unit_assert=>assert_equals( act = mv_event
                                         exp = 'CONTEXT' ).
+  ENDMETHOD.
+
+  METHOD sort_keeps_its_text.
+    DATA ls_sort TYPE lvc_s_sort.
+    ls_sort-fieldname = 'NAME'.
+    ls_sort-up = abap_true.
+    ls_sort-seltext = 'Document'.
+    mo_grid->set_sort_criteria( VALUE #( ( ls_sort ) ) ).
+    mo_grid->get_sort_criteria( IMPORTING et_sort = DATA(lt_sort) ).
+    cl_abap_unit_assert=>assert_equals( act = lt_sort[ 1 ]-seltext
+                                        exp = 'Document' ).
+  ENDMETHOD.
+
+  METHOD filter_keeps_its_order.
+    DATA ls_filter TYPE lvc_s_filt.
+    DATA lt_filter TYPE lvc_t_filt.
+    ls_filter-fieldname = 'NAME'.
+    ls_filter-sign = 'I'.
+    ls_filter-option = 'EQ'.
+    ls_filter-low = 'Alpha'.
+    ls_filter-seltext = 'Name'.
+    ls_filter-order = 1 + lines( lt_filter ).
+    APPEND ls_filter TO lt_filter.
+    mo_grid->set_filter_criteria( lt_filter ).
+    mo_grid->get_filter_criteria( IMPORTING et_filter = lt_filter ).
+    cl_abap_unit_assert=>assert_equals( act = lt_filter[ 1 ]-order
+                                        exp = 1 ).
+    cl_abap_unit_assert=>assert_false( xsdbool( mo_grid->render_model( ) CS '>Zulu<' ) ).
   ENDMETHOD.
 ENDCLASS.

@@ -4,6 +4,7 @@ CLASS cl_salv_column DEFINITION PUBLIC.
     METHODS set_short_text IMPORTING value TYPE clike.
     METHODS set_medium_text IMPORTING value TYPE clike.
     METHODS set_long_text IMPORTING value TYPE clike.
+    METHODS set_fixed_header_text IMPORTING VALUE(value) TYPE lvc_ddict.
     METHODS set_output_length IMPORTING value TYPE any.
     METHODS get_output_length RETURNING VALUE(value) TYPE i.
     METHODS set_sign IMPORTING value TYPE any OPTIONAL.
@@ -122,6 +123,7 @@ CLASS cl_salv_column DEFINITION PUBLIC.
     DATA mv_short_text TYPE string.
     DATA mv_medium_text TYPE string.
     DATA mv_long_text TYPE string.
+    DATA mv_fixed_header_text TYPE lvc_ddict.
     DATA mv_tooltip TYPE lvc_tip.
     DATA mv_output_length TYPE i.
     DATA mv_currency_column TYPE lvc_fname.
@@ -287,5 +289,10 @@ CLASS cl_salv_column IMPLEMENTATION.
 
   METHOD set_leading_zero.
     mv_leading_zero = value.
+  ENDMETHOD.
+
+  METHOD set_fixed_header_text.
+* Only kept: the header still takes the long text first, then medium, then short.
+    mv_fixed_header_text = value.
   ENDMETHOD.
 ENDCLASS.
