@@ -10,3 +10,10 @@ TYPES: BEGIN OF cntl_simple_event,
        END OF cntl_simple_event.
 
 TYPES cntl_simple_events TYPE STANDARD TABLE OF cntl_simple_event WITH DEFAULT KEY.
+
+* Handle of a frontend control. Only the shell ids are modelled here; the
+* frontend object reference SAP keeps next to them has no counterpart.
+TYPES: BEGIN OF cntl_handle,
+         shellid  TYPE i,
+         parentid TYPE i,
+       END OF cntl_handle.
