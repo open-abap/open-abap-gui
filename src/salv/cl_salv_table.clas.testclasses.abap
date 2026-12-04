@@ -39,6 +39,11 @@ CLASS ltcl_salv_table_support DEFINITION FINAL FOR TESTING DURATION SHORT RISK L
     METHODS added_function_on_empty_grid FOR TESTING.
     METHODS shows_rows_added_after_factory FOR TESTING.
     METHODS displays_in_its_container FOR TESTING.
+    METHODS keeps_print_settings FOR TESTING.
+    METHODS keeps_end_of_list_print FOR TESTING.
+    METHODS edit_restricted_columns FOR TESTING
+      RAISING
+        cx_salv_not_found.
     METHODS teardown.
     METHODS on_added_function FOR EVENT added_function OF cl_salv_events_table
       IMPORTING
@@ -575,5 +580,70 @@ CLASS ltcl_salv_table_support IMPLEMENTATION.
     cl_abap_unit_assert=>assert_true( act = xsdbool( lv_html CS 'data-control-kind="ALV_GRID"' ) ).
     cl_abap_unit_assert=>assert_true( act = xsdbool( lv_html CS '>42<' ) ).
     cl_abap_unit_assert=>assert_false( act = xsdbool( lv_html CS 'gg-external' ) ).
+  ENDMETHOD.
+
+  METHOD keeps_print_settings.
+    DATA lt_rows TYPE STANDARD TABLE OF i WITH DEFAULT KEY.
+    DATA lo_salv TYPE REF TO cl_salv_table.
+    DATA ls_pctl TYPE alv_s_pctl.
+    cl_salv_table=>factory( IMPORTING r_salv_table = lo_salv CHANGING t_table = lt_rows ).
+    DATA(lo_print) = lo_salv->get_print( ).
+    cl_abap_unit_assert=>assert_equals( act = lo_salv->get_print( )
+                                        exp = lo_print ).
+    ls_pctl-pri_params-pdest = 'LP01'.
+    ls_pctl-arc_params-archiv_id = 'A1'.
+    lo_print->set_print_control( ls_pctl ).
+    lo_print->set_print_only( ).
+    cl_abap_unit_assert=>assert_equals( act = lo_print->get_print_control( )
+                                        exp = ls_pctl ).
+    cl_abap_unit_assert=>assert_equals( act = lo_print->is_print_only( )
+                                        exp = if_salv_c_bool_sap=>true ).
+    lo_print->set_print_only( if_salv_c_bool_sap=>false ).
+    cl_abap_unit_assert=>assert_equals( act = lo_print->is_print_only( )
+                                        exp = if_salv_c_bool_sap=>false ).
+  ENDMETHOD.
+
+  METHOD keeps_end_of_list_print.
+    DATA lt_rows TYPE STANDARD TABLE OF i WITH DEFAULT KEY.
+    DATA lo_salv TYPE REF TO cl_salv_table.
+    cl_salv_table=>factory( IMPORTING r_salv_table = lo_salv CHANGING t_table = lt_rows ).
+    DATA(lo_form) = NEW cl_salv_form_layout_grid( ).
+    lo_form->create_text( row    = 1
+                          column = 1
+                          text   = 'Printed footer' ).
+    lo_salv->set_end_of_list_print( lo_form ).
+    cl_abap_unit_assert=>assert_equals( act = lo_salv->get_end_of_list_print( )
+                                        exp = lo_form ).
+    cl_abap_unit_assert=>assert_false( xsdbool( lo_salv->get_html( ) CS 'Printed footer' ) ).
+  ENDMETHOD.
+
+  METHOD edit_restricted_columns.
+    TYPES: BEGIN OF ty_row,
+             col1 TYPE c LENGTH 10,
+           END OF ty_row.
+    DATA lt_rows TYPE STANDARD TABLE OF ty_row WITH DEFAULT KEY.
+    DATA lo_salv TYPE REF TO cl_salv_table.
+    DATA lv_valid TYPE abap_bool.
+    lt_rows = VALUE #( ( col1 = 'A' ) ).
+    cl_salv_table=>factory( IMPORTING r_salv_table = lo_salv CHANGING t_table = lt_rows ).
+    DATA(lo_editable) = lo_salv->extended_grid_api( )->editable_restricted( ).
+    cl_abap_unit_assert=>assert_equals(
+      act = lo_salv->if_salv_gui_om_table_info~extended_grid_api( )->editable_restricted( )
+      exp = lo_editable ).
+    lo_editable->set_attributes_for_columnname( columnname              = 'COL1'
+                                                all_cells_input_enabled = abap_true ).
+    DATA(lt_attributes) = CAST cl_salv_gui_om_edit_restricted( lo_editable )->get_column_attributes( ).
+    cl_abap_unit_assert=>assert_equals( act = lines( lt_attributes )
+                                        exp = 1 ).
+    cl_abap_unit_assert=>assert_equals( act = lt_attributes[ 1 ]-all_cells_input_enabled
+                                        exp = abap_true ).
+    lo_editable->validate_changed_data( IMPORTING is_input_data_valid = lv_valid ).
+    cl_abap_unit_assert=>assert_equals( act = lv_valid
+                                        exp = abap_true ).
+    TRY.
+        lo_editable->set_attributes_for_columnname( columnname = 'NOPE' ).
+        cl_abap_unit_assert=>fail( 'unknown column must raise' ).
+      CATCH cx_salv_not_found ##NO_HANDLER.
+    ENDTRY.
   ENDMETHOD.
 ENDCLASS.

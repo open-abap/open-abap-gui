@@ -1,5 +1,9 @@
 CLASS cl_salv_table DEFINITION PUBLIC INHERITING FROM cl_salv_model_base.
   PUBLIC SECTION.
+    INTERFACES if_salv_gui_om_table_info.
+
+    ALIASES extended_grid_api FOR if_salv_gui_om_table_info~extended_grid_api.
+
     TYPES ty_rows TYPE STANDARD TABLE OF i WITH DEFAULT KEY.
 
     CLASS-METHODS is_offline
@@ -57,6 +61,8 @@ CLASS cl_salv_table DEFINITION PUBLIC INHERITING FROM cl_salv_model_base.
     METHODS set_list_header IMPORTING value TYPE any.
     METHODS set_top_of_list IMPORTING value TYPE REF TO cl_salv_form_element.
     METHODS set_top_of_list_print IMPORTING value TYPE REF TO cl_salv_form_element.
+    METHODS set_end_of_list_print IMPORTING value TYPE REF TO cl_salv_form_element.
+    METHODS get_end_of_list_print RETURNING VALUE(value) TYPE REF TO cl_salv_form_element.
     METHODS get_columns RETURNING VALUE(value) TYPE REF TO cl_salv_columns_table.
     METHODS get_functions RETURNING VALUE(value) TYPE REF TO cl_salv_functions_list.
 
@@ -131,6 +137,8 @@ CLASS cl_salv_table DEFINITION PUBLIC INHERITING FROM cl_salv_model_base.
     DATA mo_top_of_list TYPE REF TO cl_salv_form_element.
     DATA mo_end_of_list TYPE REF TO cl_salv_form_element.
     DATA mo_print TYPE REF TO cl_salv_print.
+    DATA mo_end_of_list_print TYPE REF TO cl_salv_form_element.
+    DATA mo_extended_grid_api TYPE REF TO if_salv_gui_om_extend_grid_api.
     DATA mv_modus TYPE i.
 * In a container the SALV table is a grid control; its events are the SALV
 * table's events.
@@ -218,6 +226,23 @@ CLASS cl_salv_table IMPLEMENTATION.
 
   METHOD set_top_of_list_print.
     publish( ).
+  ENDMETHOD.
+
+  METHOD set_end_of_list_print.
+* The footer for printing is kept but not rendered: the browser shows the
+* online footer from set_end_of_list.
+    mo_end_of_list_print = value.
+  ENDMETHOD.
+
+  METHOD get_end_of_list_print.
+    value = mo_end_of_list_print.
+  ENDMETHOD.
+
+  METHOD if_salv_gui_om_table_info~extended_grid_api.
+    IF mo_extended_grid_api IS NOT BOUND.
+      mo_extended_grid_api = NEW cl_salv_gui_om_extend_grid_api( get_columns( ) ).
+    ENDIF.
+    value = mo_extended_grid_api.
   ENDMETHOD.
 
   METHOD get_sorts.
