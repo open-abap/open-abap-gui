@@ -2141,6 +2141,17 @@ CLASS cl_gui_control IMPLEMENTATION.
       OR lv_text CP '/*' ).
   ENDMETHOD.
 
+  METHOD if_cached_prop~get_next_prop.
+* Properties are not cached here, see set_prop, so there is never a next one.
+    CLEAR: propname, propvalue.
+    RAISE no_more_props.
+  ENDMETHOD.
+
+  METHOD if_cached_prop~seek_first_prop.
+* Properties are not cached here, see set_prop, so there is nothing to seek.
+    RETURN.
+  ENDMETHOD.
+
   METHOD if_cached_prop~set_prop.
 * Cached frontend properties (e.g. "GridModified") only steer SAP GUI round trips,
 * the frontend state here is always synchronized, so there is nothing to cache.
