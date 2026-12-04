@@ -2426,9 +2426,20 @@ function helperDefinitionHeader(localClass: LocalClass, generatedName: string, i
   const global = ast?.find(Expressions.ClassGlobal);
   const last = tokens.at(-1);
   const end = last && /^[.,]$/.test(last.token.getStr()) ? last.start : raw.trim().length;
-  let rest = ast && definition ? raw.trim().slice(global ? ast.end(global) : definition.end, end).trim() : "";
+  const text = raw.trim();
+  const start = ast && definition ? (global ? ast.end(global) : definition.end) : end;
+  // A PUBLIC class takes only GLOBAL FRIENDS, and the friends that were local
+  // classes are helper classes now; the addition goes last.
+  const friendsNode = ast?.find(Expressions.ClassFriends);
+  let rest = ast && definition ? (friendsNode
+    ? `${text.slice(start, ast.start(friendsNode)).trimEnd()} ${text.slice(ast.end(friendsNode), end).trimStart()}`
+    : text.slice(start, end)).trim() : "";
   if (!ast?.containsPhrase("CREATE")) rest = `${rest}${rest ? " " : ""}CREATE PUBLIC`;
-  return `CLASS ${generatedName.toLowerCase()} DEFINITION PUBLIC${rest ? ` ${renameIdentifiers(rest, allRenames(ir))}` : ""}.`;
+  const renames = Object.fromEntries(Object.entries(ir.localClassRenames ?? {}).map(([name, value]) => [name.toUpperCase(), value.toLowerCase()]));
+  const friends = (friendsNode?.findDirectExpressions(Expressions.ClassName) ?? [])
+    .map((node) => renames[node.concatTokens().toUpperCase()] ?? node.concatTokens().toLowerCase());
+  const friendAddition = friends.length ? ` GLOBAL FRIENDS ${friends.join(" ")}` : "";
+  return `CLASS ${generatedName.toLowerCase()} DEFINITION PUBLIC${rest ? ` ${renameIdentifiers(rest, allRenames(ir))}` : ""}${friendAddition}.`;
 }
 
 // A static event handler is called by the event, which passes only the event's
