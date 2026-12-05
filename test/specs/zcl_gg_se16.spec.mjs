@@ -6,7 +6,7 @@ test("SE16 generates a typed selection screen and executes a bounded query", asy
   await page.getByRole("button", {name: "Table Contents", exact: true}).click();
   await expect(page.locator('[data-screen="0150"]')).toHaveCount(1);
   await expect(page.getByText("CARRID - Airline carrier ID", {exact: true})).toBeVisible();
-  await expect(page.getByText("PRICE", {exact: true})).toBeVisible();
+  await expect(page.getByText("PRICE - Airfare", {exact: true})).toBeVisible();
   await expect(page.locator('select[name="P_T1_OP1"]')).toHaveValue("EQ");
   await expect(page.locator('input[name="P_T1_OUT1"]')).not.toBeChecked();
   await page.locator('input[name="P_T1_MAX"]').fill("2");
