@@ -1,0 +1,6 @@
+CLASS cl_gos_toolbox_model DEFINITION PUBLIC.
+  PUBLIC SECTION.
+ENDCLASS.
+
+CLASS cl_gos_toolbox_model IMPLEMENTATION.
+ENDCLASS.
