@@ -818,9 +818,12 @@ CLASS zcl_gg_host_renderer IMPLEMENTATION.
       WHILE lines( lt_open_blocks ) < lines( lt_block_path ).
         lv_open_block = lt_block_path[ lines( lt_open_blocks ) + 1 ].
         lv_title = it_blocks[ lv_open_block ]-block-title.
-* A frame whose fields are all inactive goes with them, as in the GUI.
+* A frame whose fields are all inactive goes with them, as in the GUI. A
+* frame without a title has no legend: an empty one would still cut its gap
+* into the top border.
         lv_body = lv_body && |<fieldset{ COND string( WHEN NOT line_exists( lt_shown_blocks[ table_line = lv_open_block ] ) THEN ` hidden` ELSE `` ) }>|
-                          && |<legend>{ zcl_gg_host_html=>escape_text( lv_title ) }</legend>|.
+                          && COND string( WHEN lv_title IS NOT INITIAL
+                                          THEN |<legend>{ zcl_gg_host_html=>escape_text( lv_title ) }</legend>| ).
         APPEND lv_open_block TO lt_open_blocks.
       ENDWHILE.
       lv_body = lv_body && COND string(
