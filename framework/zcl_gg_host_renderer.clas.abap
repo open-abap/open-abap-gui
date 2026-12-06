@@ -445,9 +445,18 @@ CLASS zcl_gg_host_renderer DEFINITION PUBLIC FINAL CREATE PUBLIC.
         is_modal_position TYPE zif_gg_session_types_v1=>ty_modal_position
         iv_render_height  TYPE i
         iv_controls_html  TYPE string
+        it_controls       TYPE zcl_gg_host_dynpro_builder=>ty_controls
       EXPORTING
         ev_style          TYPE string
         ev_page_class     TYPE string.
+* The width the controls of a screen take, to the right edge of the rightmost
+* one. No margin is added: a screen whose controls fit shows no scroll bar.
+    CLASS-METHODS dynpro_content_width
+      IMPORTING
+        is_screen       TYPE zif_gg_dynpro_types_v1=>ty_screen
+        it_controls     TYPE zcl_gg_host_dynpro_builder=>ty_controls
+      RETURNING
+        VALUE(rv_width) TYPE i.
     CLASS-METHODS dynpro_geometry
       IMPORTING
         iv_height        TYPE i
@@ -1360,6 +1369,7 @@ CLASS zcl_gg_host_renderer IMPLEMENTATION.
         is_modal_position = is_modal_position
         iv_render_height  = lv_render_height
         iv_controls_html  = iv_controls_html
+        it_controls       = it_controls
       IMPORTING
         ev_style          = lv_modal_style
         ev_page_class     = lv_page_class ).
@@ -1934,6 +1944,8 @@ CLASS zcl_gg_host_renderer IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD dynpro_frame.
+    DATA lv_width TYPE i.
+
     CLEAR: ev_style, ev_page_class.
     IF is_screen-modal = abap_true.
       ev_style = |min-height:{ iv_render_height }px;width:{ is_screen-width }px;|.
@@ -1952,7 +1964,26 @@ CLASS zcl_gg_host_renderer IMPLEMENTATION.
       ev_page_class = ` gg-page--screen`.
     ELSE.
       ev_style = |min-height:{ iv_render_height }px;|.
+* A screen keeps the layout it was painted with: in a window narrower than its
+* controls, the main region scrolls sideways to them instead of cutting them
+* off; see .gg-dynpro. A screen with a control that resizes horizontally
+* takes the width of the window instead, see resizing_script.
+      IF NOT line_exists( it_controls[ screen = is_screen-number resizing-horizontal = abap_true ] ).
+        lv_width = dynpro_content_width(
+          is_screen   = is_screen
+          it_controls = it_controls ).
+        ev_style = ev_style && |--gg-dynpro-width:{ lv_width }px;|.
+      ENDIF.
     ENDIF.
+  ENDMETHOD.
+
+  METHOD dynpro_content_width.
+    LOOP AT it_controls INTO DATA(ls_control)
+        WHERE screen = is_screen-number.
+      IF ls_control-position-column + ls_control-position-width > rv_width.
+        rv_width = ls_control-position-column + ls_control-position-width.
+      ENDIF.
+    ENDLOOP.
   ENDMETHOD.
 
   METHOD dynpro_geometry.
