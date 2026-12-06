@@ -12,6 +12,12 @@ function geometry(root) {
     const dynpro = document.querySelector(".gg-dynpro");
     const control = document.querySelector("[data-custom-control]");
     const grid = control.querySelector(".gg-alv-grid-area");
+    // The width the columns need, which depends on the fonts of the system:
+    // the table without the min-width that stretches it across the grid.
+    const table = grid.querySelector("table");
+    table.style.minWidth = "0";
+    const columns = table.offsetWidth;
+    table.style.minWidth = "";
     const main = dynpro.closest("main");
     const bounds = control.getBoundingClientRect();
     const frame = dynpro.getBoundingClientRect();
@@ -21,9 +27,15 @@ function geometry(root) {
       dynpro: dynpro.clientWidth,
       control: {width: Math.round(bounds.width), height: Math.round(bounds.height),
         left: Math.round(bounds.left - frame.left), right: Math.round(frame.right - bounds.right)},
-      grid: {client: grid.clientWidth, scroll: grid.scrollWidth},
+      grid: {client: grid.clientWidth, scroll: grid.scrollWidth, columns},
     };
   });
+}
+
+// The grid scrolls sideways exactly when its columns need more room than the
+// control gives it.
+function expectGridScrollsOnlyWhenNeeded(grid) {
+  expect(grid.scroll > grid.client).toBe(grid.columns > grid.client);
 }
 
 // The page does not scroll sideways, and the control keeps the 5 pixel margins
@@ -43,8 +55,7 @@ test("ZCL_GG_INTEGRATION_WIDE_GRID — a 255 column screen fits the window when 
   const actual = await geometry(page);
   expectFitted(actual);
   expect(actual.dynpro).toBeLessThan(1128);
-  // The ten columns fit in the control: the grid does not scroll.
-  expect(actual.grid.scroll).toBeLessThanOrEqual(actual.grid.client);
+  expectGridScrollsOnlyWhenNeeded(actual.grid);
 });
 
 test("ZCL_GG_INTEGRATION_WIDE_GRID — the rendered styles fit without the layout script", async ({browser, host}) => {
@@ -70,8 +81,8 @@ test("ZCL_GG_INTEGRATION_WIDE_GRID — the screen follows the window as it is re
     await expect.poll(async () => (await geometry(page)).control.right).toBe(5);
     const actual = await geometry(page);
     expectFitted(actual);
+    expectGridScrollsOnlyWhenNeeded(actual.grid);
     if (width === 760) narrow = actual;
-    else expect(actual.grid.scroll).toBeLessThanOrEqual(actual.grid.client);
   }
   // In a window too narrow for its ten columns the grid scrolls inside the
   // control, still above its minimum width of 20 columns; the page does not.
