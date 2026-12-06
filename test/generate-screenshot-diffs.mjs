@@ -100,6 +100,19 @@ async function imageDimensions(filename) {
   return {width: data.readUInt32BE(16), height: data.readUInt32BE(20)};
 }
 
+// The route of the preview each current screenshot was taken at, by file name,
+// see capture-web-screenshots.mjs; empty for a screenshot set without one.
+async function screenshotRoutes(directory) {
+  try {
+    return JSON.parse(await readFile(resolve(directory, "routes.json"), "utf8"));
+  } catch (error) {
+    if (error.code === "ENOENT") {
+      return {};
+    }
+    throw error;
+  }
+}
+
 function imageMarkup({source, alt, dimensions}) {
   if (!source) {
     return '<div class="missing">Not present</div>';
@@ -114,6 +127,7 @@ const maskDefinition = await loadMasks(masksPath);
 
 const baselineNames = await screenshotNames(baselineDirectory);
 const currentNames = await screenshotNames(currentDirectory);
+const routes = await screenshotRoutes(currentDirectory);
 const baselineSet = new Set(baselineNames);
 const currentSet = new Set(currentNames);
 const names = [...new Set([...baselineNames, ...currentNames])]
@@ -296,9 +310,14 @@ const cards = differences.map((comparison) => {
   const baselineSource = comparison.baselineDimensions ? `baseline/${filename}` : null;
   const currentSource = comparison.currentDimensions ? `../screenshots/${filename}` : null;
   const diffSource = comparison.changedPixels > 0 ? `images/${filename}` : null;
+  // The report sits in visual-diffs/ beside the preview's index.html, both in
+  // build/ and in the deployment, which opens a route from its hash. A removed
+  // screenshot has no page in the preview to open.
+  const route = comparison.currentDimensions ? routes[comparison.name] : undefined;
+  const preview = route ? `<a class="preview" href="../index.html#${escapeHtml(route)}">Open in preview</a>` : "";
 
   return `      <article id="${label}" class="comparison comparison--${comparison.status}">
-        <header><h2>${label}</h2><span class="status">${comparison.status}</span><span>${comparison.changedPixels} pixels (${percentage}%)</span><span class="dimensions">Native reference: ${dimensionsText(comparison.baselineDimensions)} - Browser: ${dimensionsText(comparison.currentDimensions)}</span></header>
+        <header><h2>${label}</h2>${preview}<span class="status">${comparison.status}</span><span>${comparison.changedPixels} pixels (${percentage}%)</span><span class="dimensions">Native reference: ${dimensionsText(comparison.baselineDimensions)} - Browser: ${dimensionsText(comparison.currentDimensions)}</span></header>
         <div class="panels">
           <figure><figcaption>Native reference</figcaption>${imageMarkup({source: baselineSource, alt: `${label} native reference`, dimensions: comparison.baselineDimensions})}</figure>
           <figure><figcaption>Browser</figcaption>${imageMarkup({source: currentSource, alt: `${label} in browser`, dimensions: comparison.currentDimensions})}</figure>
@@ -325,6 +344,7 @@ const html = `<!doctype html>
       .comparison { margin: 0 0 1.5rem; padding: 1rem; border: 1px solid #b8c9dc; border-radius: 6px; background: #fff; }
       .comparison > header { display: flex; align-items: center; flex-wrap: wrap; gap: .75rem; margin-bottom: .8rem; }
       .comparison h2 { margin: 0 auto 0 0; font: 700 1rem ui-monospace, monospace; }
+      .comparison > header .preview { display: inline; font-weight: 650; }
       .comparison--added .status { background: #d8f0dc; color: #155c25; }
       .comparison--removed .status { background: #f5d9d9; color: #8b2020; }
       .comparison--changed .status { background: #ffe8b8; color: #704900; }
