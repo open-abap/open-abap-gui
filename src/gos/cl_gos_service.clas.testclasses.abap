@@ -21,6 +21,33 @@ CLASS ltcl_custom_service IMPLEMENTATION.
   ENDMETHOD.
 ENDCLASS.
 
+CLASS ltcl_lporb_service DEFINITION INHERITING FROM cl_gos_service FINAL FOR TESTING.
+  PUBLIC SECTION.
+    DATA mv_typeid TYPE sibftypeid.
+    DATA mv_instid TYPE sibfboriid.
+    DATA mv_objtype_typeid TYPE sibftypeid.
+    DATA mv_objtype_catid TYPE sibfcatid.
+  PROTECTED SECTION.
+    METHODS check_status REDEFINITION.
+ENDCLASS.
+
+CLASS ltcl_lporb_service IMPLEMENTATION.
+  METHOD check_status.
+    DATA lv_objtype TYPE c LENGTH 34.
+    mv_typeid = is_lporb-typeid.
+    mv_instid = is_lporb-instid.
+    mv_objtype_typeid = is_lporb-objtype-typeid.
+    mv_objtype_catid = is_lporb-objtype-catid.
+    lv_objtype = 'BUS2032'.
+    lv_objtype+32 = 'BO'.
+    IF is_lporb-objtype = lv_objtype.
+      ep_status = mp_status_active.
+    ELSE.
+      ep_status = mp_status_invisible.
+    ENDIF.
+  ENDMETHOD.
+ENDCLASS.
+
 CLASS ltcl_gos_service DEFINITION FINAL FOR TESTING DURATION SHORT RISK LEVEL HARMLESS.
   PRIVATE SECTION.
     DATA mv_changed_status TYPE sgs_status.
@@ -30,6 +57,7 @@ CLASS ltcl_gos_service DEFINITION FINAL FOR TESTING DURATION SHORT RISK LEVEL HA
     METHODS default_status_active FOR TESTING.
     METHODS redefined_service FOR TESTING.
     METHODS update_raises_event FOR TESTING.
+    METHODS lporb_objtype_group FOR TESTING.
 ENDCLASS.
 
 CLASS ltcl_gos_service IMPLEMENTATION.
@@ -75,5 +103,25 @@ CLASS ltcl_gos_service IMPLEMENTATION.
                                         exp = 1 ).
     cl_abap_unit_assert=>assert_equals( act = mv_changed_status
                                         exp = cl_gos_service=>mp_status_inactive ).
+  ENDMETHOD.
+
+  METHOD lporb_objtype_group.
+    DATA lv_status TYPE sgs_status.
+    DATA(lo_service) = NEW ltcl_lporb_service( ).
+
+    lo_service->set_object( EXPORTING is_lporb  = VALUE #( instid = '0000004711'
+                                                           typeid = 'BUS2032'
+                                                           catid  = 'BO' )
+                            IMPORTING ep_status = lv_status ).
+    cl_abap_unit_assert=>assert_equals( act = lo_service->mv_typeid
+                                        exp = 'BUS2032' ).
+    cl_abap_unit_assert=>assert_equals( act = lo_service->mv_instid
+                                        exp = '0000004711' ).
+    cl_abap_unit_assert=>assert_equals( act = lo_service->mv_objtype_typeid
+                                        exp = 'BUS2032' ).
+    cl_abap_unit_assert=>assert_equals( act = lo_service->mv_objtype_catid
+                                        exp = 'BO' ).
+    cl_abap_unit_assert=>assert_equals( act = lv_status
+                                        exp = cl_gos_service=>mp_status_active ).
   ENDMETHOD.
 ENDCLASS.
