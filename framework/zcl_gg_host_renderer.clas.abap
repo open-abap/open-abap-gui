@@ -435,7 +435,6 @@ CLASS zcl_gg_host_renderer DEFINITION PUBLIC FINAL CREATE PUBLIC.
     CLASS-METHODS resizing_script
       IMPORTING
         iv_width       TYPE i
-        iv_height      TYPE i
       RETURNING
         VALUE(rv_html) TYPE string.
 
@@ -1462,10 +1461,9 @@ CLASS zcl_gg_host_renderer IMPLEMENTATION.
         WHERE screen = is_screen-number
           AND ( resizing-vertical = abap_true OR resizing-horizontal = abap_true ).
       lv_body = lv_body && resizing_script(
-        iv_width  = dynpro_design_width(
-                      is_screen   = is_screen
-                      it_controls = it_controls )
-        iv_height = lv_render_height ).
+        iv_width = dynpro_design_width(
+                     is_screen   = is_screen
+                     it_controls = it_controls ) ).
       EXIT.
     ENDLOOP.
     IF io_menu IS BOUND AND iv_menu_field IS NOT INITIAL.
@@ -1910,7 +1908,10 @@ CLASS zcl_gg_host_renderer IMPLEMENTATION.
 * design size.
 * Resizable controls stacked on the same axis share the extra space, and a
 * control below or to the right of one moves by the growth of those before it.
-    rv_html = |<script>(function()\{var designWidth={ iv_width },designHeight={ iv_height };| &&
+* The height is that of the controls, down to the lowest one, not the lines
+* the screen was painted with: the window's height below the last control
+* goes to the controls that resize vertically, not to empty painted lines.
+    rv_html = |<script>(function()\{var designWidth={ iv_width },designHeight=0;| &&
       `var dynpro=document.querySelector(".gg-dynpro[data-modal=false]");if(!dynpro){return;}` &&
       `var form=dynpro.querySelector("form");var main=dynpro.closest("main");if(!form||!main){return;}` &&
       `var px=function(value){return parseInt(value,10)||0;};` &&

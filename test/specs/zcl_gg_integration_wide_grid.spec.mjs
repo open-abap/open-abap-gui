@@ -26,7 +26,8 @@ function geometry(root) {
       main: {client: main.clientWidth, scroll: main.scrollWidth},
       dynpro: dynpro.clientWidth,
       control: {width: Math.round(bounds.width), height: Math.round(bounds.height),
-        left: Math.round(bounds.left - frame.left), right: Math.round(frame.right - bounds.right)},
+        left: Math.round(bounds.left - frame.left), right: Math.round(frame.right - bounds.right),
+        below: Math.round(main.getBoundingClientRect().bottom - bounds.bottom)},
       grid: {client: grid.clientWidth, scroll: grid.scrollWidth, columns},
     };
   });
@@ -39,14 +40,17 @@ function expectGridScrollsOnlyWhenNeeded(grid) {
 }
 
 // The page does not scroll sideways, and the control keeps the 5 pixel margins
-// it was painted with to both edges of the screen.
-function expectFitted(actual) {
+// it was painted with to both edges of the screen. Down, it takes the whole
+// height of the window to the 8 pixel margin below the lowest control, not
+// the 24 lines the screen was painted with, which end well below it. Only the
+// layout script does that; without it the control keeps its painted height.
+function expectFitted(actual, {fillsHeight = true} = {}) {
   expect(actual.page.scroll).toBeLessThanOrEqual(actual.page.client);
   expect(actual.main.scroll).toBeLessThanOrEqual(actual.main.client);
   expect(actual.control.left).toBe(5);
   expect(actual.control.right).toBe(5);
   expect(actual.control.width).toBe(actual.dynpro - 10);
-  expect(actual.control.height).toBeGreaterThan(0);
+  if (fillsHeight) expect(actual.control.below).toBe(8);
 }
 
 test("ZCL_GG_INTEGRATION_WIDE_GRID — a 255 column screen fits the window when it opens", async ({page, host}) => {
@@ -66,7 +70,7 @@ test("ZCL_GG_INTEGRATION_WIDE_GRID — the rendered styles fit without the layou
     const control = page.locator("[data-custom-control]");
     await expect(control).toHaveAttribute("data-design-width", "2550");
     expect(await control.getAttribute("style")).not.toContain("width:2550px");
-    expectFitted(await geometry(page));
+    expectFitted(await geometry(page), {fillsHeight: false});
   } finally {
     await context.close();
   }
