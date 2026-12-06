@@ -405,8 +405,29 @@ CLASS zcl_gg_host_renderer DEFINITION PUBLIC FINAL CREATE PUBLIC.
     CLASS-METHODS resizing_attrs
       IMPORTING
         is_resizing     TYPE zif_gg_dynpro_types_v1=>ty_resizing
+        iv_design_width TYPE i OPTIONAL
       RETURNING
         VALUE(rv_attrs) TYPE string.
+
+* The width a screen was painted with: its own, or more where a control reaches
+* past it, with the 5 pixels of margin the controls keep to its right edge.
+    CLASS-METHODS dynpro_design_width
+      IMPORTING
+        is_screen       TYPE zif_gg_dynpro_types_v1=>ty_screen
+        it_controls     TYPE zcl_gg_host_dynpro_builder=>ty_controls
+      RETURNING
+        VALUE(rv_width) TYPE i.
+
+* The position and size of a control on the dynpro, in the units of the builder.
+    CLASS-METHODS dynpro_control_style
+      IMPORTING
+        is_screen       TYPE zif_gg_dynpro_types_v1=>ty_screen
+        is_control      TYPE zcl_gg_host_dynpro_builder=>ty_control_record
+        iv_left         TYPE i
+        iv_top          TYPE i
+        iv_design_width TYPE i
+      RETURNING
+        VALUE(rv_style) TYPE string.
 
 * Lays the resizable controls of a dynpro out against the work area: each grows
 * or shrinks with it down to its minimum size, and the controls below or to the
@@ -414,7 +435,6 @@ CLASS zcl_gg_host_renderer DEFINITION PUBLIC FINAL CREATE PUBLIC.
     CLASS-METHODS resizing_script
       IMPORTING
         iv_width       TYPE i
-        iv_height      TYPE i
       RETURNING
         VALUE(rv_html) TYPE string.
 
@@ -424,9 +444,18 @@ CLASS zcl_gg_host_renderer DEFINITION PUBLIC FINAL CREATE PUBLIC.
         is_modal_position TYPE zif_gg_session_types_v1=>ty_modal_position
         iv_render_height  TYPE i
         iv_controls_html  TYPE string
+        it_controls       TYPE zcl_gg_host_dynpro_builder=>ty_controls
       EXPORTING
         ev_style          TYPE string
         ev_page_class     TYPE string.
+* The width the controls of a screen take, to the right edge of the rightmost
+* one. No margin is added: a screen whose controls fit shows no scroll bar.
+    CLASS-METHODS dynpro_content_width
+      IMPORTING
+        is_screen       TYPE zif_gg_dynpro_types_v1=>ty_screen
+        it_controls     TYPE zcl_gg_host_dynpro_builder=>ty_controls
+      RETURNING
+        VALUE(rv_width) TYPE i.
     CLASS-METHODS dynpro_geometry
       IMPORTING
         iv_height        TYPE i
@@ -1339,6 +1368,7 @@ CLASS zcl_gg_host_renderer IMPLEMENTATION.
         is_modal_position = is_modal_position
         iv_render_height  = lv_render_height
         iv_controls_html  = iv_controls_html
+        it_controls       = it_controls
       IMPORTING
         ev_style          = lv_modal_style
         ev_page_class     = lv_page_class ).
@@ -1431,8 +1461,9 @@ CLASS zcl_gg_host_renderer IMPLEMENTATION.
         WHERE screen = is_screen-number
           AND ( resizing-vertical = abap_true OR resizing-horizontal = abap_true ).
       lv_body = lv_body && resizing_script(
-        iv_width  = is_screen-width
-        iv_height = lv_render_height ).
+        iv_width = dynpro_design_width(
+                     is_screen   = is_screen
+                     it_controls = it_controls ) ).
       EXIT.
     ENDLOOP.
     IF io_menu IS BOUND AND iv_menu_field IS NOT INITIAL.
@@ -1505,7 +1536,11 @@ CLASS zcl_gg_host_renderer IMPLEMENTATION.
     DATA lv_attrs TYPE string.
     DATA lv_state_class TYPE string.
     DATA lv_label_column TYPE i.
+    DATA lv_design_width TYPE i.
 
+    lv_design_width = dynpro_design_width(
+      is_screen   = is_screen
+      it_controls = it_controls ).
     IF iv_active_tab IS NOT INITIAL.
       READ TABLE it_controls INTO ls_active_tab
         WITH KEY screen = is_screen-number
@@ -1563,13 +1598,12 @@ CLASS zcl_gg_host_renderer IMPLEMENTATION.
         WITH KEY container = `` name = ls_control-name row = 0.
       READ TABLE it_states INTO ls_state
         WITH KEY container = `` name = ls_control-name row = 0.
-      lv_style = |left:{ lv_left }px;top:{ lv_top }px;|.
-      IF ls_control-position-width > 0.
-        lv_style = lv_style && |width:{ ls_control-position-width }px;|.
-      ENDIF.
-      IF ls_control-position-height > 0.
-        lv_style = lv_style && |height:{ ls_control-position-height }px;|.
-      ENDIF.
+      lv_style = dynpro_control_style(
+        is_screen       = is_screen
+        is_control      = ls_control
+        iv_left         = lv_left
+        iv_top          = lv_top
+        iv_design_width = lv_design_width ).
       lv_id = zcl_gg_host_html=>identifier(
         iv_scope   = 'dynpro-control'
         iv_program = CONV string( is_context-program )
@@ -1776,8 +1810,10 @@ CLASS zcl_gg_host_renderer IMPLEMENTATION.
           it_values   = it_values
           it_states   = it_states ).
       WHEN 'CUSTOM_CONTROL'.
-        rv_html = |<div class="gg-dynpro-control { iv_state_class }" style="{ iv_style }" data-custom-control="{ zcl_gg_host_html=>escape_attribute( iv_id ) }"{ resizing_attrs( is_control-resizing ) } role="region" |
-                  && |aria-label="Custom control { zcl_gg_host_html=>escape_text( CONV string( is_control-name ) ) }">{ iv_controls_html }</div>|.
+        rv_html = |<div class="gg-dynpro-control { iv_state_class }" style="{ iv_style }" data-custom-control="{ zcl_gg_host_html=>escape_attribute( iv_id ) }"|
+                  && resizing_attrs( is_resizing     = is_control-resizing
+                                     iv_design_width = is_control-position-width )
+                  && | role="region" aria-label="Custom control { zcl_gg_host_html=>escape_text( CONV string( is_control-name ) ) }">{ iv_controls_html }</div>|.
       WHEN OTHERS.
         rv_html = |<div class="gg-dynpro-control { iv_state_class }" style="{ iv_style }">{ zcl_gg_host_html=>escape_text( is_control-text ) }</div>|.
     ENDCASE.
@@ -1810,23 +1846,78 @@ CLASS zcl_gg_host_renderer IMPLEMENTATION.
       IF is_resizing-min_width > 0.
         rv_attrs = rv_attrs && | data-min-width="{ is_resizing-min_width }"|.
       ENDIF.
+* The style gives the control the width of the window, see render_dynpro_controls,
+* so the width it was painted with is kept here for resizing_script.
+      IF iv_design_width > 0.
+        rv_attrs = rv_attrs && | data-design-width="{ iv_design_width }"|.
+      ENDIF.
     ENDIF.
   ENDMETHOD.
 
+  METHOD dynpro_control_style.
+    DATA lv_margin TYPE i.
+    DATA lv_min_width TYPE i.
+
+    rv_style = |left:{ iv_left }px;top:{ iv_top }px;|.
+    IF is_control-kind = 'CUSTOM_CONTROL'
+        AND is_control-screen = is_screen-number
+        AND is_control-resizing-horizontal = abap_true
+        AND is_screen-modal = abap_false
+        AND is_control-position-width > 0.
+* A control that resizes horizontally keeps the margins it was painted with to
+* both edges of the screen, not its width: on a screen painted 255 columns
+* wide, wider than most windows, it takes the width the window has. The
+* style does that by itself, before and without resizing_script, down to the
+* minimum width, or the painted width for a control without one.
+      lv_margin = iv_design_width - iv_left - is_control-position-width.
+      IF lv_margin < 0.
+        lv_margin = 0.
+      ENDIF.
+      lv_min_width = is_control-resizing-min_width.
+      IF lv_min_width <= 0.
+        lv_min_width = is_control-position-width.
+      ENDIF.
+      rv_style = rv_style && |width:calc(100% - { iv_left + lv_margin }px);min-width:{ lv_min_width }px;|.
+    ELSEIF is_control-position-width > 0.
+      rv_style = rv_style && |width:{ is_control-position-width }px;|.
+    ENDIF.
+    IF is_control-position-height > 0.
+      rv_style = rv_style && |height:{ is_control-position-height }px;|.
+    ENDIF.
+  ENDMETHOD.
+
+  METHOD dynpro_design_width.
+    rv_width = is_screen-width.
+    LOOP AT it_controls INTO DATA(ls_control)
+        WHERE screen = is_screen-number.
+      IF ls_control-position-column + ls_control-position-width + 5 > rv_width.
+        rv_width = ls_control-position-column + ls_control-position-width + 5.
+      ENDIF.
+    ENDLOOP.
+  ENDMETHOD.
+
   METHOD resizing_script.
-* Every layout pass starts from the designed geometry, so the space left over in
-* the scrolling main region is measured the same way on load and on each window
-* resize. The first pass waits for the whole page, as the status bar after this
-* script still takes its share of the window. A control without a minimum size
-* never shrinks below its design size.
+* Every layout pass starts from the page as the host rendered it, so the space
+* left over in the scrolling main region is measured the same way on load and
+* on each window resize. The designed geometry comes from the markup, never from
+* the layout, which has no size while the page is in a hidden frame of the
+* shell; a pass then leaves the page as rendered, its styles already fitting the
+* window, and the pass when the frame shows does the rest. The first pass waits
+* for the whole page, as the status bar after this script still takes its share
+* of the window. A control without a minimum size never shrinks below its
+* design size.
 * Resizable controls stacked on the same axis share the extra space, and a
 * control below or to the right of one moves by the growth of those before it.
-    rv_html = |<script>(function()\{var designWidth={ iv_width },designHeight={ iv_height };| &&
+* The height is that of the controls, down to the lowest one, not the lines
+* the screen was painted with: the window's height below the last control
+* goes to the controls that resize vertically, not to empty painted lines.
+    rv_html = |<script>(function()\{var designWidth={ iv_width },designHeight=0;| &&
       `var dynpro=document.querySelector(".gg-dynpro[data-modal=false]");if(!dynpro){return;}` &&
       `var form=dynpro.querySelector("form");var main=dynpro.closest("main");if(!form||!main){return;}` &&
       `var px=function(value){return parseInt(value,10)||0;};` &&
       `var boxes=Array.prototype.filter.call(form.children,function(el){return el.classList.contains("gg-dynpro-control");}).map(function(el){` &&
-      `return {el:el,top:px(el.style.top),left:px(el.style.left),width:el.offsetWidth,height:el.offsetHeight};});` &&
+      `return {el:el,css:el.style.cssText,top:px(el.style.top),left:px(el.style.left),` &&
+      `width:px(el.getAttribute("data-design-width"))||px(el.style.width)||el.offsetWidth,height:px(el.style.height)||el.offsetHeight};});` &&
       `boxes.forEach(function(b){designWidth=Math.max(designWidth,b.left+b.width+5);designHeight=Math.max(designHeight,b.top+b.height+8);});` &&
       `var axis=function(flag,start,size,cross,crossSize,min,extra){var shift=boxes.map(function(){return 0;}),grow=shift.slice(),below=[],resizers=[];` &&
       `boxes.forEach(function(b,i){if(b.el.hasAttribute(flag)){resizers.push(i);}});` &&
@@ -1841,12 +1932,12 @@ CLASS zcl_gg_host_renderer IMPLEMENTATION.
       `if(b.el.hasAttribute("data-resize-vertical")){s.height=b.height+y.grow[i]+"px";}` &&
       `if(b.el.hasAttribute("data-resize-horizontal")){s.width=b.width+x.grow[i]+"px";}` &&
       `bottom=Math.max(bottom,b.top+y.shift[i]+b.height+y.grow[i]);});dynpro.style.minHeight=Math.max(bottom+8,designHeight+y.extra)+"px";};` &&
-      `var none={shift:boxes.map(function(){return 0;}),grow:boxes.map(function(){return 0;}),extra:0};` &&
+      `var reset=function(){boxes.forEach(function(b){b.el.style.cssText=b.css;});dynpro.style.minHeight=designHeight+"px";};` &&
       `var used=function(){var top=main.getBoundingClientRect().top-main.scrollTop,bottom=0;` &&
       `Array.prototype.forEach.call(main.children,function(child){if(!child.getClientRects().length){return;}` &&
       `bottom=Math.max(bottom,child.getBoundingClientRect().bottom+px(getComputedStyle(child).marginBottom)-top);});` &&
       `return bottom+px(getComputedStyle(main).paddingBottom);};` &&
-      `var layout=function(){place(none,none);var extraY=main.clientHeight-used(),extraX=dynpro.clientWidth-designWidth;` &&
+      `var layout=function(){reset();if(!dynpro.clientWidth||!main.clientHeight){return;}var extraY=main.clientHeight-used(),extraX=dynpro.clientWidth-designWidth;` &&
       `var y=axis("data-resize-vertical","top","height","left","width","data-min-height",extraY);y.extra=extraY;` &&
       `var x=axis("data-resize-horizontal","left","width","top","height","data-min-width",extraX);place(y,x);};` &&
       `if(window.ResizeObserver){new ResizeObserver(function(){layout();}).observe(main);}else{window.addEventListener("resize",layout);}` &&
@@ -1854,6 +1945,8 @@ CLASS zcl_gg_host_renderer IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD dynpro_frame.
+    DATA lv_width TYPE i.
+
     CLEAR: ev_style, ev_page_class.
     IF is_screen-modal = abap_true.
       ev_style = |min-height:{ iv_render_height }px;width:{ is_screen-width }px;|.
@@ -1872,7 +1965,26 @@ CLASS zcl_gg_host_renderer IMPLEMENTATION.
       ev_page_class = ` gg-page--screen`.
     ELSE.
       ev_style = |min-height:{ iv_render_height }px;|.
+* A screen keeps the layout it was painted with: in a window narrower than its
+* controls, the main region scrolls sideways to them instead of cutting them
+* off; see .gg-dynpro. A screen with a control that resizes horizontally
+* takes the width of the window instead, see resizing_script.
+      IF NOT line_exists( it_controls[ screen = is_screen-number resizing-horizontal = abap_true ] ).
+        lv_width = dynpro_content_width(
+          is_screen   = is_screen
+          it_controls = it_controls ).
+        ev_style = ev_style && |--gg-dynpro-width:{ lv_width }px;|.
+      ENDIF.
     ENDIF.
+  ENDMETHOD.
+
+  METHOD dynpro_content_width.
+    LOOP AT it_controls INTO DATA(ls_control)
+        WHERE screen = is_screen-number.
+      IF ls_control-position-column + ls_control-position-width > rv_width.
+        rv_width = ls_control-position-column + ls_control-position-width.
+      ENDIF.
+    ENDLOOP.
   ENDMETHOD.
 
   METHOD dynpro_geometry.

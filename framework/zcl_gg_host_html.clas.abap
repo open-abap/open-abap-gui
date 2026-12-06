@@ -579,7 +579,11 @@ CLASS zcl_gg_host_html IMPLEMENTATION.
     rv_html = rv_html && |.gg-range-row--single .gg-range-input\{grid-column:2;\}|.
     rv_html = rv_html && |.gg-range-row .gg-help-button\{justify-self:start;\}|.
     rv_html = rv_html && |\}|.
-    rv_html = rv_html && |.gg-dynpro\{position:relative;min-height:12rem;overflow:hidden;background:linear-gradient(var(--gg-panel),var(--gg-work-area));box-sizing:border-box;color:#123b64;\}|.
+* --gg-dynpro-width is the width the controls of a fixed layout screen take,
+* set by the renderer; the main region scrolls sideways to what the window
+* does not show.
+    rv_html = rv_html && |.gg-dynpro\{position:relative;min-height:12rem;min-width:var(--gg-dynpro-width,0px);overflow:hidden;|
+              && |background:linear-gradient(var(--gg-panel),var(--gg-work-area));box-sizing:border-box;color:#123b64;\}|.
     rv_html = rv_html && |.gg-context-menu\{position:fixed;z-index:1200;min-width:170px;padding:3px;background:#fff;border:1px solid #7594b2;box-shadow:0 4px 14px rgba(18,52,84,.28);color:#123b64;\}|.
     rv_html = rv_html && |.gg-context-menu[hidden]\{display:none;\}|.
     rv_html = rv_html && |.gg-context-menu-list\{display:grid;gap:1px;margin:0;padding:0;list-style:none;\}|.
@@ -717,7 +721,8 @@ CLASS zcl_gg_host_html IMPLEMENTATION.
     rv_html = rv_html && |.gg-dynpro>form> .gg-field\{position:absolute;\}|.
     rv_html = rv_html && |.gg-visually-hidden\{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);\}|.
     rv_html = rv_html
-              && |@media(max-width:720px)\{.gg-page\{gap:6px\}.gg-action-row\{flex-wrap:wrap\}.gg-list\{overflow-x:auto\}.gg-alv\{overflow-x:auto\}.gg-dynpro\{min-width:640px\}.gg-dynpro [role=tablist],|
+              && |@media(max-width:720px)\{.gg-page\{gap:6px\}.gg-action-row\{flex-wrap:wrap\}.gg-list\{overflow-x:auto\}.gg-alv\{overflow-x:auto\}|
+              && |.gg-dynpro\{min-width:max(640px,var(--gg-dynpro-width,0px))\}.gg-dynpro [role=tablist],|
               && |.gg-control-toolbar,.gg-alv-toolbar\{overflow-x:auto;white-space:nowrap\}\}|.
     rv_html = rv_html && |</style></head><body><div class="wb-shell">|.
     rv_html = rv_html && '<a class="wb-sr-only wb-skip-link" href="#gg-main-content">Skip to application</a>'.
