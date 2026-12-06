@@ -47,7 +47,8 @@ async function writeScreenshotIndex(transactions) {
       const source = escapeHtml(filename);
       const tcode = filename.replace(/\.[^.]+$/, "");
       const description = escapeHtml(descriptions.get(tcode) || "No description available");
-      return `        <figure><a href="${source}"><img src="${source}" alt="${label}" width="${shot.width}" height="${shot.height}" loading="lazy"></a><figcaption><strong>${label}</strong><span class="description">${description}</span></figcaption></figure>`;
+      const preview = routes[filename] ? `<a class="preview" href="../index.html#${escapeHtml(routes[filename])}">Open in preview</a>` : "";
+      return `        <figure><a href="${source}"><img src="${source}" alt="${label}" width="${shot.width}" height="${shot.height}" loading="lazy"></a><figcaption><strong>${label}</strong><span class="description">${description}</span>${preview}</figcaption></figure>`;
     })
     .join("\n");
 
@@ -68,6 +69,7 @@ async function writeScreenshotIndex(transactions) {
       figcaption { display: flex; flex-direction: column; gap: .2rem; padding-top: .4rem; }
       figcaption strong { font-family: ui-monospace, monospace; }
       figcaption .description { color: #666; }
+      figcaption .preview { display: inline; }
     </style>
   </head>
   <body>
@@ -136,11 +138,18 @@ async function openRoute(route) {
   }
 }
 
-async function capture(name) {
+// The route each screenshot was taken at, by file name, written to
+// screenshots/routes.json: the visual diff report links each screenshot to its
+// page in the preview, which opens the route from its hash, see openRoute.
+const routes = {};
+
+async function capture(name, route) {
+  const filename = `${name.toLowerCase()}.png`;
   await frames.screenshot({
-    path: resolve(screenshotsDirectory, `${name.toLowerCase()}.png`),
+    path: resolve(screenshotsDirectory, filename),
     animations: "disabled",
   });
+  routes[filename] = route;
 }
 
 try {
@@ -178,14 +187,18 @@ try {
     .sort((a, b) => a.program.localeCompare(b.program, undefined, {numeric: true}));
 
   for (const {tcode} of transactions) {
-    await openRoute(`/transaction?tcode=${encodeURIComponent(tcode)}`);
-    await capture(tcode);
+    const route = `/transaction?tcode=${encodeURIComponent(tcode)}`;
+    await openRoute(route);
+    await capture(tcode, route);
   }
 
   for (const {program} of programs) {
-    await openRoute(`/program?name=${encodeURIComponent(program)}`);
-    await capture(program);
+    const route = `/program?name=${encodeURIComponent(program)}`;
+    await openRoute(route);
+    await capture(program, route);
   }
+  await writeFile(resolve(screenshotsDirectory, "routes.json"), `${JSON.stringify(routes, null, 2)}
+`, "utf8");
 
   if (browserErrors.length > 0) {
     throw new Error(browserErrors.join("\n"));

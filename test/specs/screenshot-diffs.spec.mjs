@@ -23,6 +23,13 @@ test("generates a visual report for changed, added, and removed screenshots", as
     await page.setContent('<style>html,body{margin:0;width:40px;height:30px;background:#b00020}</style>');
     await page.screenshot({path: resolve(current, "changed.png")});
     await page.screenshot({path: resolve(current, "added.png")});
+    // The routes the screenshots were taken at, as capture-web-screenshots.mjs
+    // writes them: none for added.png, and one for removed.png, which the
+    // current set no longer has.
+    await writeFile(resolve(current, "routes.json"), JSON.stringify({
+      "changed.png": "/transaction?tcode=CHANGED",
+      "removed.png": "/program?name=REMOVED",
+    }), "utf8");
 
     const originalArguments = process.argv.slice();
     process.argv[2] = baseline;
@@ -46,6 +53,11 @@ test("generates a visual report for changed, added, and removed screenshots", as
     expect(html).toContain('href="baseline/changed.png"');
     expect(html).not.toContain("file:///");
     expect(html).toContain('href="../screenshots/changed.png"');
+    // A changed screenshot links to its page in the preview beside the report;
+    // one without a route, or no longer in the preview, does not.
+    expect(html).toContain('<a class="preview" href="../index.html#/transaction?tcode=CHANGED">Open in preview</a>');
+    expect(html.match(/Open in preview/g)).toHaveLength(1);
+    expect(html).not.toContain("REMOVED");
     expect(summary.contentRegion).toEqual({x: 5, y: 4, width: 20, height: 10});
     expect(summary.comparisons[0].dimensions).toEqual({width: 20, height: 10});
     await expect(readFile(resolve(output, "images", "changed.png"))).resolves.toBeTruthy();
