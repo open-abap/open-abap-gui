@@ -228,7 +228,14 @@ CLASS ltcl_gg_integration_dyn IMPLEMENTATION.
       it_values     = VALUE #( )
       it_states     = VALUE #( ) ).
     cl_abap_unit_assert=>assert_true( act = xsdbool( lv_html CS
-      'data-custom-control="gg-dynpro-control-n-CC_MAIN" data-resize-vertical="true" data-min-height="234" data-resize-horizontal="true" data-min-width="350"' ) ).
+      'data-custom-control="gg-dynpro-control-n-CC_MAIN" data-resize-vertical="true" data-min-height="234" data-resize-horizontal="true" data-min-width="350" data-design-width="1180"' ) ).
+* The horizontally resizable control keeps its 5 pixel margins to both edges of
+* the screen, not its painted width; the fixed one keeps its width.
+    cl_abap_unit_assert=>assert_true( act = xsdbool( lv_html CS
+      'style="left:5px;top:10px;width:calc(100% - 10px);min-width:350px;height:546px;"' ) ).
+    cl_abap_unit_assert=>assert_false( act = xsdbool( lv_html CS 'width:1180px' ) ).
+    cl_abap_unit_assert=>assert_true( act = xsdbool( lv_html CS
+      'style="left:5px;top:600px;width:100px;height:52px;"' ) ).
     cl_abap_unit_assert=>assert_true( act = xsdbool( lv_html CS
       'data-custom-control="gg-dynpro-control-n-CC_FIXED" role="region"' ) ).
     cl_abap_unit_assert=>assert_true( act = xsdbool( lv_html CS 'new ResizeObserver(' ) ).
