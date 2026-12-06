@@ -228,19 +228,32 @@ CLASS ltcl_gg_integration_dyn IMPLEMENTATION.
       it_values     = VALUE #( )
       it_states     = VALUE #( ) ).
     cl_abap_unit_assert=>assert_true( act = xsdbool( lv_html CS
-      'data-custom-control="gg-dynpro-control-n-CC_MAIN" data-resize-vertical="true" data-min-height="234" data-resize-horizontal="true" data-min-width="350"' ) ).
+      'data-custom-control="gg-dynpro-control-n-CC_MAIN" data-resize-vertical="true" data-min-height="234" data-resize-horizontal="true" data-min-width="350" data-design-width="1180"' ) ).
+* The horizontally resizable control keeps its 5 pixel margins to both edges of
+* the screen, not its painted width; the fixed one keeps its width.
+    cl_abap_unit_assert=>assert_true( act = xsdbool( lv_html CS
+      'style="left:5px;top:10px;width:calc(100% - 10px);min-width:350px;height:546px;"' ) ).
+    cl_abap_unit_assert=>assert_false( act = xsdbool( lv_html CS 'width:1180px' ) ).
+    cl_abap_unit_assert=>assert_true( act = xsdbool( lv_html CS
+      'style="left:5px;top:600px;width:100px;height:52px;"' ) ).
     cl_abap_unit_assert=>assert_true( act = xsdbool( lv_html CS
       'data-custom-control="gg-dynpro-control-n-CC_FIXED" role="region"' ) ).
     cl_abap_unit_assert=>assert_true( act = xsdbool( lv_html CS 'new ResizeObserver(' ) ).
+* A screen with a control that resizes horizontally takes the width of the
+* window, so it has no width of its own to scroll to.
+    cl_abap_unit_assert=>assert_false( act = xsdbool( lv_html CS '--gg-dynpro-width:' ) ).
 
     lv_html = zcl_gg_host_renderer=>render_dynpro(
       iv_session_id = 'S'
       iv_page_id    = 'P'
       is_screen     = VALUE #( number = '0100' )
-      it_controls   = VALUE #( ( screen = '0100' kind = 'CUSTOM_CONTROL' name = 'CC_FIXED' visible = abap_true ) )
+      it_controls   = VALUE #( ( screen = '0100' kind = 'CUSTOM_CONTROL' name = 'CC_FIXED' visible = abap_true
+                                 position = VALUE #( row = 10 column = 505 width = 1000 height = 52 ) ) )
       it_values     = VALUE #( )
       it_states     = VALUE #( ) ).
     cl_abap_unit_assert=>assert_false( act = xsdbool( lv_html CS 'data-resize-' ) ).
+* A fixed layout screen is as wide as its controls reach.
+    cl_abap_unit_assert=>assert_true( act = xsdbool( lv_html CS '--gg-dynpro-width:1505px;' ) ).
   ENDMETHOD.
 
   METHOD maps_module_context.

@@ -94,7 +94,7 @@ CLASS ltcl_gg_host_html IMPLEMENTATION.
     cl_abap_unit_assert=>assert_true( act = xsdbool( lv_document CS '.gg-control-toolbar,.gg-alv-toolbar' ) ).
     cl_abap_unit_assert=>assert_true( act = xsdbool( lv_document CS '.gg-alv{max-width:100%;overflow:auto;}' ) ).
     cl_abap_unit_assert=>assert_true( act = xsdbool( lv_document CS '@media(max-width:720px)' ) ).
-    cl_abap_unit_assert=>assert_true( act = xsdbool( lv_document CS '.gg-dynpro{min-width:640px}' ) ).
+    cl_abap_unit_assert=>assert_true( act = xsdbool( lv_document CS '.gg-dynpro{min-width:max(640px,var(--gg-dynpro-width,0px))}' ) ).
     cl_abap_unit_assert=>assert_true( act = xsdbool( lv_document CS '.gg-dynpro [role=tablist]{display:flex;align-items:flex-start;' ) ).
     cl_abap_unit_assert=>assert_true( act = xsdbool( lv_document CS '.gg-page{display:flex;flex-direction:column;gap:8px;max-width:100%;}' ) ).
     cl_abap_unit_assert=>assert_true( act = xsdbool( lv_document CS '.gg-state-focused:focus' ) ).
