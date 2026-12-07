@@ -1089,21 +1089,52 @@ CLASS zcl_gg_host_runtime IMPLEMENTATION.
           iv_pause_at_navigation = abap_true
           iv_action_receipt      = lv_action_receipt ).
       WHEN zif_gg_host_html_v1=>action_exit.
-        ls_result = zcl_gg_host=>run(
-          io_report            = ls_session-report
-          iv_program           = ls_session-program
-          iv_batch             = ls_session-batch
-          it_input             = lt_input
-          iv_exit_ucomm        = 'ECAN'
-          iv_ucomm             = 'ECAN'
-          is_resume_navigation = ls_session-pending_navigation
-          is_resume_submit     = ls_session-pending_submit
-          iv_resume_subrc      = 4
-          iv_stop_before_start = abap_true
-          iv_session_id        = ls_session-session_id
-          iv_page_id           = lv_page_id
-          iv_can_back          = xsdbool( lines( ls_session-results ) > 0 )
-          iv_action_receipt    = lv_action_receipt ).
+* Back, Exit and Cancel leave the selection screen. A called selection screen
+* returns to its CALL SELECTION-SCREEN with sy-subrc 4; resuming there runs
+* AT SELECTION-SCREEN ON EXIT-COMMAND.
+        IF ls_session-pending_navigation-kind = zcx_gg_control_flow=>kind_call_selection_screen.
+          ls_result = zcl_gg_host=>run(
+            io_report              = ls_session-report
+            io_submit_report       = ls_session-submit_report
+            iv_program             = ls_session-program
+            iv_batch               = ls_session-batch
+            it_input               = lt_input
+            iv_ucomm               = 'ECAN'
+            iv_selection_screen    = CONV #( ls_session-pending_navigation-target )
+            is_resume_navigation   = ls_session-pending_navigation
+            is_resume_submit       = ls_session-pending_submit
+            iv_resume_subrc        = 4
+            iv_session_id          = ls_session-session_id
+            iv_page_id             = lv_page_id
+            iv_can_back            = xsdbool( lines( ls_session-results ) > 0 )
+            iv_pause_at_navigation = abap_true
+            iv_action_receipt      = lv_action_receipt ).
+        ELSE.
+          ls_result = zcl_gg_host=>run(
+            io_report            = ls_session-report
+            iv_program           = ls_session-program
+            iv_batch             = ls_session-batch
+            it_input             = lt_input
+            iv_exit_ucomm        = 'ECAN'
+            iv_ucomm             = 'ECAN'
+            is_resume_navigation = ls_session-pending_navigation
+            is_resume_submit     = ls_session-pending_submit
+            iv_resume_subrc      = 4
+            iv_stop_before_start = abap_true
+            iv_session_id        = ls_session-session_id
+            iv_page_id           = lv_page_id
+            iv_can_back          = xsdbool( lines( ls_session-results ) > 0 )
+            iv_action_receipt    = lv_action_receipt ).
+* Unless its exit handler went elsewhere, leaving the report's own selection
+* screen ends the program.
+          IF ls_result-navigation-kind IS INITIAL.
+            ls_session-last_result-page_kind = zif_gg_host_html_v1=>page_terminal.
+            ls_session-last_result-navigation-kind = zcx_gg_control_flow=>kind_leave_program.
+            store( ls_session ).
+            rs_response = respond( ls_session ).
+            RETURN.
+          ENDIF.
+        ENDIF.
       WHEN zif_gg_host_html_v1=>action_submit
           OR zif_gg_host_html_v1=>action_tab
           OR zif_gg_host_html_v1=>action_back.

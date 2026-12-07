@@ -467,6 +467,12 @@ CLASS zcl_gg_host IMPLEMENTATION.
         text = |Undeclared selection command { iv_ucomm }| ) ).
     ENDIF.
 
+* Back, Exit and Cancel run AT SELECTION-SCREEN ON EXIT-COMMAND alone: the
+* screen is left without checking its input or running its PAI events.
+    IF iv_exit_ucomm IS NOT INITIAL OR iv_ucomm = 'ECAN'.
+      RETURN.
+    ENDIF.
+
     IF iv_value_request IS NOT INITIAL.
       run_value_request(
         EXPORTING

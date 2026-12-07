@@ -27,15 +27,32 @@ for (const route of [
     await expect(page.locator(".wb-app-title")).toHaveText(expectedTitle);
   });
 
-  test(`Standard toolbar is disabled apart from back for ${route}`, async ({page, host}) => {
+  test(`Standard toolbar is disabled apart from the exits for ${route}`, async ({page, host}) => {
     await page.goto(`${host.baseUrl}${route}`);
 
+    // A selection screen always offers Back, Exit and Cancel; the dynpro's
+    // missing status leaves only Back, which returns to the workbench. Create
+    // Session is always active.
+    const selection = route === "/ZCL_GG_INTEGRATION_HTML_REPORT";
+    const enabled = selection ? [1, 2, 3, 11] : [1, 11];
     const commandButtons = page.locator(".wb-commandbar").getByRole("button");
-    await expect(commandButtons).toHaveCount(11);
-    for (const index of [0, 2, 3, 4, 5, 6, 7, 8, 9, 10]) {
-      await expect(commandButtons.nth(index)).toBeDisabled();
+    await expect(commandButtons).toHaveCount(12);
+    for (let index = 0; index < 12; index++) {
+      if (enabled.includes(index)) {
+        await expect(commandButtons.nth(index)).toBeEnabled();
+      } else {
+        await expect(commandButtons.nth(index)).toBeDisabled();
+      }
     }
-    const back = page.getByRole("button", {name: "Return to workbench"});
+    // The tooltips name the keys.
+    await expect(commandButtons.nth(1)).toHaveAttribute("title", "Back (F3)");
+    await expect(commandButtons.nth(2)).toHaveAttribute("title", "Exit (Shift+F3)");
+    await expect(commandButtons.nth(3)).toHaveAttribute("title", "Cancel (F12, Esc)");
+    await expect(commandButtons.nth(11)).toHaveAttribute("title", "Create Session (/o)");
+    await expect(commandButtons.nth(1)).toHaveAttribute("aria-keyshortcuts", "F3");
+    await expect(commandButtons.nth(2)).toHaveAttribute("aria-keyshortcuts", "Shift+F3");
+    await expect(commandButtons.nth(3)).toHaveAttribute("aria-keyshortcuts", "F12 Escape");
+    const back = page.locator(".wb-commandbar").getByRole("button", {name: selection ? "Back" : "Return to workbench", exact: true});
     await expect(back).toBeEnabled();
 
     await back.click();
