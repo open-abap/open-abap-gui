@@ -486,10 +486,14 @@ CLASS zcl_gg_workbench_utility IMPLEMENTATION.
 
   METHOD standard_commands.
     rt_commands = VALUE #(
-      ( ucomm = zif_gg_session_types_v1=>command_save
-        key   = 11
-        label = `Save`
-        icon  = `device-floppy` )
+* Save is F11, as in the GUI, and Ctrl+S, as in other programs.
+      ( ucomm         = zif_gg_session_types_v1=>command_save
+        key           = 11
+        label         = `Save`
+        icon          = `device-floppy`
+        modifier      = ` wb-command-button--save`
+        shortcut      = `Control+S F11`
+        shortcut_text = `Ctrl+S, F11` )
 * Back, Exit and Cancel are F3, Shift+F3 and F12, as in the GUI; Escape
 * cancels too. F12 opens the browser's developer tools only while Cancel is
 * inactive.
@@ -989,7 +993,9 @@ CLASS zcl_gg_workbench_utility IMPLEMENTATION.
                                                                  && 'if(!target.hasAttribute("tabindex")){target.setAttribute("tabindex","0");}target.focus();return true;};document.addEventListener("keydown",'
                                                                  && 'function(event){var field=document.activeElement;if(event.key==="F1"||event.code==="F1"){var name=fieldName(field);'
                                                                  && 'if(name&&field.matches("input:not([type=hidden]),select,textarea")&&post(field,"gg_action","HELP:"+name)){event.preventDefault();return;}}'
-                                                                 && 'if(event.key==="F8"||event.code==="F8"){if(execute()){event.preventDefault();return;}}if(event.altKey&&event.key==="F4"){if(click(".wb-command-button-'
+                                                                 && 'if(event.key==="F8"||event.code==="F8"){if(execute()){event.preventDefault();return;}}'
+                                                                 && 'if(!event.defaultPrevented&&!event.shiftKey&&!event.altKey&&(event.ctrlKey&&(event.key==="s"||event.key==="S")||!event.ctrlKey&&event.key==="F11")){'
+                                                                 && 'if(click(".wb-command-button--save:not(:disabled)")){event.preventDefault();return;}}if(event.altKey&&event.key==="F4"){if(click(".wb-command-button-'
                                                                  && '-exit:not(:disabled)")||click("button[name=\"gg_action\"][value=\"EXIT\"]:not(:disabled)")){event.preventDefault();return;}}'
                                                                  && 'if(event.key==="Escape"||event.key==="F12"&&!event.shiftKey&&!event.defaultPrevented){'
                                                                  && 'var modal=document.querySelector(".gg-value-help-modal:not([hidden])");if(modal){var close=modal.querySelector("[data-value-h'

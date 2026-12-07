@@ -45,6 +45,8 @@ for (const route of [
       }
     }
     // The tooltips name the keys.
+    await expect(commandButtons.nth(0)).toHaveAttribute("title", "Save (Ctrl+S, F11)");
+    await expect(commandButtons.nth(0)).toHaveAttribute("aria-keyshortcuts", "Control+S F11");
     await expect(commandButtons.nth(1)).toHaveAttribute("title", "Back (F3)");
     await expect(commandButtons.nth(2)).toHaveAttribute("title", "Exit (Shift+F3)");
     await expect(commandButtons.nth(3)).toHaveAttribute("title", "Cancel (F12, Esc)");
