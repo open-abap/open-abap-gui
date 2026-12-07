@@ -150,6 +150,8 @@ INTERFACE zif_gg_session_types_v1 PUBLIC.
 * Function codes of the standard toolbar. A CUA status activates the commands
 * it lists in active_ucomm, every other standard command stays greyed out.
   CONSTANTS command_save          TYPE ty_ucomm VALUE 'SAVE'.
+* Save on a selection screen: save the entries as a variant.
+  CONSTANTS command_save_variant  TYPE ty_ucomm VALUE 'SPOS'.
   CONSTANTS command_back          TYPE ty_ucomm VALUE 'BACK'.
   CONSTANTS command_exit          TYPE ty_ucomm VALUE '%EX'.
   CONSTANTS command_cancel        TYPE ty_ucomm VALUE 'RW'.

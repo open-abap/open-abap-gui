@@ -86,7 +86,7 @@ test("index renders the open-abap workbench shell", async ({page, host}) => {
   );
   await expect(page.getByText("Ready", {exact: true})).toHaveCount(0);
   const commandButtons = page.locator(".wb-commandbar").getByRole("button");
-  await expect(commandButtons).toHaveCount(11);
+  await expect(commandButtons).toHaveCount(12);
   const commandButtonNames = [
     "Save",
     "Back",
@@ -99,6 +99,7 @@ test("index renders the open-abap workbench shell", async ({page, host}) => {
     "Previous page",
     "Next page",
     "Last page",
+    "Create Session",
   ];
   for (const [index, name] of commandButtonNames.entries()) {
     await expect(commandButtons.nth(index)).toHaveAccessibleName(name);
@@ -115,12 +116,18 @@ test("index renders the open-abap workbench shell", async ({page, host}) => {
     "file-arrow-up",
     "file-arrow-down",
     "arrow-bar-to-down",
+    "browser-plus",
   ];
   for (const [index, iconRef] of commandIconRefs.entries()) {
     await expect(commandButtons.nth(index).locator("use")).toHaveAttribute("href", `#wb-icon-${iconRef}`);
   }
+  // Only Create Session is active on the workbench.
   for (const index of commandButtonNames.keys()) {
-    await expect(commandButtons.nth(index)).toBeDisabled();
+    if (commandButtonNames[index] === "Create Session") {
+      await expect(commandButtons.nth(index)).toBeEnabled();
+    } else {
+      await expect(commandButtons.nth(index)).toBeDisabled();
+    }
   }
   const saveBox = await commandButtons.nth(0).boundingBox();
   expect(saveBox).not.toBeNull();
@@ -139,7 +146,7 @@ test("index renders the open-abap workbench shell", async ({page, host}) => {
   await expect(statusFeedback).toHaveText("");
   await expect(statusFeedback).toHaveText("");
   await expect(page.locator(".wb-toolbar-button")).toHaveCount(0);
-  await expect(page.getByRole("button", {name: "Create"})).toHaveCount(0);
+  await expect(page.getByRole("button", {name: "Create", exact: true})).toHaveCount(0);
   await expect(page.getByRole("button", {name: "Open"})).toHaveCount(0);
   await expect(page.getByRole("button", {name: "Add to favorites"})).toHaveCount(0);
   await expect(page.getByRole("button", {name: "Edit"})).toHaveCount(0);

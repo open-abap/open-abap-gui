@@ -314,6 +314,18 @@ CLASS zcl_gg_host DEFINITION PUBLIC FINAL CREATE PUBLIC.
       RETURNING
         VALUE(rv_id) TYPE string.
 
+* Back, Exit and Cancel run AT SELECTION-SCREEN ON EXIT-COMMAND alone: the
+* screen is left without checking its input or running its PAI events. Save
+* (SPOS) saves the entries as a variant, which the host cannot do yet: it
+* says so, and the screen stays as it is.
+    CLASS-METHODS skips_selection_pai
+      IMPORTING
+        iv_ucomm       TYPE zif_gg_session_types_v1=>ty_ucomm
+        iv_exit_ucomm  TYPE zif_gg_session_types_v1=>ty_ucomm
+        io_session     TYPE REF TO zcl_gg_host_session
+      RETURNING
+        VALUE(rv_skip) TYPE abap_bool.
+
     CLASS-METHODS run_selection_pai
       IMPORTING
         io_report         TYPE REF TO zif_gg_report_v1
@@ -459,6 +471,11 @@ CLASS zcl_gg_host IMPLEMENTATION.
     ENDLOOP.
 
     io_session->set_selection_ucomm( iv_ucomm ).
+    IF skips_selection_pai( iv_ucomm      = iv_ucomm
+                            iv_exit_ucomm = iv_exit_ucomm
+                            io_session    = io_session ) = abap_true.
+      RETURN.
+    ENDIF.
     IF iv_ucomm <> 'ONLI'
         AND iv_ucomm <> 'ECAN'
         AND NOT line_exists( it_elements[ ucomm = iv_ucomm ] ).
@@ -516,6 +533,17 @@ CLASS zcl_gg_host IMPLEMENTATION.
           ct_values         = ct_values
           ct_radio_groups   = ct_radio_groups ).
     ENDLOOP.
+  ENDMETHOD.
+
+  METHOD skips_selection_pai.
+    IF iv_ucomm = zif_gg_session_types_v1=>command_save_variant.
+      io_session->zif_gg_session_v1~message( VALUE #(
+        type = zif_gg_session_types_v1=>message_type_warning
+        text = 'Todo: Save variant' ) ).
+      rv_skip = abap_true.
+      RETURN.
+    ENDIF.
+    rv_skip = xsdbool( iv_exit_ucomm IS NOT INITIAL OR iv_ucomm = 'ECAN' ).
   ENDMETHOD.
 
   METHOD run_selection_pai.

@@ -120,13 +120,17 @@ CLASS zcl_gg_workbench_utility DEFINITION PUBLIC FINAL CREATE PUBLIC.
         VALUE(rv_html) TYPE string.
 
 * separator marks the group boundary rendered in front of a command.
+* shortcut is the browser key that presses the button, in aria-keyshortcuts
+* syntax; shortcut_text is how the tooltip spells it.
     TYPES: BEGIN OF ty_command,
-             ucomm     TYPE zif_gg_session_types_v1=>ty_ucomm,
-             label     TYPE string,
-             icon      TYPE string,
-             modifier  TYPE string,
-             separator TYPE abap_bool,
-             key       TYPE i,
+             ucomm         TYPE zif_gg_session_types_v1=>ty_ucomm,
+             label         TYPE string,
+             icon          TYPE string,
+             modifier      TYPE string,
+             separator     TYPE abap_bool,
+             key           TYPE i,
+             shortcut      TYPE string,
+             shortcut_text TYPE string,
            END OF ty_command.
     TYPES ty_commands TYPE STANDARD TABLE OF ty_command WITH DEFAULT KEY.
 
@@ -142,6 +146,7 @@ CLASS zcl_gg_workbench_utility DEFINITION PUBLIC FINAL CREATE PUBLIC.
         iv_page_id      TYPE string
         is_status       TYPE zif_gg_session_types_v1=>ty_gui_status
         iv_content_form TYPE string DEFAULT form_dispatch
+        iv_select_form  TYPE string OPTIONAL
       RETURNING
         VALUE(rv_html)  TYPE string.
 
@@ -332,7 +337,8 @@ CLASS zcl_gg_workbench_utility IMPLEMENTATION.
       iv_session_id   = iv_session_id
       iv_page_id      = iv_page_id
       is_status       = is_status
-      iv_content_form = lv_content_form ).
+      iv_content_form = lv_content_form
+      iv_select_form  = iv_execute_form ).
     rv_html = rv_html && |<header class="wb-appbar"><h1 id="wb-page-title" class="wb-app-title">| &&
       zcl_gg_host_html=>escape_text( lv_title ) &&
       |</h1></header>| &&
@@ -411,7 +417,8 @@ CLASS zcl_gg_workbench_utility IMPLEMENTATION.
               && lv_map
               && '"></span><script>(function(){var node=document.querySelector("[data-pf-map]");if(!node){return;}var map={};(node.getAttribute("data-pf-map")||"").split(";").forEach(function(item){var pair=item.split("'
               && ':");if(pair.length===2){map[pair[0]]=pair[1];}});document.addEventListener("keydown",function(event){var match=/^F([1-9]|1[0-9]|2[0-4])$/.exec(event.key||"");if(!match){return;}'
-              && 'var key=String(Number(match[1]));var ucomm=map[key];if(!ucomm){return;}var field=document.activeElement;if(key==="1"&&field&&field.closest&&field.closest(".gg-dynpro-field,.gg-field")){return;}'
+              && 'var number=Number(match[1]);if(event.shiftKey&&number<=12){number=number+12;}var key=String(number);'
+              && 'var ucomm=map[key];if(!ucomm){return;}var field=document.activeElement;if(key==="1"&&field&&field.closest&&field.closest(".gg-dynpro-field,.gg-field")){return;}'
               && 'var form=document.getElementById("gg-dynpro-form");if(!form){return;}var action=form.querySelector("input[name=action]");if(action){action.value="PF";}var keyField=document["cr"+"eateElement"]("input")'
               && ';keyField.type="hidden";keyField.name="pf_key";keyField.value=key;form.appendChild(keyField);var ucommField=document["cr"+"eateElement"]("input");ucommField.type="hidden";ucommField.name="ucomm";'
               && 'ucommField.value=ucomm;form.appendChild(ucommField);event.preventDefault();form.submit();},true);}());</script>'.
@@ -479,31 +486,47 @@ CLASS zcl_gg_workbench_utility IMPLEMENTATION.
 
   METHOD standard_commands.
     rt_commands = VALUE #(
-      ( ucomm = zif_gg_session_types_v1=>command_save
-        key   = 11
-        label = `Save`
-        icon  = `device-floppy` )
-      ( ucomm     = zif_gg_session_types_v1=>command_back
-        key       = 3
-        label     = `Back`
-        icon      = `arrow-back-up`
-        modifier  = ` wb-command-button--back`
-        separator = abap_true )
-      ( ucomm    = zif_gg_session_types_v1=>command_exit
-        key      = 15
-        label    = `Exit`
-        icon     = `logout`
-        modifier = ` wb-command-button--exit` )
-      ( ucomm    = zif_gg_session_types_v1=>command_cancel
-        key      = 12
-        label    = `Cancel`
-        icon     = `circle-x`
-        modifier = ` wb-command-button--cancel` )
-      ( ucomm     = zif_gg_session_types_v1=>command_print
-        key       = 86
-        label     = `Print`
-        icon      = `printer`
-        separator = abap_true )
+* Save is F11, as in the GUI, and Ctrl+S, as in other programs.
+      ( ucomm         = zif_gg_session_types_v1=>command_save
+        key           = 11
+        label         = `Save`
+        icon          = `device-floppy`
+        modifier      = ` wb-command-button--save`
+        shortcut      = `Control+S F11`
+        shortcut_text = `Ctrl+S, F11` )
+* Back, Exit and Cancel are F3, Shift+F3 and F12, as in the GUI; Escape
+* cancels too. F12 opens the browser's developer tools only while Cancel is
+* inactive.
+      ( ucomm         = zif_gg_session_types_v1=>command_back
+        key           = 3
+        label         = `Back`
+        icon          = `arrow-back-up`
+        modifier      = ` wb-command-button--back`
+        separator     = abap_true
+        shortcut      = `F3`
+        shortcut_text = `F3` )
+      ( ucomm         = zif_gg_session_types_v1=>command_exit
+        key           = 15
+        label         = `Exit`
+        icon          = `logout`
+        modifier      = ` wb-command-button--exit`
+        shortcut      = `Shift+F3`
+        shortcut_text = `Shift+F3` )
+      ( ucomm         = zif_gg_session_types_v1=>command_cancel
+        key           = 12
+        label         = `Cancel`
+        icon          = `circle-x`
+        modifier      = ` wb-command-button--cancel`
+        shortcut      = `F12 Escape`
+        shortcut_text = `F12, Esc` )
+      ( ucomm         = zif_gg_session_types_v1=>command_print
+        key           = 86
+        label         = `Print`
+        icon          = `printer`
+        modifier      = ` wb-command-button--print`
+        separator     = abap_true
+        shortcut      = `Control+P`
+        shortcut_text = `Ctrl+P` )
       ( ucomm = zif_gg_session_types_v1=>command_find
         key   = 71
         label = `Find`
@@ -559,6 +582,7 @@ CLASS zcl_gg_workbench_utility IMPLEMENTATION.
     DATA lv_enabled  TYPE abap_bool.
     DATA lv_dispatch TYPE abap_bool.
     DATA lv_program_back TYPE abap_bool.
+    DATA lv_selection_command TYPE string.
     DATA lv_ucomm    TYPE zif_gg_session_types_v1=>ty_ucomm.
 
     lv_dispatch = iv_runtime.
@@ -586,9 +610,28 @@ CLASS zcl_gg_workbench_utility IMPLEMENTATION.
                                                             ELSE lv_ucomm )
                                        iv_runtime = iv_runtime
                                        is_status  = is_status ).
+* A selection screen's own functions are always active and submit its form:
+* Save saves the entries as a variant (SPOS); Back, Exit and Cancel run
+* AT SELECTION-SCREEN ON EXIT-COMMAND and leave the screen.
+      CLEAR lv_selection_command.
+      IF iv_select_form IS NOT INITIAL.
+        lv_selection_command = SWITCH #( ls_command-ucomm
+          WHEN zif_gg_session_types_v1=>command_save
+            THEN |name="gg_ucomm" value="{ zif_gg_session_types_v1=>command_save_variant }"|
+          WHEN zif_gg_session_types_v1=>command_back
+            OR zif_gg_session_types_v1=>command_exit
+            OR zif_gg_session_types_v1=>command_cancel
+            THEN |name="gg_action" value="{ zif_gg_host_html_v1=>action_exit }"| ).
+      ENDIF.
+      IF lv_selection_command IS NOT INITIAL.
+        lv_enabled = abap_true.
+      ENDIF.
       lv_state = COND #( WHEN lv_enabled = abap_true THEN `` ELSE ` disabled` ).
       CLEAR lv_command.
-      IF ls_command-ucomm = zif_gg_session_types_v1=>command_back.
+      IF lv_selection_command IS NOT INITIAL.
+        lv_label = ls_command-label.
+        lv_command = | form="{ zcl_gg_host_html=>escape_attribute( iv_select_form ) }" formnovalidate { lv_selection_command }|.
+      ELSEIF ls_command-ucomm = zif_gg_session_types_v1=>command_back.
         lv_label = COND #( WHEN lv_program_back = abap_true THEN `Back` WHEN iv_runtime = abap_true THEN `Return to workbench` ELSE ls_command-label ).
         IF lv_enabled = abap_true.
           IF lv_program_back = abap_true.
@@ -607,10 +650,21 @@ CLASS zcl_gg_workbench_utility IMPLEMENTATION.
       ENDIF.
       lv_buttons = lv_buttons &&
         |<button class="wb-command-button{ ls_command-modifier }" type="submit"{ lv_command } aria-label="{ zcl_gg_host_html=>escape_attribute( lv_label ) }" |
-        && |title="{ zcl_gg_host_html=>escape_attribute( ls_command-label ) }"{ lv_state }>| &&
+        && |title="{ zcl_gg_host_html=>escape_attribute( COND string( WHEN ls_command-shortcut_text IS INITIAL THEN ls_command-label
+                                                                      ELSE |{ ls_command-label } ({ ls_command-shortcut_text })| ) ) }"|
+        && |{ COND string( WHEN ls_command-shortcut IS NOT INITIAL THEN | aria-keyshortcuts="{ ls_command-shortcut }"| ) }{ lv_state }>| &&
         zcl_gg_host_icons=>icon( iv_name = ls_command-icon ) &&
         '</button>'.
     ENDLOOP.
+
+* Create Session follows the page functions, on every page and always active.
+* Like System > Create Session it submits the command field's form, the path
+* /o takes.
+    lv_buttons = lv_buttons && '<span class="wb-command-separator" aria-hidden="true"></span>' &&
+      |<button class="wb-command-button wb-command-button--session" type="submit" form="{ form_transaction }" name="session" value="open" formnovalidate formtarget="_blank" |
+      && |aria-label="Create Session" title="Create Session (/o)">| &&
+      zcl_gg_host_icons=>icon( iv_name = `new-session` ) &&
+      '</button>'.
 
     IF iv_runtime = abap_true OR iv_session_id IS NOT INITIAL OR iv_page_id IS NOT INITIAL.
       lv_forms = |<form id="{ form_workbench }" method="get" action="{ zcl_gg_host_html=>url( `/` ) }" hidden></form>|.
@@ -863,7 +917,7 @@ CLASS zcl_gg_workbench_utility IMPLEMENTATION.
               && 'document.querySelectorAll(".wb-command-button,'
               && '.wb-toolbar-button").forEach(function(button){button.addEventListener("click",function(){if(button.disabled){return;}announce((button.getAttribute("title")||button.getAttribute("aria-label")||"Command"'
               && ')+" pressed");});});document.addEventListener("keydown",function(event){if(event.defaultPrevented||(event.key!=="F3"&&event.code!=="F3")){return;}'
-              && 'var back=document.querySelector(".wb-command-button--back:not(:disabled)");'
+              && 'var back=document.querySelector(event.shiftKey?".wb-command-button--exit:not(:disabled)":".wb-command-button--back:not(:disabled)");'
               && 'if(!back){return;}event.preventDefault();back.click();});document.addEventListener("keydown",function(event){if(event.key!=="F4"&&event.code!=="F4"){return;}var field=document.activeElement;'
               && 'if(!field){return;}var group=field.closest(".gg-dynpro-field,.gg-field,.gg-range");if(!group){return;}var help=group.querySelector(".gg-help-button:not(:disabled)");if(!help){return;}'
               && 'event.preventDefault();help.click();});}());</script></body></html>'.
@@ -942,10 +996,16 @@ CLASS zcl_gg_workbench_utility IMPLEMENTATION.
                                                                  && 'if(!target.hasAttribute("tabindex")){target.setAttribute("tabindex","0");}target.focus();return true;};document.addEventListener("keydown",'
                                                                  && 'function(event){var field=document.activeElement;if(event.key==="F1"||event.code==="F1"){var name=fieldName(field);'
                                                                  && 'if(name&&field.matches("input:not([type=hidden]),select,textarea")&&post(field,"gg_action","HELP:"+name)){event.preventDefault();return;}}'
-                                                                 && 'if(event.key==="F8"||event.code==="F8"){if(execute()){event.preventDefault();return;}}if(event.altKey&&event.key==="F4"){if(click(".wb-command-button-'
+                                                                 && 'if(event.key==="F8"||event.code==="F8"){if(execute()){event.preventDefault();return;}}'
+                                                                 && 'if(!event.defaultPrevented&&!event.shiftKey&&!event.altKey&&(event.ctrlKey&&(event.key==="s"||event.key==="S")||!event.ctrlKey&&event.key==="F11")){'
+                                                                 && 'if(click(".wb-command-button--save:not(:disabled)")){event.preventDefault();return;}}'
+                                                                 && 'if(!event.defaultPrevented&&!event.shiftKey&&!event.altKey&&event.ctrlKey&&(event.key==="p"||event.key==="P")){'
+                                                                 && 'if(click(".wb-command-button--print:not(:disabled)")){event.preventDefault();return;}}if(event.altKey&&event.key==="F4"){if(click(".wb-command-button-'
                                                                  && '-exit:not(:disabled)")||click("button[name=\"gg_action\"][value=\"EXIT\"]:not(:disabled)")){event.preventDefault();return;}}'
-                                                                 && 'if(event.key==="Escape"){var modal=document.querySelector(".gg-value-help-modal:not([hidden])");if(modal){var close=modal.querySelector("[data-value-h'
-                                                                 && 'elp-close]");if(close){close.click();event.preventDefault();return;}}if(click(".wb-command-button--cancel:not(:disabled)")||click("button[name=\"gg_ac'
+                                                                 && 'if(event.key==="Escape"||event.key==="F12"&&!event.shiftKey&&!event.defaultPrevented){'
+                                                                 && 'var modal=document.querySelector(".gg-value-help-modal:not([hidden])");if(modal){var close=modal.querySelector("[data-value-h'
+                                                                 && 'elp-close]");if(close){close.click();event.preventDefault();return;}}if(document.querySelector("[data-range-editor-modal]:not([hidden])")){return;}'
+                                                                 && 'if(click(".wb-command-button--cancel:not(:disabled)")||click("button[name=\"gg_ac'
                                                                  && 'tion\"][value=\"EXIT\"]:not(:disabled)")){event.preventDefault();return;}}if(event.key==="Enter"&&field&&field.matches("input[type=text],'
                                                                  && 'input[type=password],input[type=date],input[type=time]")){var form=formFor(field);if(form){if(form.requestSubmit){form.requestSubmit();}'
                                                                  && 'else{var submit=form.querySelector("button[type=\"submit\"]:not(:disabled)");if(submit){submit.click();}}event.preventDefault();return;}}'

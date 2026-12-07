@@ -521,6 +521,7 @@ CLASS zcl_gg_host_icons IMPLEMENTATION.
       ( name = 'next-page'           symbol = 'file-arrow-down' )
       ( name = 'last-page'           symbol = 'arrow-bar-to-down' )
       ( name = 'logout'              symbol = 'logout' )
+      ( name = 'new-session'         symbol = 'browser-plus'      label = 'Create Session' )
       ( name = 'edit'                symbol = 'edit' )
       ( name = 'success'             symbol = 'circle-check' )
       ( name = 'error'               symbol = 'circle-x' )
@@ -976,6 +977,8 @@ CLASS zcl_gg_host_icons IMPLEMENTATION.
       '<symbol id="wb-icon-layout-dashboard" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h4a1 1 0 0 1 1 1v6a1 1 0 0 1 -1 1h-4a1 1 0'
       && ' 0 1 -1 -1v-6a1 1 0 0 1 1 -1" /><path d="M5 16h4a1 1 0 0 1 1 1v2a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1v-2a1 1 0 0 1 1 -1" /><path d="M15 12h4a1 1 0 0 1 1 1v6a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1v-6a1 1 0 0 1 1 -1" />'
       && '<path d="M15 4h4a1 1 0 0 1 1 1v2a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1v-2a1 1 0 0 1 1 -1" /></symbol>' &&
+      '<symbol id="wb-icon-browser-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5a1 1 0 0 1 1 -1h14a1 1 0 0 1 1 1v14a1 1 0 0 1'
+        && ' -1 1h-14a1 1 0 0 1 -1 -1l0 -14" /><path d="M4 8h16" /><path d="M8 4v4" /><path d="M10 14h4" /><path d="M12 12v4" /></symbol>' &&
       '<symbol id="wb-icon-layout-navbar" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6a2 2 0 0 1 2 -2h12a2 2 0 0 1 2 2v12a2 2 0 0 1'
       && ' -2 2h-12a2 2 0 0 1 -2 -2l0 -12" /><path d="M4 9l16 0" /></symbol>' &&
       '<symbol id="wb-icon-layout-navbar-collapse" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 18v-12a2 2 0 0 1 2 -2h12a2 2 0 0 1 2 2'

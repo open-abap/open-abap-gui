@@ -3,7 +3,7 @@ import {test, expect, openExample, submit} from "../fixtures.mjs";
 test("ZCL_GG_EX_062 — Check switches the order to another status", async ({page, host}) => {
   await openExample(page, host, 62);
   const toolbar = page.locator(".wb-toolbar");
-  const save = page.locator('.wb-commandbar button[title="Save"]');
+  const save = page.locator(".wb-commandbar").getByRole("button", {name: "Save", exact: true});
   await expect(toolbar.getByRole("button")).toHaveText(["Check"]);
   await expect(save).toBeDisabled();
 

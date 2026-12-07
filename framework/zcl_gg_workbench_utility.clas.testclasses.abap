@@ -7,6 +7,7 @@ CLASS ltcl_gg_workbench_utility DEFINITION FINAL FOR TESTING DURATION SHORT RISK
     METHODS renders_session_actions FOR TESTING.
     METHODS renders_status_owned_icon_bar FOR TESTING.
     METHODS routes_back_when_active FOR TESTING.
+    METHODS selection_screen_leaves FOR TESTING.
     METHODS renders_bottom FOR TESTING.
     METHODS renders_bottom_message_types FOR TESTING.
     METHODS renders_message_details FOR TESTING.
@@ -95,6 +96,46 @@ CLASS ltcl_gg_workbench_utility IMPLEMENTATION.
     cl_abap_unit_assert=>assert_false( act = xsdbool( lv_workbench_html CS 'value="COMMAND:BACK"' ) ).
   ENDMETHOD.
 
+  METHOD selection_screen_leaves.
+    DATA(lv_selection_html) = zcl_gg_workbench_utility=>render_top(
+      iv_runtime      = abap_true
+      iv_session_id   = `S1`
+      iv_page_id      = `P1`
+      iv_execute_form = `gg-host-form` ).
+    DATA(lv_dynpro_html) = zcl_gg_workbench_utility=>render_top(
+      iv_runtime      = abap_true
+      iv_session_id   = `S1`
+      iv_page_id      = `P1`
+      iv_content_form = `gg-dynpro-form` ).
+
+* On a selection screen Back, Exit and Cancel all leave it through the
+* selection form; the tooltip names the key that presses the button.
+    cl_abap_unit_assert=>assert_true( act = xsdbool( lv_selection_html CS
+      `form="gg-host-form" formnovalidate name="gg_action" value="EXIT" aria-label="Back" title="Back (F3)" aria-keyshortcuts="F3">` ) ).
+    cl_abap_unit_assert=>assert_true( act = xsdbool( lv_selection_html CS
+      `form="gg-host-form" formnovalidate name="gg_action" value="EXIT" aria-label="Exit" title="Exit (Shift+F3)" aria-keyshortcuts="Shift+F3">` ) ).
+    cl_abap_unit_assert=>assert_true( act = xsdbool( lv_selection_html CS
+      `form="gg-host-form" formnovalidate name="gg_action" value="EXIT" aria-label="Cancel" title="Cancel (F12, Esc)" aria-keyshortcuts="F12 Escape">` ) ).
+    cl_abap_unit_assert=>assert_false( act = xsdbool( lv_selection_html CS `Return to workbench` ) ).
+    cl_abap_unit_assert=>assert_true( act = xsdbool( lv_selection_html CS
+      `aria-label="Print" title="Print (Ctrl+P)" aria-keyshortcuts="Control+P" disabled>` ) ).
+* Save saves the entries as a variant: it sends SPOS with the selection form.
+    cl_abap_unit_assert=>assert_true( act = xsdbool( lv_selection_html CS
+      `form="gg-host-form" formnovalidate name="gg_ucomm" value="SPOS" aria-label="Save" title="Save (Ctrl+S, F11)" aria-keyshortcuts="Control+S F11">` ) ).
+    cl_abap_unit_assert=>assert_true( act = xsdbool( lv_dynpro_html CS `aria-label="Save" title="Save (Ctrl+S, F11)" aria-keyshortcuts="Control+S F11" disabled>` ) ).
+* Elsewhere the status decides: without one, Exit and Cancel stay inactive.
+    cl_abap_unit_assert=>assert_true( act = xsdbool( lv_dynpro_html CS
+      `aria-label="Exit" title="Exit (Shift+F3)" aria-keyshortcuts="Shift+F3" disabled>` ) ).
+    cl_abap_unit_assert=>assert_true( act = xsdbool( lv_dynpro_html CS
+      `aria-label="Cancel" title="Cancel (F12, Esc)" aria-keyshortcuts="F12 Escape" disabled>` ) ).
+    cl_abap_unit_assert=>assert_false( act = xsdbool( lv_dynpro_html CS `value="EXIT"` ) ).
+* Create Session is on every page and always active, the workbench's too.
+    LOOP AT VALUE string_table( ( lv_selection_html ) ( lv_dynpro_html ) ( zcl_gg_workbench_utility=>render_top( ) ) ) INTO DATA(lv_page).
+      cl_abap_unit_assert=>assert_true( act = xsdbool( lv_page CS
+        `form="wb-command-transaction" name="session" value="open" formnovalidate formtarget="_blank" aria-label="Create Session" title="Create Session (/o)">` ) ).
+    ENDLOOP.
+  ENDMETHOD.
+
   METHOD renders_top.
     DATA(lv_html) = zcl_gg_workbench_utility=>render_top( ).
     DATA(lv_custom_html) = zcl_gg_workbench_utility=>render_top( iv_title = `<Example & title>` ).
@@ -120,7 +161,7 @@ CLASS ltcl_gg_workbench_utility IMPLEMENTATION.
     cl_abap_unit_assert=>assert_true( act = xsdbool( lv_html CS 'wb-appbar' ) ).
     cl_abap_unit_assert=>assert_false( act = xsdbool( lv_html CS 'wb-toolbar' ) ).
     cl_abap_unit_assert=>assert_false( act = xsdbool( lv_html CS 'wb-toolbar-button' ) ).
-    cl_abap_unit_assert=>assert_false( act = xsdbool( lv_html CS 'Create' ) ).
+    cl_abap_unit_assert=>assert_false( act = xsdbool( lv_html CS 'aria-label="Create"' ) ).
     cl_abap_unit_assert=>assert_false( act = xsdbool( lv_html CS 'Add to favorites' ) ).
     cl_abap_unit_assert=>assert_false( act = xsdbool( lv_html CS 'title="Refresh"' ) ).
     cl_abap_unit_assert=>assert_true( act = xsdbool( lv_icon_html CS 'title="Refresh"' ) ).
@@ -157,7 +198,7 @@ CLASS ltcl_gg_workbench_utility IMPLEMENTATION.
   METHOD renders_session_actions.
     zcl_gg_host_windows=>clear( ).
     DATA(lv_plain) = zcl_gg_workbench_utility=>render_top( ).
-    cl_abap_unit_assert=>assert_false( act = xsdbool( lv_plain CS 'Create Session' ) ).
+    cl_abap_unit_assert=>assert_false( act = xsdbool( lv_plain CS '>Create Session</button>' ) ).
     cl_abap_unit_assert=>assert_false( act = xsdbool( lv_plain CS 'End Session' ) ).
 
     zcl_gg_host_windows=>enter( `W0` ).
