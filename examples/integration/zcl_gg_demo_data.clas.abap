@@ -19,10 +19,6 @@ CLASS zcl_gg_demo_data IMPLEMENTATION.
     MODIFY zsflight FROM TABLE @( flights( ) ).
   ENDMETHOD.
 
-  METHOD zif_gg_host_environment_v1~teardown.
-    DELETE zsflight FROM TABLE @( flights( ) ).
-  ENDMETHOD.
-
   METHOD flights.
     result = VALUE #(
       ( carrid = 'AA' connid = '0017' fldate = '20260101'

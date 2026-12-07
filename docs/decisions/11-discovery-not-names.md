@@ -10,7 +10,8 @@ class name.
   `zcl_gg_program_registry` catalogs `zif_gg_program_v1`. Their metadata
   methods are static, so nothing is instantiated to list them.
 - `zif_gg_host_environment_v1` implementations (database fixtures and similar)
-  get `setup` before the first program runs and `teardown` on shutdown.
+  get `setup` before the first program runs. There is no teardown: the
+  transpiled hosts' database is in memory, and an ICF session has no end hook.
 
 `npm run lint:framework` lints `src/` and `framework/` without the examples, so
 a reference to an example class fails there.

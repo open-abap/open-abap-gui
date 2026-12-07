@@ -43,7 +43,7 @@ const MAX_BODY_BYTES = 1024 * 1024;
 // ~path_info.
 const BASE = process.env.OPEN_ABAP_GUI_BASE ?? "";
 
-// ZCL_GG_HTTP_HANDLER answers every ABAP exception itself. A request that
+// ZCL_GG_HTTP_ROUTER answers every ABAP exception itself. A request that
 // still fails, in JavaScript, is answered here with the error's explanation,
 // and the server keeps serving. The log gets the stack; the response gets it
 // only in development. Once the response has started there is nothing left
@@ -103,14 +103,7 @@ export function createAbapHtmlHostServer() {
     answerFailure(error, request, response, clientError ? status : 500);
   });
 
-  const server = createServer(app);
-  let shutdownPromise;
-  server.shutdown = async () => {
-    shutdownPromise ??= Promise.resolve().then(() =>
-      globalThis.abap.Classes.ZCL_GG_HTTP_HANDLER.shutdown());
-    await shutdownPromise;
-  };
-  return server;
+  return createServer(app);
 }
 
 export function launchAbapHtmlHost({host = "127.0.0.1", port = 8080} = {}) {
@@ -138,7 +131,7 @@ const SHUTDOWN_TIMEOUT_MS = 3000;
 // the process: normally by closing all handles, otherwise by the timeout.
 function exitOnSignals(server) {
   let stopping = false;
-  const stop = async (signal) => {
+  const stop = (signal) => {
     if (stopping) {
       console.error(`${signal} received again, exiting`);
       process.exit(1);
@@ -149,11 +142,11 @@ function exitOnSignals(server) {
       console.error(`Server did not stop within ${SHUTDOWN_TIMEOUT_MS} ms; still open: ${process.getActiveResourcesInfo().join(", ") || "nothing"}`);
       process.exit(1);
     }, SHUTDOWN_TIMEOUT_MS).unref();
-    const closed = new Promise((resolve) => server.close(resolve));
-    // Browsers keep idle keep-alive sockets open, which would hold close() back.
+    // The ABAP state and the in-memory database end with the process; only
+    // the server's sockets need closing. Browsers keep idle keep-alive sockets
+    // open, which would hold close() back.
+    server.close();
     server.closeAllConnections();
-    const [, teardown] = await Promise.allSettled([closed, server.shutdown()]);
-    if (teardown.status === "rejected") console.error("ABAP shutdown failed:", teardown.reason);
   };
   process.on("SIGINT", stop);
   process.on("SIGTERM", stop);

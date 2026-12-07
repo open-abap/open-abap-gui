@@ -7,7 +7,8 @@ HTML pages.
 
 | class | role |
 | --- | --- |
-| `zcl_gg_http_handler` | HTTP in and out: routes, form fields, response headers |
+| `zcl_gg_http_handler` | the ICF handler: copies the request into the router and its response back |
+| `zcl_gg_http_router` | HTTP routes, form fields, response headers, free of any HTTP stack |
 | `zcl_gg_host_runtime` | state between requests: running programs, call chains, pages |
 | `zcl_gg_host` | one run of a report through its events, returns a typed result |
 | `zcl_gg_host_dynpro` | PBO/PAI processing of dialog screens |
@@ -35,5 +36,4 @@ everything else through the session object it gets in every callback
   a route in the hash (`/#/transaction?tcode=SE16`) opens in its session.
 - `zcl_gg_transaction_registry`, `zcl_gg_program_registry`: catalogs built by
   `zcl_gg_class_discovery`.
-- `zif_gg_host_environment_v1`: setup and teardown hooks, such as database
-  fixtures.
+- `zif_gg_host_environment_v1`: a setup hook, such as database fixtures.

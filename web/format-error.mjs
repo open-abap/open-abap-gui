@@ -1,4 +1,4 @@
-// The explanation of a request that failed in JavaScript. ZCL_GG_HTTP_HANDLER
+// The explanation of a request that failed in JavaScript. ZCL_GG_HTTP_ROUTER
 // answers every ABAP exception itself, with ZCL_GG_EXCEPTION_TEXT; what is
 // left here are JavaScript errors, such as a failure of the runtime or of
 // Express, and the explanation is never "" or "[object Object]".
