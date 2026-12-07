@@ -38,8 +38,6 @@ CLASS zcl_gg_http_router DEFINITION PUBLIC FINAL CREATE PUBLIC.
       RETURNING
         VALUE(rs_response) TYPE ty_response.
 
-    CLASS-METHODS shutdown.
-
   PRIVATE SECTION.
     CONSTANTS c_refresh_svg_path TYPE string VALUE '/assets/icons/refresh.svg'.
 
@@ -83,7 +81,6 @@ CLASS zcl_gg_http_router DEFINITION PUBLIC FINAL CREATE PUBLIC.
     CLASS-DATA ms_response TYPE ty_response.
 * The route of the request in progress: its path below the service's node.
     CLASS-DATA mv_path TYPE string.
-    CLASS-DATA mt_environments TYPE STANDARD TABLE OF REF TO zif_gg_host_environment_v1 WITH EMPTY KEY.
 
     CLASS-METHODS header
       IMPORTING
@@ -1200,7 +1197,6 @@ CLASS zcl_gg_http_router IMPLEMENTATION.
       CREATE OBJECT lo_object TYPE (lv_class_name).
       lo_environment ?= lo_object.
       lo_environment->setup( ).
-      APPEND lo_environment TO mt_environments.
     ENDLOOP.
     mv_environment_ready = abap_true.
   ENDMETHOD.
@@ -1270,15 +1266,6 @@ CLASS zcl_gg_http_router IMPLEMENTATION.
         RAISE EXCEPTION TYPE zcx_gg_transaction_error EXPORTING
           iv_message = |Transaction { is_transaction-tcode } has an unsupported executable kind|.
     ENDCASE.
-  ENDMETHOD.
-
-  METHOD shutdown.
-    zcl_gg_host_runtime=>clear( ).
-    LOOP AT mt_environments INTO DATA(lo_environment).
-      lo_environment->teardown( ).
-    ENDLOOP.
-    CLEAR mt_environments.
-    mv_environment_ready = abap_false.
   ENDMETHOD.
 
   METHOD send_runtime_response.

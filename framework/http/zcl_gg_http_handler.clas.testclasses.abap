@@ -91,7 +91,7 @@ ENDCLASS.
 CLASS ltcl_handler IMPLEMENTATION.
 
   METHOD class_teardown.
-    zcl_gg_http_router=>shutdown( ).
+    zcl_gg_host_runtime=>clear( ).
   ENDMETHOD.
 
   METHOD setup.

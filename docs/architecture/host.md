@@ -36,5 +36,4 @@ everything else through the session object it gets in every callback
   a route in the hash (`/#/transaction?tcode=SE16`) opens in its session.
 - `zcl_gg_transaction_registry`, `zcl_gg_program_registry`: catalogs built by
   `zcl_gg_class_discovery`.
-- `zif_gg_host_environment_v1`: setup and teardown hooks, such as database
-  fixtures.
+- `zif_gg_host_environment_v1`: a setup hook, such as database fixtures.
