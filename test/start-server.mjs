@@ -43,7 +43,7 @@ const MAX_BODY_BYTES = 1024 * 1024;
 // ~path_info.
 const BASE = process.env.OPEN_ABAP_GUI_BASE ?? "";
 
-// ZCL_GG_HTTP_HANDLER answers every ABAP exception itself. A request that
+// ZCL_GG_HTTP_ROUTER answers every ABAP exception itself. A request that
 // still fails, in JavaScript, is answered here with the error's explanation,
 // and the server keeps serving. The log gets the stack; the response gets it
 // only in development. Once the response has started there is nothing left
@@ -107,7 +107,7 @@ export function createAbapHtmlHostServer() {
   let shutdownPromise;
   server.shutdown = async () => {
     shutdownPromise ??= Promise.resolve().then(() =>
-      globalThis.abap.Classes.ZCL_GG_HTTP_HANDLER.shutdown());
+      globalThis.abap.Classes.ZCL_GG_HTTP_ROUTER.shutdown());
     await shutdownPromise;
   };
   return server;

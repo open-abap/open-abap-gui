@@ -39,7 +39,7 @@ The shell at `/` opens a route given in the hash in its session, so
 ## One user action
 
 ```text
-browser                 zcl_gg_http_handler     zcl_gg_host_runtime        program
+browser                 zcl_gg_http_router      zcl_gg_host_runtime        program
    │ POST /dispatch            │                        │                      │
    │ (ucomm, field values)     │                        │                      │
    ├──────────────────────────►│ enter GUI session      │                      │

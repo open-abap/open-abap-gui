@@ -6,4 +6,4 @@ the workbench, with the program's last message in the status bar. There is no
 separate "program ended" page.
 
 Code: [framework/zcl_gg_host_runtime.clas.abap](../../framework/zcl_gg_host_runtime.clas.abap) (`caller`),
-[framework/http/zcl_gg_http_handler.clas.abap](../../framework/http/zcl_gg_http_handler.clas.abap) (`send_runtime_response`)
+[framework/http/zcl_gg_http_router.clas.abap](../../framework/http/zcl_gg_http_router.clas.abap) (`send_runtime_response`)
