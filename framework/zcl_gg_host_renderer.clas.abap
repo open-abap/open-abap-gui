@@ -240,6 +240,14 @@ CLASS zcl_gg_host_renderer DEFINITION PUBLIC FINAL CREATE PUBLIC.
       RETURNING
         VALUE(rt_path) TYPE ty_block_path.
 
+    CLASS-METHODS shown_selection_blocks
+      IMPORTING
+        it_elements    TYPE zcl_gg_host_screen=>ty_elements
+        it_states      TYPE zif_gg_selection_screen_types=>ty_states
+        it_blocks      TYPE zcl_gg_host_screen=>ty_blocks
+      RETURNING
+        VALUE(rt_path) TYPE ty_block_path.
+
     CLASS-METHODS selection_help_section
       IMPORTING
         iv_help_text   TYPE string
@@ -723,6 +731,7 @@ CLASS zcl_gg_host_renderer IMPLEMENTATION.
     DATA lv_screen TYPE string.
     DATA lv_in_panel TYPE abap_bool.
     DATA lt_panel_blocks TYPE ty_block_path.
+    DATA lt_shown_blocks TYPE ty_block_path.
     DATA lt_ordered TYPE zcl_gg_host_screen=>ty_elements.
     DATA lt_tabs TYPE zcl_gg_host_screen=>ty_tabs.
 
@@ -763,6 +772,10 @@ CLASS zcl_gg_host_renderer IMPLEMENTATION.
       iv_screen     = lv_screen
       iv_tab_screen = lv_active_tab_screen
       iv_tab_block  = COND #( WHEN lv_tab_panel = abap_true THEN ls_active_tab-block ) ).
+    lt_shown_blocks = shown_selection_blocks(
+      it_elements = lt_ordered
+      it_states   = it_states
+      it_blocks   = it_blocks ).
 
     LOOP AT lt_ordered INTO DATA(ls_element).
       close_tab_panel(
@@ -805,7 +818,12 @@ CLASS zcl_gg_host_renderer IMPLEMENTATION.
       WHILE lines( lt_open_blocks ) < lines( lt_block_path ).
         lv_open_block = lt_block_path[ lines( lt_open_blocks ) + 1 ].
         lv_title = it_blocks[ lv_open_block ]-block-title.
-        lv_body = lv_body && |<fieldset><legend>{ zcl_gg_host_html=>escape_text( lv_title ) }</legend>|.
+* A frame whose fields are all inactive goes with them, as in the GUI. A
+* frame without a title has no legend: an empty one would still cut its gap
+* into the top border.
+        lv_body = lv_body && |<fieldset{ COND string( WHEN NOT line_exists( lt_shown_blocks[ table_line = lv_open_block ] ) THEN ` hidden` ELSE `` ) }>|
+                          && COND string( WHEN lv_title IS NOT INITIAL
+                                          THEN |<legend>{ zcl_gg_host_html=>escape_text( lv_title ) }</legend>| ).
         APPEND lv_open_block TO lt_open_blocks.
       ENDWHILE.
       lv_body = lv_body && COND string(
@@ -2150,6 +2168,37 @@ CLASS zcl_gg_host_renderer IMPLEMENTATION.
       INSERT lv_block INTO rt_path INDEX 1.
       lv_block = it_blocks[ lv_block ]-parent.
     ENDWHILE.
+  ENDMETHOD.
+
+  METHOD shown_selection_blocks.
+* The blocks holding something on screen, with the blocks around them. A
+* field shows while its state is visible; a pushbutton, comment, line or tab
+* strip has no state of its own and always shows; a blank line alone does not
+* keep a frame.
+    DATA ls_state TYPE zif_gg_selection_screen_types=>ty_state.
+    DATA lv_shown TYPE abap_bool.
+
+    LOOP AT it_elements INTO DATA(ls_element) WHERE block > 0.
+      CASE ls_element-kind.
+        WHEN 'PARAMETER' OR 'CHECKBOX' OR 'RADIOBUTTON' OR 'LISTBOX' OR 'SELECT_OPTION'.
+          READ TABLE it_states INTO ls_state WITH KEY name = ls_element-name.
+          lv_shown = xsdbool( sy-subrc = 0 AND ls_state-visible = abap_true AND ls_state-no_display = abap_false ).
+        WHEN 'PUSHBUTTON' OR 'FUNCTION_KEY' OR 'COMMENT' OR 'ULINE' OR 'TABBED_BLOCK'.
+          lv_shown = abap_true.
+        WHEN OTHERS.
+          lv_shown = abap_false.
+      ENDCASE.
+      IF lv_shown = abap_false.
+        CONTINUE.
+      ENDIF.
+      LOOP AT selection_block_path(
+          iv_block  = ls_element-block
+          it_blocks = it_blocks ) INTO DATA(lv_block).
+        IF NOT line_exists( rt_path[ table_line = lv_block ] ).
+          APPEND lv_block TO rt_path.
+        ENDIF.
+      ENDLOOP.
+    ENDLOOP.
   ENDMETHOD.
 
   METHOD selection_help_section.
