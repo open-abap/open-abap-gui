@@ -519,11 +519,14 @@ CLASS zcl_gg_workbench_utility IMPLEMENTATION.
         modifier      = ` wb-command-button--cancel`
         shortcut      = `F12 Escape`
         shortcut_text = `F12, Esc` )
-      ( ucomm     = zif_gg_session_types_v1=>command_print
-        key       = 86
-        label     = `Print`
-        icon      = `printer`
-        separator = abap_true )
+      ( ucomm         = zif_gg_session_types_v1=>command_print
+        key           = 86
+        label         = `Print`
+        icon          = `printer`
+        modifier      = ` wb-command-button--print`
+        separator     = abap_true
+        shortcut      = `Control+P`
+        shortcut_text = `Ctrl+P` )
       ( ucomm = zif_gg_session_types_v1=>command_find
         key   = 71
         label = `Find`
@@ -995,7 +998,9 @@ CLASS zcl_gg_workbench_utility IMPLEMENTATION.
                                                                  && 'if(name&&field.matches("input:not([type=hidden]),select,textarea")&&post(field,"gg_action","HELP:"+name)){event.preventDefault();return;}}'
                                                                  && 'if(event.key==="F8"||event.code==="F8"){if(execute()){event.preventDefault();return;}}'
                                                                  && 'if(!event.defaultPrevented&&!event.shiftKey&&!event.altKey&&(event.ctrlKey&&(event.key==="s"||event.key==="S")||!event.ctrlKey&&event.key==="F11")){'
-                                                                 && 'if(click(".wb-command-button--save:not(:disabled)")){event.preventDefault();return;}}if(event.altKey&&event.key==="F4"){if(click(".wb-command-button-'
+                                                                 && 'if(click(".wb-command-button--save:not(:disabled)")){event.preventDefault();return;}}'
+                                                                 && 'if(!event.defaultPrevented&&!event.shiftKey&&!event.altKey&&event.ctrlKey&&(event.key==="p"||event.key==="P")){'
+                                                                 && 'if(click(".wb-command-button--print:not(:disabled)")){event.preventDefault();return;}}if(event.altKey&&event.key==="F4"){if(click(".wb-command-button-'
                                                                  && '-exit:not(:disabled)")||click("button[name=\"gg_action\"][value=\"EXIT\"]:not(:disabled)")){event.preventDefault();return;}}'
                                                                  && 'if(event.key==="Escape"||event.key==="F12"&&!event.shiftKey&&!event.defaultPrevented){'
                                                                  && 'var modal=document.querySelector(".gg-value-help-modal:not([hidden])");if(modal){var close=modal.querySelector("[data-value-h'
