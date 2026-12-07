@@ -117,6 +117,10 @@ CLASS ltcl_gg_workbench_utility IMPLEMENTATION.
     cl_abap_unit_assert=>assert_true( act = xsdbool( lv_selection_html CS
       `form="gg-host-form" formnovalidate name="gg_action" value="EXIT" aria-label="Cancel" title="Cancel (F12, Esc)" aria-keyshortcuts="F12 Escape">` ) ).
     cl_abap_unit_assert=>assert_false( act = xsdbool( lv_selection_html CS `Return to workbench` ) ).
+* Save saves the entries as a variant: it sends SPOS with the selection form.
+    cl_abap_unit_assert=>assert_true( act = xsdbool( lv_selection_html CS
+      `form="gg-host-form" formnovalidate name="gg_ucomm" value="SPOS" aria-label="Save" title="Save">` ) ).
+    cl_abap_unit_assert=>assert_true( act = xsdbool( lv_dynpro_html CS `aria-label="Save" title="Save" disabled>` ) ).
 * Elsewhere the status decides: without one, Exit and Cancel stay inactive.
     cl_abap_unit_assert=>assert_true( act = xsdbool( lv_dynpro_html CS
       `aria-label="Exit" title="Exit (Shift+F3)" aria-keyshortcuts="Shift+F3" disabled>` ) ).

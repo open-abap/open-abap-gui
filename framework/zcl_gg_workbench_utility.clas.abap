@@ -146,7 +146,7 @@ CLASS zcl_gg_workbench_utility DEFINITION PUBLIC FINAL CREATE PUBLIC.
         iv_page_id      TYPE string
         is_status       TYPE zif_gg_session_types_v1=>ty_gui_status
         iv_content_form TYPE string DEFAULT form_dispatch
-        iv_exit_form    TYPE string OPTIONAL
+        iv_select_form  TYPE string OPTIONAL
       RETURNING
         VALUE(rv_html)  TYPE string.
 
@@ -338,7 +338,7 @@ CLASS zcl_gg_workbench_utility IMPLEMENTATION.
       iv_page_id      = iv_page_id
       is_status       = is_status
       iv_content_form = lv_content_form
-      iv_exit_form    = iv_execute_form ).
+      iv_select_form  = iv_execute_form ).
     rv_html = rv_html && |<header class="wb-appbar"><h1 id="wb-page-title" class="wb-app-title">| &&
       zcl_gg_host_html=>escape_text( lv_title ) &&
       |</h1></header>| &&
@@ -575,6 +575,7 @@ CLASS zcl_gg_workbench_utility IMPLEMENTATION.
     DATA lv_enabled  TYPE abap_bool.
     DATA lv_dispatch TYPE abap_bool.
     DATA lv_program_back TYPE abap_bool.
+    DATA lv_selection_command TYPE string.
     DATA lv_ucomm    TYPE zif_gg_session_types_v1=>ty_ucomm.
 
     lv_dispatch = iv_runtime.
@@ -602,20 +603,27 @@ CLASS zcl_gg_workbench_utility IMPLEMENTATION.
                                                             ELSE lv_ucomm )
                                        iv_runtime = iv_runtime
                                        is_status  = is_status ).
-* On a selection screen Back, Exit and Cancel are always active: each runs
-* AT SELECTION-SCREEN ON EXIT-COMMAND and leaves the screen.
-      DATA(lv_selection_exit) = xsdbool( iv_exit_form IS NOT INITIAL
-        AND ( ls_command-ucomm = zif_gg_session_types_v1=>command_back
-           OR ls_command-ucomm = zif_gg_session_types_v1=>command_exit
-           OR ls_command-ucomm = zif_gg_session_types_v1=>command_cancel ) ).
-      IF lv_selection_exit = abap_true.
+* A selection screen's own functions are always active and submit its form:
+* Save saves the entries as a variant (SPOS); Back, Exit and Cancel run
+* AT SELECTION-SCREEN ON EXIT-COMMAND and leave the screen.
+      CLEAR lv_selection_command.
+      IF iv_select_form IS NOT INITIAL.
+        lv_selection_command = SWITCH #( ls_command-ucomm
+          WHEN zif_gg_session_types_v1=>command_save
+            THEN |name="gg_ucomm" value="{ zif_gg_session_types_v1=>command_save_variant }"|
+          WHEN zif_gg_session_types_v1=>command_back
+            OR zif_gg_session_types_v1=>command_exit
+            OR zif_gg_session_types_v1=>command_cancel
+            THEN |name="gg_action" value="{ zif_gg_host_html_v1=>action_exit }"| ).
+      ENDIF.
+      IF lv_selection_command IS NOT INITIAL.
         lv_enabled = abap_true.
       ENDIF.
       lv_state = COND #( WHEN lv_enabled = abap_true THEN `` ELSE ` disabled` ).
       CLEAR lv_command.
-      IF lv_selection_exit = abap_true.
+      IF lv_selection_command IS NOT INITIAL.
         lv_label = ls_command-label.
-        lv_command = | form="{ zcl_gg_host_html=>escape_attribute( iv_exit_form ) }" formnovalidate name="gg_action" value="{ zif_gg_host_html_v1=>action_exit }"|.
+        lv_command = | form="{ zcl_gg_host_html=>escape_attribute( iv_select_form ) }" formnovalidate { lv_selection_command }|.
       ELSEIF ls_command-ucomm = zif_gg_session_types_v1=>command_back.
         lv_label = COND #( WHEN lv_program_back = abap_true THEN `Back` WHEN iv_runtime = abap_true THEN `Return to workbench` ELSE ls_command-label ).
         IF lv_enabled = abap_true.

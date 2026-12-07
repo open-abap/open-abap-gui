@@ -30,11 +30,11 @@ for (const route of [
   test(`Standard toolbar is disabled apart from the exits for ${route}`, async ({page, host}) => {
     await page.goto(`${host.baseUrl}${route}`);
 
-    // A selection screen always offers Back, Exit and Cancel; the dynpro's
+    // A selection screen always offers Save, Back, Exit and Cancel; the dynpro's
     // missing status leaves only Back, which returns to the workbench. Create
     // Session is always active.
     const selection = route === "/ZCL_GG_INTEGRATION_HTML_REPORT";
-    const enabled = selection ? [1, 2, 3, 11] : [1, 11];
+    const enabled = selection ? [0, 1, 2, 3, 11] : [1, 11];
     const commandButtons = page.locator(".wb-commandbar").getByRole("button");
     await expect(commandButtons).toHaveCount(12);
     for (let index = 0; index < 12; index++) {
