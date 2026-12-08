@@ -44,8 +44,9 @@ abapGit does not know that format. Folder
 logic is `PREFIX`, so the subpackages are named after the root package and
 never collide with SAP's own. Push it to a branch, pull it into a local package
 such as `$GG_TEST`, and run ABAP Unit on the package. The SICF node
-`/sap/zgg_gui/`, handled by `zcl_gg_http_handler`, is checked in at
-`sap-build/src/`; the build clears the rest of `src/` and keeps it. The icon notices sit in
+`/sap/zgg_gui/` sits in `framework/http/` next to its handler
+`zcl_gg_http_handler`, so the build copies it to `src/framework/http/` with the
+rest of the framework. The icon notices sit in
 `assets/`, outside abapGit's starting folder.
 
 `sap-build/abaplint.jsonc` holds the syntax checks from abaplint's on-premise
