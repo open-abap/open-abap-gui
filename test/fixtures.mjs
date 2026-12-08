@@ -36,7 +36,7 @@ export async function startHost(args = ["test/start-server.mjs"], env = {}) {
     child.stdout.setEncoding("utf8");
     child.stdout.on("data", (chunk) => {
       stdout += chunk;
-      const match = stdout.match(/ABAP HTML server started at (http:\/\/127\.0\.0\.1:\d+)/);
+      const match = stdout.match(/ABAP HTML server started at (http:\/\/127\.0\.0\.1:\d+\S*)/);
       if (match) finish(() => resolve(match[1]));
     });
     child.stderr.setEncoding("utf8");
@@ -82,6 +82,13 @@ export function workbenchUrl(host) {
   return `${host.baseUrl}/?`;
 }
 
+// The path of the SICF node the GUI is served at, /sap/zgg_gui: its pages link
+// and post below it. A page is one segment below the node, so a page's own
+// requests resolve relative to its URL, as new URL("dispatch", page.url()).
+export function guiPath(host) {
+  return new URL(host.baseUrl).pathname;
+}
+
 export async function openExample(page, host, number) {
   const id = String(number).padStart(3, "0");
   const response = await page.goto(`${host.baseUrl}/ZCL_GG_EX_${id}`);
@@ -114,7 +121,7 @@ export async function dispatch(page, request) {
   const sessionId = await page.locator("[data-page-kind]").getAttribute("data-session-id");
   const pageId = await page.locator("[data-page-kind]").getAttribute("data-page-id");
   const response = await page.context().request.post(
-    new URL("/dispatch", page.url()).href,
+    new URL("dispatch", page.url()).href,
     {
       headers: {"content-type": "application/json"},
       data: {session_id: sessionId, page_id: pageId, ...request},

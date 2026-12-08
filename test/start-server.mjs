@@ -38,10 +38,10 @@ const cl_express_icf_shim = globalThis.abap.Classes.CL_EXPRESS_ICF_SHIM;
 
 const MAX_BODY_BYTES = 1024 * 1024;
 
-// The path the GUI is served at, as an ICF node serves it on a system; the
-// root when unset. The handler reads it from each request as ~path without
-// ~path_info.
-const BASE = process.env.OPEN_ABAP_GUI_BASE ?? "";
+// The SICF node the GUI is served at, framework/http/zgg_gui*.sicf.xml: the
+// transpiler puts it in the ICF service tree, where the shim finds its handler
+// ZCL_GG_HTTP_HANDLER. The root lists the services.
+const GUI_PATH = "/sap/zgg_gui";
 
 // ZCL_GG_HTTP_ROUTER answers every ABAP exception itself. A request that
 // still fails, in JavaScript, is answered here with the error's explanation,
@@ -74,8 +74,9 @@ export function createAbapHtmlHostServer() {
     next();
   });
 
-  // Every request is handed to the fixed ABAP IF_HTTP_EXTENSION handler,
-  // which owns the application behavior for the deployed GUI. The GUI sessions
+  // Every request is handed to the shim, which calls the IF_HTTP_EXTENSION
+  // handlers of the ICF service the path belongs to, as SAP does, with
+  // ~script_name the node and ~path_info the rest. The GUI sessions
   // share the host's static GUI state, which each request puts in place for
   // its own session (zcl_gg_host_windows), and the transpiled ABAP yields at
   // every await; so the requests run one after the other.
@@ -84,8 +85,6 @@ export function createAbapHtmlHostServer() {
     const run = pending.then(() => cl_express_icf_shim.run({
       req: request,
       res: response,
-      class: "ZCL_GG_HTTP_HANDLER",
-      base: BASE,
     }));
     pending = run.catch(() => undefined);
     try {
@@ -119,8 +118,7 @@ export function launchAbapHtmlHost({host = "127.0.0.1", port = 8080} = {}) {
   server.listen(port, host, () => {
     const address = server.address();
     const actualPort = typeof address === "object" && address !== null ? address.port : port;
-    const base = `http://${host}:${actualPort}`;
-    console.log(`ABAP HTML server started at ${base}`);
+    console.log(`ABAP HTML server started at http://${host}:${actualPort}${GUI_PATH}`);
   });
   return server;
 }

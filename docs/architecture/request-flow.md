@@ -60,7 +60,10 @@ last message in the status bar.
 ## Two hosts, one flow
 
 On the express server, `fetch( )` from the shell goes over the network to the
-handler. In the browser preview, [web/web.mjs](../../web/web.mjs) replaces
+handler. The server serves the GUI at its SICF node `/sap/zgg_gui/`
+(`framework/http/`), as a system does: express-icf-shim finds the node's
+handler in the ICF service tree, with `~script_name` the node and `~path_info`
+the rest, and lists the services at `/`. In the browser preview, [web/web.mjs](../../web/web.mjs) replaces
 `fetch( )` and hands each request to the same handler inside the tab, so it
 never leaves the page. Apart from writing the shell into the page at start,
 that is all `web.mjs` does: the shell, the pages and their scripts all come
