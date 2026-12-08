@@ -735,7 +735,7 @@ function waitForDispatch(page) {
 async function postDispatch(page, request) {
   const sessionId = await page.locator("[data-page-kind]").getAttribute("data-session-id");
   const pageId = await page.locator("[data-page-kind]").getAttribute("data-page-id");
-  const response = await page.context().request.post(new URL("/dispatch", page.url()).href, {
+  const response = await page.context().request.post(new URL("dispatch", page.url()).href, {
     headers: {"content-type": "application/json"},
     data: {session_id: sessionId, page_id: pageId, ...request},
   });
@@ -1465,7 +1465,8 @@ try {
     },
     stdio: "inherit",
   });
-  const baseUrl = `http://127.0.0.1:${port}`;
+  // The GUI's SICF node, where the host serves it.
+  const baseUrl = `http://127.0.0.1:${port}/sap/zgg_gui`;
   await waitForHost(hostProcess, baseUrl);
 
   browser = await chromium.launch({headless: true});

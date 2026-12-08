@@ -14,10 +14,10 @@ import {readAbaplintConfig} from "./abaplint-config.mjs";
 // folder is an abapGit repository with everything under src/ (src/ as
 // src/standard/, framework/ as src/framework/, examples/ as src/examples/) and
 // a package per folder: push it to a branch and pull it into a local package.
-// Its .abapgit.xml, abaplint.jsonc and the SICF node in src/ (/sap/zgg_gui/,
-// handled by zcl_gg_http_handler) are checked in; the script writes only the
-// rest of src/, deps/ and assets/, including the package and object XML files
-// abapGit needs.
+// Its .abapgit.xml and abaplint.jsonc are checked in; the script writes src/,
+// deps/ and assets/, including the package and object XML files abapGit needs.
+// The SICF node /sap/zgg_gui/ comes with framework/http/, next to its handler
+// zcl_gg_http_handler.
 
 const repository = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const config = readAbaplintConfig();
@@ -157,14 +157,9 @@ function writeObjectXml() {
 // Rename inline inside a copy laid out as the output: the repository stays
 // untouched, and framework/ is already in src/framework/. abaplint takes its
 // base folder from the config's location. Only the generated folders are
-// cleared: .abapgit.xml, abaplint.jsonc and the SICF node in src/ are checked in.
-for (const folder of ["deps", ...outsideSrc.map(f => f.to)]) {
+// cleared: .abapgit.xml and abaplint.jsonc are checked in.
+for (const folder of ["src", "deps", ...outsideSrc.map(f => f.to)]) {
   fs.rmSync(path.join(output, folder), {recursive: true, force: true});
-}
-for (const entry of fs.readdirSync(path.join(output, "src"))) {
-  if (!entry.endsWith(".sicf.xml")) {
-    fs.rmSync(path.join(output, "src", entry), {recursive: true, force: true});
-  }
 }
 for (const folder of layout) {
   fs.cpSync(path.join(repository, folder.from), path.join(output, folder.to), {recursive: true});

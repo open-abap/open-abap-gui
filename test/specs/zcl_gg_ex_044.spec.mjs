@@ -19,7 +19,7 @@ test("ZCL_GG_EX_044 — the code of an excluded function is refused", async ({pa
   const pageId = await page.locator("[data-page-kind]").getAttribute("data-page-id");
   const sessionId = await page.locator("[data-page-kind]").getAttribute("data-session-id");
   const response = await page.evaluate(async ({sessionId, pageId}) => {
-    const result = await fetch("/dispatch", {
+    const result = await fetch("dispatch", {
       method: "POST",
       headers: {"content-type": "application/json"},
       body: JSON.stringify({session_id: sessionId, page_id: pageId, action: "COMMAND", ucomm: "DEL"}),

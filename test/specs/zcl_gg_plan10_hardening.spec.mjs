@@ -4,7 +4,7 @@ async function rejectedDispatch(page, request) {
   const sessionId = await page.locator("[data-page-kind]").getAttribute("data-session-id");
   const pageId = await page.locator("[data-page-kind]").getAttribute("data-page-id");
   const response = await page.context().request.post(
-    new URL("/dispatch", page.url()).href,
+    new URL("dispatch", page.url()).href,
     {
       headers: {"content-type": "application/json"},
       data: {session_id: sessionId, page_id: pageId, ...request},

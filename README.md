@@ -13,7 +13,7 @@ Documentation: [architecture](docs/architecture/README.md) and [design decisions
 Classic reports (`*.prog.abap`) are converted to classes, transpiled, and served in the browser through [express-icf-shim](https://github.com/open-abap/express-icf-shim).
 
 ```sh
-npm install --save-dev @abaplint/open-abap-gui-converter @abaplint/transpiler-cli @abaplint/runtime @abaplint/database-sqlite express@4
+npm install --save-dev @abaplint/open-abap-gui-converter @abaplint/transpiler-cli @abaplint/runtime @abaplint/database-sqlite express
 ```
 
 `abap_transpile.json`, with the reports in `reports/`:
@@ -75,13 +75,13 @@ await initializeABAP();
 
 const app = express();
 app.use(express.raw({type: "*/*"}));
-app.all("*", async function (req, res) {
-  await cl_express_icf_shim.run({req, res, class: "ZCL_GG_HTTP_HANDLER"});
+app.all("/{*splat}", async function (req, res, next) {
+  await cl_express_icf_shim.run({req, res, next});
 });
 app.listen(3000);
 ```
 
-Then `npm run express` and open http://localhost:3000 for the workbench.
+The shim finds the handler, `ZCL_GG_HTTP_HANDLER`, through the SICF node `/sap/zgg_gui/` in `framework/`, which the transpiler puts in the ICF service tree. Then `npm run express` and open http://localhost:3000/sap/zgg_gui/ for the workbench; http://localhost:3000 lists the services.
 
 ## abaplint.app
 
