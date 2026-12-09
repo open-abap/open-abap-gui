@@ -37,7 +37,7 @@
     "node": ">=22.0.0"
   },
   "dependencies": {
-    "@abaplint/core": "^2.120.137"
+    "@abaplint/core": "^2.120.140"
   },
   "devDependencies": {
     "@types/node": "^22.20.5",
