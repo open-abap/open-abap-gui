@@ -32,11 +32,11 @@ test("ZCL_GG_INTEGRATION_DYNPRO — help, value help, and screen round trips", a
   assert.equal(await page.locator("#wb-app-panel").count(), 1);
   assert.equal(await page.locator("[data-page-kind]").count(), 0);
   assert.equal(await page.evaluate(async (sessionId) => {
-    const response = await fetch(`/session/${encodeURIComponent(sessionId)}`, {method: "DELETE"});
+    const response = await fetch(`session/${encodeURIComponent(sessionId)}`, {method: "DELETE"});
     return response.status;
   }, endedSession), 204);
   const closedDispatch = await page.evaluate(async ({sessionId, pageId}) => {
-    const response = await fetch("/dispatch", {
+    const response = await fetch("dispatch", {
       method: "POST",
       headers: {"content-type": "application/json"},
       body: JSON.stringify({session_id: sessionId, page_id: pageId, action: "SUBMIT"}),

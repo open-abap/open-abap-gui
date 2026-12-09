@@ -1,4 +1,4 @@
-import {test, expect, workbenchUrl} from "../fixtures.mjs";
+import {test, expect, guiPath, workbenchUrl} from "../fixtures.mjs";
 import {readdir} from "node:fs/promises";
 
 test("main menu holds System and Help; System > Status shows the session", async ({page, host}) => {
@@ -163,7 +163,7 @@ test("index renders the open-abap workbench shell", async ({page, host}) => {
   await expect(reports.locator(".wb-app-list > li")).toHaveCount(2);
   await expect(reports.getByRole("link", {name: "ZGG_INT_PROGRAM"})).toHaveAttribute(
     "href",
-    "/program?name=ZGG_INT_PROGRAM",
+    `${guiPath(host)}/program?name=ZGG_INT_PROGRAM`,
   );
   await expect(page.locator(".wb-app-list details")).toHaveCount(0);
   await expect(page.getByText("Workbench", {exact: true})).toBeVisible();
@@ -189,16 +189,16 @@ test("index renders the open-abap workbench shell", async ({page, host}) => {
   expect(logoBox.height).toBeCloseTo(contentBox.height, 0);
   await expect(page.getByRole("link", {name: "ZGG_INT_HTML_REPORT"})).toHaveAttribute(
     "href",
-    "/transaction?tcode=ZGG_INT_HTML_REPORT",
+    `${guiPath(host)}/transaction?tcode=ZGG_INT_HTML_REPORT`,
   );
   await expect(page.getByRole("link", {name: "ZGG_EX_001"})).toHaveAttribute(
     "href",
-    "/transaction?tcode=ZGG_EX_001",
+    `${guiPath(host)}/transaction?tcode=ZGG_EX_001`,
   );
   await expect(page.getByRole("link", {name: "ZGG_EX_001"})).toContainText("WRITE literal");
   await expect(page.getByRole("link", {name: "ZGG_EX_058"})).toHaveAttribute(
     "href",
-    "/transaction?tcode=ZGG_EX_058",
+    `${guiPath(host)}/transaction?tcode=ZGG_EX_058`,
   );
   await expect(page.getByRole("link", {name: "ZGG_EX_066"})).toContainText(
     "Unicode and hostile shell text",
@@ -270,7 +270,7 @@ test("index renders the open-abap workbench shell", async ({page, host}) => {
     links => links.map(link => link.getAttribute("href")),
   );
   for (const id of committedExamples) {
-    expect(exampleUrls).toContain(`/transaction?tcode=ZGG_EX_${id}`);
+    expect(exampleUrls).toContain(`${guiPath(host)}/transaction?tcode=ZGG_EX_${id}`);
   }
   expect(new Set(exampleUrls).size).toBe(exampleUrls.length);
   await expect(page.getByRole("link", {name: "ZCL_GG_INTEGRATION_HTML_REPORT"})).toHaveCount(0);

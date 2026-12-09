@@ -5,7 +5,7 @@ test("ZCL_GG_EX_063 — rejects PF6 and accepts declared PF5", async ({page, hos
   const sessionId = await page.locator("[data-page-kind]").getAttribute("data-session-id");
   const pageId = await page.locator("[data-page-kind]").getAttribute("data-page-id");
   const rejected = await page.evaluate(async ({sessionId, pageId}) => {
-    const result = await fetch("/dispatch", {
+    const result = await fetch("dispatch", {
       method: "POST",
       headers: {"content-type": "application/json"},
       body: JSON.stringify({session_id: sessionId, page_id: pageId, action: "PF", pf_key: 6}),

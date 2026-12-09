@@ -1,4 +1,4 @@
-import {test, expect, openExample, expectPageKind, expectWorkbench, statusMessage} from "../fixtures.mjs";
+import {test, expect, guiPath, openExample, expectPageKind, expectWorkbench, statusMessage} from "../fixtures.mjs";
 
 // The function module the report calls does not exist here, so the step
 // fails with CX_SY_DYN_CALL_ILLEGAL_FUNC, which has no text of its own. The
@@ -25,7 +25,7 @@ test("ZCL_GG_EX_172 — a step posted as JSON fails with the missing function mo
 
 test("ZCL_GG_EX_172 — Execute shows the exception's details, Back returns to the menu", async ({page, host}) => {
   await openExample(page, host, 172);
-  const failed = page.waitForResponse((response) => new URL(response.url()).pathname === "/dispatch");
+  const failed = page.waitForResponse((response) => new URL(response.url()).pathname === `${guiPath(host)}/dispatch`);
   await page.getByRole("button", {name: "Execute"}).click();
   expect((await failed).status()).toBe(500);
 
