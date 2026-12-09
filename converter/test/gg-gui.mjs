@@ -791,8 +791,8 @@ async function runAlvTreeBrowserRegression(page, result) {
   assert.match(await page.locator("body").textContent(), /LINK_CLICK node/i,
     "ZGG_GUI_ALV_TREE link event did not reach the ABAP handler");
 
-  const contextRow = tree.locator('tbody tr[data-has-children="true"]').first();
-  const contextRequest = await waitForTreeEvent(contextRow, {button: "right"});
+  const contextNode = tree.locator('tbody tr[data-has-children="true"]').first().locator(".gg-tree-node-label");
+  const contextRequest = await waitForTreeEvent(contextNode, {button: "right"});
   assert.match(await page.locator("body").textContent(), /NODE_CONTEXT_MENU_REQUEST extended/i,
     `ZGG_GUI_ALV_TREE context request did not reach the ABAP handler (${contextRequest})`);
 

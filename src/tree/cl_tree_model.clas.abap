@@ -33,6 +33,52 @@ CLASS cl_tree_model DEFINITION PUBLIC.
     CONSTANTS scroll_home TYPE i VALUE 5.
     CONSTANTS scroll_end TYPE i VALUE 6.
 
+    EVENTS default_context_menu_request
+      EXPORTING
+        VALUE(menu) TYPE REF TO cl_ctmenu.
+
+    EVENTS default_context_menu_select
+      EXPORTING
+        VALUE(fcode) TYPE sy-ucomm.
+
+    EVENTS drop
+      EXPORTING
+        VALUE(node_key)         TYPE tm_nodekey
+        VALUE(drag_drop_object) TYPE REF TO cl_dragdropobject.
+
+    EVENTS drop_get_flavor
+      EXPORTING
+        VALUE(node_key)         TYPE tm_nodekey
+        VALUE(flavors)          TYPE cndd_flavors
+        VALUE(drag_drop_object) TYPE REF TO cl_dragdropobject.
+
+    EVENTS expand_no_children
+      EXPORTING
+        VALUE(node_key) TYPE tm_nodekey.
+
+    EVENTS node_context_menu_request
+      EXPORTING
+        VALUE(node_key) TYPE tm_nodekey
+        VALUE(menu)     TYPE REF TO cl_ctmenu.
+
+    EVENTS node_context_menu_select
+      EXPORTING
+        VALUE(node_key) TYPE tm_nodekey
+        VALUE(fcode)    TYPE sy-ucomm.
+
+    EVENTS node_double_click
+      EXPORTING
+        VALUE(node_key) TYPE tm_nodekey.
+
+    EVENTS node_keypress
+      EXPORTING
+        VALUE(node_key) TYPE tm_nodekey
+        VALUE(key)      TYPE i.
+
+    EVENTS selection_changed
+      EXPORTING
+        VALUE(node_key) TYPE tm_nodekey.
+
     METHODS constructor
       IMPORTING
         node_selection_mode TYPE i OPTIONAL

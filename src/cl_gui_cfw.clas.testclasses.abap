@@ -21,6 +21,12 @@ CLASS ltcl_test DEFINITION FOR TESTING RISK LEVEL HARMLESS DURATION SHORT FINAL.
     METHODS html_control_registry FOR TESTING.
     METHODS alv_tree_outtab_roundtrip FOR TESTING.
     METHODS alv_tree_find_filter FOR TESTING.
+    METHODS alv_tree_context_menu FOR TESTING.
+    METHODS on_tree_node_context FOR EVENT node_context_menu_request OF cl_gui_alv_tree
+      IMPORTING node_key menu.
+    METHODS on_tree_item_context FOR EVENT item_context_menu_request OF cl_gui_alv_tree
+      IMPORTING node_key fieldname menu.
+    DATA mv_tree_context TYPE string.
     METHODS simple_tree_renders_nodes FOR TESTING.
     METHODS column_tree_renders_hierarchy FOR TESTING.
     METHODS html_alv_structured_rows FOR TESTING.
@@ -738,6 +744,56 @@ CLASS ltcl_test IMPLEMENTATION.
     cl_abap_unit_assert=>assert_true( act = xsdbool( lv_html CS 'gg-state-found' ) ).
     cl_abap_unit_assert=>assert_true( act = xsdbool( lv_html CS |data-node-key="{ lv_south }"| ) ).
     cl_abap_unit_assert=>assert_true( act = xsdbool( lv_html CS 'aria-expanded="true"' ) ).
+    zcl_gg_gui_runtime=>clear( ).
+  ENDMETHOD.
+
+  METHOD on_tree_node_context.
+    mv_tree_context = |NODE { node_key } { xsdbool( menu IS BOUND ) }|.
+  ENDMETHOD.
+
+  METHOD on_tree_item_context.
+    mv_tree_context = |ITEM { node_key } { fieldname } { xsdbool( menu IS BOUND ) }|.
+  ENDMETHOD.
+
+  METHOD alv_tree_context_menu.
+    DATA lt_rows TYPE STANDARD TABLE OF lvc_s_fcat WITH DEFAULT KEY.
+    DATA lt_fieldcat TYPE lvc_t_fcat.
+    DATA lv_node TYPE lvc_nkey.
+
+    zcl_gg_gui_runtime=>clear( ).
+    DATA(lo_container) = NEW cl_gui_custom_container( container_name = 'ALV-TREE-CONTEXT' ).
+    DATA(lo_tree) = NEW cl_gui_alv_tree( parent = lo_container ).
+    lt_fieldcat = VALUE #( ( fieldname = 'COLTEXT' coltext = 'Text' ) ).
+    lo_tree->set_table_for_first_display(
+      CHANGING
+        it_outtab       = lt_rows
+        it_fieldcatalog = lt_fieldcat ).
+    lo_tree->add_node(
+      EXPORTING
+        i_relat_node_key = space
+        i_relationship   = cl_tree_control_base=>relat_last_child
+        i_node_text      = 'Root'
+      IMPORTING
+        e_new_node_key   = lv_node ).
+    SET HANDLER on_tree_node_context FOR lo_tree.
+    SET HANDLER on_tree_item_context FOR lo_tree.
+
+    cl_gui_cfw=>queue_browser_event(
+      event    = 'TREE_CONTEXT'
+      node_key = CONV string( lv_node ) ).
+    cl_gui_cfw=>dispatch( ).
+    cl_abap_unit_assert=>assert_equals(
+      act = mv_tree_context
+      exp = |NODE { lv_node } X| ).
+
+    cl_gui_cfw=>queue_browser_event(
+      event     = 'TREE_CONTEXT'
+      node_key  = CONV string( lv_node )
+      fieldname = 'COLTEXT' ).
+    cl_gui_cfw=>dispatch( ).
+    cl_abap_unit_assert=>assert_equals(
+      act = mv_tree_context
+      exp = |ITEM { lv_node } COLTEXT X| ).
     zcl_gg_gui_runtime=>clear( ).
   ENDMETHOD.
 
