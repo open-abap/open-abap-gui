@@ -43,6 +43,18 @@ CLASS cl_gui_alv_tree DEFINITION INHERITING FROM cl_alv_tree_base PUBLIC.
         VALUE(fcode)    TYPE sy-ucomm
         VALUE(node_key) TYPE lvc_nkey.
 
+    EVENTS item_context_menu_request
+      EXPORTING
+        VALUE(fieldname) TYPE lvc_fname
+        VALUE(menu)      TYPE REF TO cl_ctmenu
+        VALUE(node_key)  TYPE lvc_nkey.
+
+    EVENTS item_context_menu_selected
+      EXPORTING
+        VALUE(fcode)     TYPE sy-ucomm
+        VALUE(fieldname) TYPE lvc_fname
+        VALUE(node_key)  TYPE lvc_nkey.
+
     EVENTS on_drag_multiple
       EXPORTING
         VALUE(drag_drop_object) TYPE REF TO cl_dragdropobject
@@ -353,11 +365,21 @@ CLASS cl_gui_alv_tree IMPLEMENTATION.
             node_key = node_key.
         result = abap_true.
       WHEN 'TREE_CONTEXT'.
+* A right click on an item cell carries its fieldname; one on the hierarchy
+* column does not.
         lo_menu = NEW #( ).
-        RAISE EVENT node_context_menu_request
-          EXPORTING
-            node_key = CONV lvc_nkey( node_key )
-            menu     = lo_menu.
+        IF fieldname IS INITIAL.
+          RAISE EVENT node_context_menu_request
+            EXPORTING
+              node_key = CONV lvc_nkey( node_key )
+              menu     = lo_menu.
+        ELSE.
+          RAISE EVENT item_context_menu_request
+            EXPORTING
+              fieldname = CONV lvc_fname( fieldname )
+              menu      = lo_menu
+              node_key  = CONV lvc_nkey( node_key ).
+        ENDIF.
         result = abap_true.
       WHEN 'TREE_DRAG_START'.
         lo_drag_drop = NEW #( ).

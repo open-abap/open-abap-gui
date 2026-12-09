@@ -932,7 +932,7 @@ CLASS cl_alv_tree_base IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD set_item_context_menu.
-* node_context_menu_request is cl_gui_alv_tree's event, which it raises
+* item_context_menu_request is cl_gui_alv_tree's event, which it raises
 * itself on a frontend context menu request (TREE_CONTEXT). The base class
 * leaves the menu as passed.
     RETURN.

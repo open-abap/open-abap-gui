@@ -1,6 +1,26 @@
 CLASS cl_simple_tree_model DEFINITION PUBLIC INHERITING FROM cl_tree_model.
   PUBLIC SECTION.
 
+    EVENTS drag
+      EXPORTING
+        VALUE(node_key)         TYPE tm_nodekey
+        VALUE(drag_drop_object) TYPE REF TO cl_dragdropobject.
+
+    EVENTS drag_multiple
+      EXPORTING
+        VALUE(node_key_table)   TYPE treemnotab
+        VALUE(drag_drop_object) TYPE REF TO cl_dragdropobject.
+
+    EVENTS drop_complete
+      EXPORTING
+        VALUE(node_key)         TYPE tm_nodekey
+        VALUE(drag_drop_object) TYPE REF TO cl_dragdropobject.
+
+    EVENTS drop_complete_multiple
+      EXPORTING
+        VALUE(node_key_table)   TYPE treemnotab
+        VALUE(drag_drop_object) TYPE REF TO cl_dragdropobject.
+
     METHODS constructor
       IMPORTING
         node_selection_mode TYPE i OPTIONAL
