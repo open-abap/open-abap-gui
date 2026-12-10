@@ -91,19 +91,7 @@ CLASS cl_simple_tree_model IMPLEMENTATION.
   METHOD add_nodes.
     LOOP AT node_table INTO DATA(ls_input).
       DELETE mt_properties WHERE node_key = ls_input-node_key.
-      APPEND VALUE #( node_key   = ls_input-node_key
-                      relatkey   = ls_input-relatkey
-                      relatship  = ls_input-relatship
-                      hidden     = ls_input-hidden
-                      disabled   = ls_input-disabled
-                      isfolder   = ls_input-isfolder
-                      n_image    = ls_input-n_image
-                      exp_image  = ls_input-exp_image
-                      style      = ls_input-style
-                      no_branch  = ls_input-no_branch
-                      expander   = ls_input-expander
-                      dragdropid = ls_input-dragdropid
-                      text       = ls_input-text ) TO mt_properties.
+      APPEND ls_input TO mt_properties.
       store_node( VALUE #( node_key   = ls_input-node_key
                            parent_key = ls_input-relatkey
                            text       = COND string( WHEN ls_input-text IS INITIAL

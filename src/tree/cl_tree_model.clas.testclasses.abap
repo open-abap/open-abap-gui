@@ -4,11 +4,37 @@ CLASS ltcl_tree_model DEFINITION FINAL FOR TESTING DURATION SHORT RISK LEVEL HAR
     METHODS renders_simple_model_control FOR TESTING.
     METHODS renders_item_model_controls FOR TESTING.
     METHODS simple_model_node_api FOR TESTING.
+    METHODS simple_model_add_nodes FOR TESTING.
 ENDCLASS.
 
 CLASS cl_tree_model DEFINITION LOCAL FRIENDS ltcl_tree_model.
 
 CLASS ltcl_tree_model IMPLEMENTATION.
+  METHOD simple_model_add_nodes.
+    DATA lt_nodes TYPE treemsnota.
+    DATA ls_node TYPE treemsnodt.
+    DATA ls_properties TYPE treemsnodt.
+    DATA(lo_model) = NEW cl_simple_tree_model( ).
+
+    ls_node-node_key = 'ROOT'.
+    ls_node-isfolder = abap_true.
+    ls_node-text = 'Root'.
+    ls_node-n_image = 'normal image'.
+    ls_node-exp_image = 'expanded image'.
+    ls_node-expander = abap_true.
+    ls_node-userobject = NEW cl_gui_custom_container( container_name = 'NODE_OBJECT' ).
+    APPEND ls_node TO lt_nodes.
+    lo_model->add_nodes( lt_nodes ).
+    lo_model->node_get_properties(
+      EXPORTING
+        node_key   = 'ROOT'
+      IMPORTING
+        properties = ls_properties ).
+
+    cl_abap_unit_assert=>assert_equals( act = ls_properties
+                                        exp = ls_node ).
+  ENDMETHOD.
+
   METHOD simple_model_node_api.
     DATA ls_properties TYPE treemsnodt.
     DATA lv_selected TYPE tm_nodekey.
