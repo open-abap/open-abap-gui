@@ -59,10 +59,38 @@ CLASS zcl_gg_host_windows DEFINITION PUBLIC FINAL CREATE PRIVATE.
         VALUE(rv_error) TYPE string.
 
 * Ends every window of the window's shell and the host programs running in
-* them, the last one included: the shell's page was closed or reloaded.
+* them, the last one included.
     CLASS-METHODS end_shell
       IMPORTING
         iv_window TYPE string.
+
+    TYPES: BEGIN OF ty_view,
+             key   TYPE string,
+             step  TYPE i,
+             tcode TYPE string,
+             html  TYPE string,
+           END OF ty_view.
+
+    CLASS-METHODS save_view
+      IMPORTING
+        iv_html        TYPE string
+        iv_tcode       TYPE string
+      RETURNING
+        VALUE(rs_view) TYPE ty_view.
+
+    CLASS-METHODS resume_view
+      IMPORTING
+        iv_key         TYPE string
+        iv_window      TYPE string
+      RETURNING
+        VALUE(rs_view) TYPE ty_view.
+
+    CLASS-METHODS suspend_shell
+      IMPORTING
+        iv_key    TYPE string
+        iv_window TYPE string.
+
+    CLASS-METHODS expire_suspended_shells.
 
     CLASS-METHODS current
       RETURNING
@@ -92,6 +120,7 @@ CLASS zcl_gg_host_windows DEFINITION PUBLIC FINAL CREATE PRIVATE.
 * again, so a window opened later never joins the group of an ended one.
              shell  TYPE string,
              state  TYPE REF TO data,
+             view   TYPE ty_view,
            END OF ty_window.
     TYPES ty_windows TYPE STANDARD TABLE OF ty_window WITH DEFAULT KEY.
 
@@ -99,6 +128,11 @@ CLASS zcl_gg_host_windows DEFINITION PUBLIC FINAL CREATE PRIVATE.
     CLASS-DATA mv_current TYPE string.
     CLASS-DATA mv_next TYPE i.
     CLASS-DATA mv_next_shell TYPE i.
+    TYPES: BEGIN OF ty_suspension,
+             window  TYPE string,
+             expires TYPE timestamp,
+           END OF ty_suspension.
+    CLASS-DATA mt_suspended TYPE SORTED TABLE OF ty_suspension WITH UNIQUE KEY window.
 
     CLASS-METHODS save.
 
@@ -107,6 +141,10 @@ CLASS zcl_gg_host_windows DEFINITION PUBLIC FINAL CREATE PRIVATE.
         VALUE(rv_shell) TYPE string.
 
     CLASS-METHODS reset.
+
+    CLASS-METHODS current_timestamp
+      RETURNING
+        VALUE(rv_timestamp) TYPE timestamp.
 
 ENDCLASS.
 
@@ -176,6 +214,7 @@ CLASS zcl_gg_host_windows IMPLEMENTATION.
   METHOD end_shell.
     DATA lt_windows TYPE string_table.
 
+    DELETE TABLE mt_suspended WITH TABLE KEY window = iv_window.
     READ TABLE mt_windows INTO DATA(ls_window) WITH KEY window = iv_window.
     IF sy-subrc <> 0.
       RETURN.
@@ -184,6 +223,7 @@ CLASS zcl_gg_host_windows IMPLEMENTATION.
       APPEND ls_member-window TO lt_windows.
     ENDLOOP.
     LOOP AT lt_windows INTO DATA(lv_window).
+      DELETE TABLE mt_suspended WITH TABLE KEY window = lv_window.
       zcl_gg_host_runtime=>close_window( lv_window ).
       DELETE mt_windows WHERE window = lv_window.
       IF mv_current = lv_window.
@@ -191,6 +231,76 @@ CLASS zcl_gg_host_windows IMPLEMENTATION.
         CLEAR mv_current.
       ENDIF.
     ENDLOOP.
+  ENDMETHOD.
+
+  METHOD save_view.
+    READ TABLE mt_windows ASSIGNING FIELD-SYMBOL(<ls_window>) WITH KEY window = mv_current.
+    IF sy-subrc <> 0.
+      RETURN.
+    ENDIF.
+    IF <ls_window>-view-key IS INITIAL.
+      TRY.
+          <ls_window>-view-key = cl_system_uuid=>create_uuid_c32_static( ).
+        CATCH cx_uuid_error.
+          RETURN.
+      ENDTRY.
+    ENDIF.
+    ADD 1 TO <ls_window>-view-step.
+    <ls_window>-view-tcode = iv_tcode.
+    <ls_window>-view-html = iv_html.
+    REPLACE ALL OCCURRENCES OF '<script data-gg-once>' IN <ls_window>-view-html WITH '<script type="application/x-open-abap-consumed">'.
+    rs_view = <ls_window>-view.
+  ENDMETHOD.
+
+  METHOD resume_view.
+    READ TABLE mt_windows INTO DATA(ls_window) WITH KEY window = iv_window.
+    IF sy-subrc <> 0 OR iv_key IS INITIAL OR ls_window-view-key <> iv_key.
+      RETURN.
+    ENDIF.
+    LOOP AT mt_windows INTO DATA(ls_member) WHERE shell = ls_window-shell.
+      DELETE TABLE mt_suspended WITH TABLE KEY window = ls_member-window.
+    ENDLOOP.
+    rs_view = ls_window-view.
+  ENDMETHOD.
+
+  METHOD suspend_shell.
+    IF resume_view( iv_key    = iv_key
+                    iv_window = iv_window ) IS INITIAL.
+      RETURN.
+    ENDIF.
+    DATA(lv_now) = current_timestamp( ).
+    INSERT VALUE #( window  = iv_window
+                    expires = cl_abap_tstmp=>add( tstmp = lv_now
+                                                  secs  = 300 ) ) INTO TABLE mt_suspended.
+  ENDMETHOD.
+
+  METHOD expire_suspended_shells.
+    DATA lt_expired TYPE string_table.
+
+    IF mt_suspended IS INITIAL.
+      RETURN.
+    ENDIF.
+    DATA(lv_now) = current_timestamp( ).
+    LOOP AT mt_suspended INTO DATA(ls_suspended) WHERE expires <= lv_now.
+      APPEND ls_suspended-window TO lt_expired.
+    ENDLOOP.
+    LOOP AT lt_expired INTO DATA(lv_window).
+      end_shell( lv_window ).
+    ENDLOOP.
+  ENDMETHOD.
+
+  METHOD current_timestamp.
+* The transpiled GET TIME STAMP also updates these system fields, which are
+* application state and may have been fixed by the host.
+    DATA(lv_datum) = sy-datum.
+    DATA(lv_uzeit) = sy-uzeit.
+    DATA(lv_datlo) = sy-datlo.
+    DATA(lv_timlo) = sy-timlo.
+    GET TIME STAMP FIELD rv_timestamp.
+    sy-datum = lv_datum.
+    sy-uzeit = lv_uzeit.
+    sy-datlo = lv_datlo.
+    sy-timlo = lv_timlo.
   ENDMETHOD.
 
   METHOD normalize.
@@ -251,7 +361,7 @@ CLASS zcl_gg_host_windows IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD clear.
-    CLEAR: mt_windows, mv_current, mv_next, mv_next_shell.
+    CLEAR: mt_windows, mv_current, mv_next, mv_next_shell, mt_suspended.
   ENDMETHOD.
 
   METHOD new_shell.

@@ -1,5 +1,20 @@
 import {test, expect, clickHelp} from "../fixtures.mjs";
 
+test("a direct SE16 results page reloads and browser Back returns to criteria", async ({page, host}) => {
+  await page.goto(`${host.baseUrl}/transaction?tcode=SE16`);
+  await page.getByRole("button", {name: "Table Contents", exact: true}).click();
+  await page.locator('[name="P_T1_LOW1"]').fill("LH");
+  await page.getByRole("button", {name: "Execute", exact: true}).click();
+  await expect(page.locator('[data-screen="0200"]')).toBeVisible();
+  const pageId = await page.locator("[data-page-id]").getAttribute("data-page-id");
+  await page.reload();
+  await expect(page.locator("[data-page-id]")).toHaveAttribute("data-page-id", pageId);
+  await page.goBack();
+  await expect(page.locator('[name="P_T1_LOW1"]')).toHaveValue("LH");
+  await page.getByRole("button", {name: "Execute", exact: true}).click();
+  await expect(page.locator('[data-screen="0200"]')).toBeVisible();
+});
+
 test("SE16 generates a typed selection screen and executes a bounded query", async ({page, host}) => {
   const response = await page.goto(`${host.baseUrl}/transaction?tcode=SE16`);
   expect(response?.status()).toBe(200);

@@ -2148,7 +2148,9 @@ CLASS zcl_gg_host_dynpro IMPLEMENTATION.
           kind              = ix_flow->mv_kind
           target            = ls_transaction_call-tcode
           continuation      = ls_continuation-id
-          skip_first_screen = ls_transaction_call-skip_first_screen ).
+          skip_first_screen = ls_transaction_call-skip_first_screen
+          initial_values    = ls_transaction_call-initial_values
+          initial_ucomm     = ls_transaction_call-initial_ucomm ).
       WHEN zcx_gg_control_flow=>kind_submit_return.
         ls_submit_call = io_session->get_submit_call( ).
         cs_result-navigation = VALUE #(

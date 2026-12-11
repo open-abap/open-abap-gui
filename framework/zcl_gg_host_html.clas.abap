@@ -677,6 +677,7 @@ CLASS zcl_gg_host_html IMPLEMENTATION.
     rv_html = rv_html && |.gg-value-help li\{padding:9px 10px;border:1px solid #c6d6e5;border-radius:3px;background:#fff;color:#1d456c;line-height:1.3;box-shadow:0 1px 1px rgba(34,67,102,.06);overflow-wrap:anywhere;\}|.
     rv_html = rv_html && |.gg-value-help li\{cursor:pointer;\}|.
     rv_html = rv_html && |.gg-value-help li:hover,.gg-value-help li:focus\{border-color:#6f9ac1;background:#eef6fd;outline:0;\}|.
+    rv_html = rv_html && |.gg-value-help li[aria-selected="true"]\{border-color:#3c74a6;background:#d9eaf9;\}|.
     rv_html = rv_html && |.gg-range-editor-panel\{width:min(760px,100%);\}|.
     rv_html = rv_html && |.gg-range-editor-body\{padding:12px 14px;background:#f8fbfe;overflow:auto;\}|.
     rv_html = rv_html && |.gg-range-editor-body>p\{margin:0 0 10px;color:#315a7f;font-size:12px;\}|.

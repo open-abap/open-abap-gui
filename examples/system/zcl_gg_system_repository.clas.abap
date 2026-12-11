@@ -9,6 +9,9 @@ CLASS zcl_gg_system_repository DEFINITION PUBLIC FINAL CREATE PUBLIC.
     INTERFACES zif_gg_program_repository_v1.
 
   PRIVATE SECTION.
+    METHODS registered_programs
+      RETURNING
+        VALUE(rt_programs) TYPE zcl_gg_program_registry=>ty_programs.
     METHODS normalized
       IMPORTING
         iv_text        TYPE string
@@ -83,9 +86,19 @@ CLASS zcl_gg_system_repository IMPLEMENTATION.
         rs_program-error_kind = zif_gg_system_types_v1=>program_unauthorized.
         rs_program-error = 'You are not authorized to display this program.'.
       WHEN OTHERS.
-        rs_program-status = zif_gg_system_types_v1=>program_missing.
-        rs_program-error_kind = zif_gg_system_types_v1=>program_missing.
-        rs_program-error = 'Program does not exist in the repository.'.
+        DATA(lt_programs) = registered_programs( ).
+        READ TABLE lt_programs INTO DATA(ls_program) WITH KEY program = lv_program BINARY SEARCH.
+        IF sy-subrc <> 0.
+          rs_program-status = zif_gg_system_types_v1=>program_missing.
+          rs_program-error_kind = zif_gg_system_types_v1=>program_missing.
+          rs_program-error = 'Program does not exist in the repository.'.
+          RETURN.
+        ENDIF.
+        rs_program-status = zif_gg_system_types_v1=>program_active.
+        rs_program-program_type = 'Executable program'.
+        rs_program-executable = abap_true.
+        rs_program-description = ls_program-description.
+        READ REPORT ls_program-program INTO rs_program-source_lines.
     ENDCASE.
   ENDMETHOD.
 
@@ -108,6 +121,25 @@ CLASS zcl_gg_system_repository IMPLEMENTATION.
       ( `ZGG_EX_015` )
       ( `ZGG_EX_015_INC` )
       ( `ZGG_DRAFT` ) ).
+    LOOP AT registered_programs( ) INTO DATA(ls_program).
+      IF ls_program-program <> 'ZGG_LOCKED'.
+        APPEND CONV string( ls_program-program ) TO rt_programs.
+      ENDIF.
+    ENDLOOP.
+    SORT rt_programs.
+    DELETE ADJACENT DUPLICATES FROM rt_programs.
+  ENDMETHOD.
+
+  METHOD registered_programs.
+    rt_programs = zcl_gg_program_registry=>get_all( ).
+    LOOP AT zcl_gg_transaction_registry=>get_all( ) INTO DATA(ls_transaction)
+        WHERE kind = zcl_gg_transaction_registry=>kind_report AND program IS NOT INITIAL.
+      APPEND VALUE #( program     = ls_transaction-program
+                      description = ls_transaction-description
+                      class_name  = ls_transaction-class_name ) TO rt_programs.
+    ENDLOOP.
+    SORT rt_programs BY program class_name.
+    DELETE ADJACENT DUPLICATES FROM rt_programs COMPARING program.
   ENDMETHOD.
 
   METHOD normalized.

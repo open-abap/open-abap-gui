@@ -1,5 +1,21 @@
 import {test, expect, dispatch, expectFramesClearOfTheirTitles} from "../fixtures.mjs";
 
+test("SE38 offers registered reports and reads their repository source", async ({page, host}) => {
+  await page.goto(`${host.baseUrl}/transaction?tcode=SE38`);
+  const program = page.locator('input[name="P_PROGRAM"]');
+  await program.press("F4");
+  const help = page.getByRole("dialog", {name: "Value help", exact: true});
+  await help.getByRole("option", {name: "ZGG_EX_001", exact: true}).press("Enter");
+  await expect(help).toBeHidden();
+  await expect(program).toHaveValue("ZGG_EX_001");
+  await page.getByRole("button", {name: "Display", exact: true}).click();
+  await expect(page.getByRole("textbox", {name: "Text editor"})).toHaveValue(/REPORT zgg_ex_001\.[\s\S]*WRITE 'hello world'\./);
+  await page.keyboard.press("F3");
+  await expect(program).toHaveValue("ZGG_EX_001");
+  await page.getByRole("button", {name: "Execute (F8)", exact: true}).click();
+  await expect(page.getByText("hello world", {exact: true})).toBeVisible();
+});
+
 test("SE38 displays source and executes through the report runtime", async ({page, host}) => {
   const response = await page.goto(`${host.baseUrl}/transaction?tcode=SE38`);
   expect(response?.status()).toBe(200);

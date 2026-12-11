@@ -331,7 +331,7 @@ CLASS zcl_gg_se11 IMPLEMENTATION.
   METHOD zif_gg_dynpro_v1~process_output_module.
     io_session->get_dialog( )->set_status( VALUE #(
       status       = 'SE11'
-      active_ucomm = VALUE #( ( 'DISPLAY' ) ( 'CHANGE' ) ( 'CREATE' ) ( 'CONTENTS' ) ) ) ).
+      active_ucomm = VALUE #( ( 'BACK' ) ( 'DISPLAY' ) ( 'CHANGE' ) ( 'CREATE' ) ( 'CONTENTS' ) ) ) ).
     ct_states[ name = 'PB_CHANGE' ]-enabled = abap_false.
     ct_states[ name = 'PB_CHANGE_DETAILS' ]-enabled = abap_false.
     ct_states[ name = 'PB_CREATE' ]-enabled = abap_false.
@@ -372,7 +372,22 @@ CLASS zcl_gg_se11 IMPLEMENTATION.
           text = 'Table contents are only available for tables.' ) ).
         RETURN.
       ENDIF.
-      io_session->get_navigation( )->leave_to_transaction( VALUE #( tcode = 'SE16' ) ).
+      DATA(lv_table) = value_of(
+        it_values = ct_values
+        iv_name   = 'O_TAB_NAME' ).
+      DATA(lo_data) = NEW zcl_gg_system_table_data( ).
+      DATA(lt_tables) = lo_data->zif_gg_table_data_service_v1~get_table_names( ).
+      IF NOT line_exists( lt_tables[ table_line = lv_table ] ).
+        io_session->message( VALUE #(
+          type = zif_gg_session_types_v1=>message_type_error
+          text = |Table contents for { lv_table } are unavailable in the Data Browser.| ) ).
+        RETURN.
+      ENDIF.
+      io_session->get_navigation( )->call_transaction(
+        is_call         = VALUE #( tcode          = 'SE16'
+                                   initial_values = VALUE #( ( name = 'P_TABLE' value = lv_table ) )
+                                   initial_ucomm  = 'DRILLDOWN' )
+        is_continuation = VALUE #( ) ).
       RETURN.
     ENDIF.
     IF is_context-screen = screen_chooser AND is_context-ucomm = 'DISPLAY'.

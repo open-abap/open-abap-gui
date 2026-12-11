@@ -15,6 +15,7 @@ CLASS zcl_gg_se16 DEFINITION PUBLIC FINAL CREATE PUBLIC.
     CONSTANTS result_base TYPE i VALUE 200.
     CONSTANTS screen_step TYPE i VALUE 10.
     CONSTANTS default_max_rows TYPE string VALUE '100'.
+    DATA mv_drilldown TYPE abap_bool.
 
     METHODS put_value
       IMPORTING
@@ -329,7 +330,7 @@ CLASS zcl_gg_se16 IMPLEMENTATION.
 
     io_session->get_dialog( )->set_status( VALUE #(
       status       = 'SE16'
-      active_ucomm = VALUE #( ( 'SELECTION' ) ( 'EXECUTE' ) ( 'CHANGE' ) ) ) ).
+      active_ucomm = VALUE #( ( 'BACK' ) ( 'SELECTION' ) ( 'EXECUTE' ) ( 'CHANGE' ) ( 'DRILLDOWN' ) ) ) ).
     put_value( EXPORTING iv_name = 'P_CAPABILITY'
                          iv_value = ls_capabilities-explanation CHANGING ct_values = ct_values ).
     LOOP AT permitted_tables( ) INTO DATA(lv_table).
@@ -418,6 +419,8 @@ CLASS zcl_gg_se16 IMPLEMENTATION.
       lv_index = index_of_screen( is_context-screen ).
       IF lv_index > 0 AND is_context-screen = result_screen( lv_index ).
         io_session->get_dialog( )->set_next_screen( criteria_screen( lv_index ) ).
+      ELSEIF mv_drilldown = abap_true.
+        io_session->get_navigation( )->leave_program( ).
       ELSE.
         io_session->get_dialog( )->set_next_screen( screen_table_name ).
       ENDIF.
@@ -430,7 +433,8 @@ CLASS zcl_gg_se16 IMPLEMENTATION.
         text = 'This display-only Data Browser does not provide table mutation.' ) ).
       RETURN.
     ENDIF.
-    IF is_context-screen = screen_table_name AND is_context-ucomm = 'SELECTION'.
+    IF is_context-screen = screen_table_name
+        AND ( is_context-ucomm = 'SELECTION' OR is_context-ucomm = 'DRILLDOWN' ).
       lv_table = value_of( it_values = ct_values
                            iv_name   = 'P_TABLE' ).
       lv_index = index_of_table( lv_table ).
@@ -441,6 +445,7 @@ CLASS zcl_gg_se16 IMPLEMENTATION.
           field = 'P_TABLE' ) ).
         RETURN.
       ENDIF.
+      mv_drilldown = xsdbool( is_context-ucomm = 'DRILLDOWN' ).
       io_session->get_dialog( )->set_next_screen( criteria_screen( lv_index ) ).
       io_session->get_dialog( )->leave_screen( ).
       RETURN.

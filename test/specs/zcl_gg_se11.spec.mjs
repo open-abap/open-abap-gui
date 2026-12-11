@@ -31,6 +31,24 @@ test("SE11 displays Dictionary metadata and links table contents", async ({page,
   await expect(page.getByRole("button", {name: "Change", exact: true})).toBeDisabled();
 });
 
+test("SE11 opens SE16 criteria and Back restores the same Dictionary detail", async ({page, host}) => {
+  await page.goto(`${host.baseUrl}/transaction?tcode=SE11`);
+  await page.locator('input[name="P_TABLE"]').fill("ZSFLIGHT");
+  await page.getByRole("button", {name: "Display", exact: true}).click();
+  await page.getByRole("button", {name: "Table Contents", exact: true}).click();
+  await expect(page.locator('[data-screen="0150"]')).toBeVisible();
+  await expect(page.getByText("CARRID - Airline carrier ID", {exact: true})).toBeVisible();
+  await page.getByRole("button", {name: "Execute", exact: true}).click();
+  await expect(page.getByText("New York", {exact: true})).toBeVisible();
+  await page.keyboard.press("F3");
+  await expect(page.locator('[data-screen="0150"]')).toBeVisible();
+  await page.keyboard.press("F3");
+  await expect(page.getByText("Airline carrier ID", {exact: true})).toBeVisible();
+  await expect(page.getByRole("button", {name: "Table Contents", exact: true})).toBeVisible();
+  await page.keyboard.press("F3");
+  await expect(page.locator('input[name="P_TABLE"]')).toHaveValue("ZSFLIGHT");
+});
+
 test("SE11 resolves a data type to a data element or a table type", async ({page, host}) => {
   const response = await page.goto(`${host.baseUrl}/transaction?tcode=SE11`);
   expect(response?.status()).toBe(200);

@@ -192,7 +192,8 @@ CLASS zcl_gg_se38 IMPLEMENTATION.
 
     io_session->get_dialog( )->set_status( VALUE #(
       status       = 'SE38'
-      active_ucomm = VALUE #( ( 'DISPLAY' ) ( 'EXECUTE' ) ( 'CHANGE' ) ( 'CREATE' ) ( 'SYNTAX' ) ( 'SAVE' ) ( 'ACTIVATE' ) ( 'DEBUG' ) ( 'ATTRIBUTES' ) ( 'DOCUMENTATION' ) ( 'TEXT_ELEMENTS' ) ) ) ).
+      active_ucomm = VALUE #( ( 'BACK' ) ( 'DISPLAY' ) ( 'EXECUTE' ) ( 'CHANGE' ) ( 'CREATE' ) ( 'SYNTAX' )
+                              ( 'SAVE' ) ( 'ACTIVATE' ) ( 'DEBUG' ) ( 'ATTRIBUTES' ) ( 'DOCUMENTATION' ) ( 'TEXT_ELEMENTS' ) ) ) ).
     put_value( EXPORTING iv_name = 'P_CAPABILITY'
                          iv_value = ls_capabilities-explanation CHANGING ct_values = ct_values ).
     ct_states[ name = 'PB_CHANGE' ]-enabled = abap_false.
@@ -326,9 +327,16 @@ CLASS zcl_gg_se38 IMPLEMENTATION.
       RETURN.
     ENDIF.
     IF is_context-ucomm = 'DISPLAY'.
+      lv_screen = selected_subobject( ct_values ).
+      IF lv_screen = screen_source AND ls_program-source_lines IS INITIAL.
+        io_session->message( VALUE #(
+          type  = zif_gg_session_types_v1=>message_type_error
+          text  = |Source is unavailable for program { ls_program-program }.|
+          field = 'P_PROGRAM' ) ).
+        RETURN.
+      ENDIF.
       put_program( EXPORTING is_program = ls_program
                    CHANGING  ct_values  = ct_values ).
-      lv_screen = selected_subobject( ct_values ).
       io_session->get_dialog( )->set_next_screen( lv_screen ).
       io_session->get_dialog( )->leave_screen( ).
       RETURN.
