@@ -81,6 +81,9 @@ CLASS zcl_gg_http_router DEFINITION PUBLIC FINAL CREATE PUBLIC.
     CLASS-DATA ms_response TYPE ty_response.
 * The route of the request in progress: its path below the service's node.
     CLASS-DATA mv_path TYPE string.
+* The program whose page the response shows; its view is kept apart from
+* other programs' in a host without the shell.
+    CLASS-DATA mv_page_session TYPE string.
 
     CLASS-METHODS header
       IMPORTING
@@ -260,7 +263,8 @@ CLASS zcl_gg_http_router IMPLEMENTATION.
 
   METHOD headers.
     rt_names = VALUE #( ( `~path` ) ( `~path_info` ) ( `~script_name` ) ( `~request_uri` )
-                        ( `content-type` ) ( `sec-fetch-mode` ) ( `x-gg-window` ) ( `x-gg-resume` ) ( `x-gg-preview` ) ).
+                        ( `content-type` ) ( `sec-fetch-mode` ) ( `x-gg-window` ) ( `x-gg-resume` ) ( `x-gg-preview` )
+                        ( `x-gg-page` ) ).
   ENDMETHOD.
 
   METHOD header.
@@ -288,7 +292,7 @@ CLASS zcl_gg_http_router IMPLEMENTATION.
 
   METHOD handle.
     ms_request = is_request.
-    CLEAR ms_response.
+    CLEAR: ms_response, mv_page_session.
     mount( ).
 * The host's own transaction errors show their message. Any other exception
 * is one no program handled, and the request is answered with its
@@ -304,8 +308,11 @@ CLASS zcl_gg_http_router IMPLEMENTATION.
           IF is_shell_request( ) = abap_false.
             DATA(lv_window) = window_of_request( ).
             IF lv_window = zcl_gg_host_windows=>c_new_window.
+              lv_window = zcl_gg_host_windows=>open( iv_own_shell = abap_true ).
+              zcl_gg_host_windows=>claim( iv_window = lv_window
+                                          iv_page   = header( 'x-gg-page' ) ).
               set_header( iv_name  = 'x-gg-window'
-                          iv_value = zcl_gg_host_windows=>open( iv_own_shell = abap_true ) ).
+                          iv_value = lv_window ).
             ELSE.
               zcl_gg_host_windows=>enter( lv_window ).
             ENDIF.
@@ -346,7 +353,8 @@ CLASS zcl_gg_http_router IMPLEMENTATION.
     ENDIF.
     IF ms_request-method = 'POST' AND header( 'x-gg-window' ) IS NOT INITIAL.
       zcl_gg_host_windows=>suspend_shell( iv_key    = lv_key
-                                          iv_window = lv_window ).
+                                          iv_window = lv_window
+                                          iv_page   = header( 'x-gg-page' ) ).
       send_empty( iv_status = 204 ).
       RETURN.
     ENDIF.
@@ -356,7 +364,8 @@ CLASS zcl_gg_http_router IMPLEMENTATION.
     ENDIF.
     DATA(ls_view) = zcl_gg_host_windows=>resume_view(
       iv_key    = lv_key
-      iv_window = lv_window ).
+      iv_window = lv_window
+      iv_page   = header( 'x-gg-page' ) ).
     IF ls_view IS INITIAL.
       IF header( 'sec-fetch-mode' ) = 'navigate'.
         set_header( iv_name  = 'location'
@@ -1341,6 +1350,7 @@ CLASS zcl_gg_http_router IMPLEMENTATION.
         set_header( iv_name  = 'x-gg-transaction'
                     iv_value = lv_tcode ).
       ENDIF.
+      mv_page_session = is_response-session_id.
       send_html( iv_html = is_response-html ).
     ELSEIF is_response-error CS 'Stale'.
       send_error(
@@ -1505,9 +1515,13 @@ CLASS zcl_gg_http_router IMPLEMENTATION.
       IF lv_browser_post = abap_true
           OR ( header( 'x-gg-window' ) IS NOT INITIAL AND header( 'x-gg-preview' ) IS INITIAL ).
         DATA(lv_tcode) = VALUE string( ms_response-headers[ name = 'x-gg-transaction' ]-value OPTIONAL ).
+* The browser tabs of a host without the shell share the first window; each
+* program there has a view of its own, so one tab's reload never shows
+* another tab's screen, nor the screen of a program that has ended.
         DATA(ls_view) = zcl_gg_host_windows=>save_view(
-          iv_html  = lv_html
-          iv_tcode = lv_tcode ).
+          iv_html    = lv_html
+          iv_tcode   = lv_tcode
+          iv_session = COND #( WHEN lv_browser_post = abap_true THEN mv_page_session ) ).
         IF ls_view-key IS NOT INITIAL.
           set_header( iv_name  = 'x-gg-resume'
                       iv_value = ls_view-key ).

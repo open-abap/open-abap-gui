@@ -68,6 +68,13 @@ CLASS zcl_gg_host_runtime DEFINITION PUBLIC FINAL CREATE PUBLIC.
       RETURNING
         VALUE(rv_tcode) TYPE string.
 
+* Whether the program of the session still runs.
+    CLASS-METHODS is_running
+      IMPORTING
+        iv_session_id     TYPE string
+      RETURNING
+        VALUE(rv_running) TYPE abap_bool.
+
 * The GUI session a running program belongs to; initial for one not running.
     CLASS-METHODS window_of
       IMPORTING
@@ -1469,6 +1476,11 @@ CLASS zcl_gg_host_runtime IMPLEMENTATION.
     IF sy-subrc = 0.
       rv_tcode = ls_session-tcode.
     ENDIF.
+  ENDMETHOD.
+
+  METHOD is_running.
+    rv_running = xsdbool( iv_session_id IS NOT INITIAL
+                          AND line_exists( mt_sessions[ session_id = iv_session_id ] ) ).
   ENDMETHOD.
 
   METHOD window_of.

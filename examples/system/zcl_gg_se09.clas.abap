@@ -115,8 +115,8 @@ CLASS zcl_gg_se09 IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD zif_gg_dynpro_v1~initialization.
-    put_value( EXPORTING iv_name = 'P_OWNER'
-                         iv_value = 'DEVELOPER' CHANGING ct_values = ct_values ).
+* No owner preset: Display filters on it, and a request number typed in shows
+* whoever owns it.
     put_value( EXPORTING iv_name = 'P_TYPE'
                          iv_value = 'ALL' CHANGING ct_values = ct_values ).
     put_value( EXPORTING iv_name = 'P_STATUS'

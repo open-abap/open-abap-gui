@@ -142,6 +142,9 @@ CLASS zcl_gg_shell IMPLEMENTATION.
       'var COMMAND_FORM = "wb-command-transaction";' && ` ` &&
       'var COLLAPSED_KEY = "open-abap-gui.rail-collapsed";' && ` ` &&
       'var RESUME_KEY = "open-abap-gui.sessions:" + BASE;' && ` ` &&
+      '/* Names this page to the host, which ignores the suspension a page sends once' && ` ` &&
+      'a newer page, as the one of a reload, has resumed the shell. */' && ` ` &&
+      'var PAGE = Date.now().toString(36) + Math.random().toString(36).slice(2);' && ` ` &&
       'var shell = document.getElementById("gg-shell");' && ` ` &&
       'var list = document.getElementById("gg-rail-list");' && ` ` &&
       'var frames = document.getElementById("gg-frames");' && ` ` &&
@@ -224,7 +227,7 @@ CLASS zcl_gg_shell IMPLEMENTATION.
       '}' && ` ` &&
       'init = init || {};' && ` ` &&
       'var method = String(init.method || "GET").toUpperCase();' && ` ` &&
-      'var sent = fetch(value, {method: method, body: init.body, headers: {"x-gg-window": session.window}});' && ` ` &&
+      'var sent = fetch(value, {method: method, body: init.body, headers: {"x-gg-window": session.window, "x-gg-page": PAGE}});' && ` ` &&
       'if (session.window === NEW_WINDOW) {' && ` ` &&
       'session.opening = sent.then(function (response) {' && ` ` &&
       'session.window = response.headers.get("x-gg-window") || NEW_WINDOW;' && ` ` &&
@@ -261,7 +264,7 @@ CLASS zcl_gg_shell IMPLEMENTATION.
       '/* The host opened the window already; end it there as well, or the host counts' && ` ` &&
       'a session the rail does not show, and lets the last one shown end. */' && ` `.
     rv_text = rv_text &&
-      'fetch(BASE + "/transaction", {method: "POST", headers: {"x-gg-window": created.window},' && ` ` &&
+      'fetch(BASE + "/transaction", {method: "POST", headers: {"x-gg-window": created.window, "x-gg-page": PAGE},' && ` ` &&
       'body: new URLSearchParams({session: "end"})}).catch(function () {' && ` ` &&
       'return undefined;' && ` ` &&
       '});' && ` ` &&
@@ -554,7 +557,8 @@ CLASS zcl_gg_shell IMPLEMENTATION.
       'window.addEventListener("popstate", function (event) {' && ` ` &&
       'if (location.hash === currentHash && !(event.state && event.state.ggBack)) {' && ` ` &&
       'var back = backButton();' && ` ` &&
-      'if (back) { back.click(); }' && ` ` &&
+      '/* A screen without Back left the entry rememberBack pushed: go past it. */' && ` ` &&
+      'if (back) { back.click(); } else { history.back(); }' && ` ` &&
       '}' && ` ` &&
       '});' && ` ` &&
       'function draftFields(doc) {' && ` ` &&
@@ -582,7 +586,15 @@ CLASS zcl_gg_shell IMPLEMENTATION.
       '}' && ` ` &&
       'window.addEventListener("pagehide", function () {' && ` ` &&
       'var named = sessions.find(function (session) { return session.resume; });' && ` ` &&
-      'if (!named) { return; }' && ` ` &&
+      '/* With no screen to resume, as after an error page, the host ends the shell now. */' && ` ` &&
+      'if (!named) {' && ` ` &&
+      'var opened = sessions.find(function (session) { return session.window !== NEW_WINDOW; });' && ` ` &&
+      'if (opened) {' && ` ` &&
+      'fetch(BASE + "/transaction", {method: "POST", keepalive: true, headers: {"x-gg-window": opened.window, "x-gg-page": PAGE},' && ` ` &&
+      'body: new URLSearchParams({session: "close"})}).catch(function () {});' && ` ` &&
+      '}' && ` ` &&
+      'return;' && ` ` &&
+      '}' && ` ` &&
       'try {' && ` ` &&
       'sessionStorage.setItem(RESUME_KEY, JSON.stringify({hash: location.hash, active: active && active.window,' && ` ` &&
       'sessions: sessions.map(function (session) {' && ` ` &&
@@ -590,7 +602,7 @@ CLASS zcl_gg_shell IMPLEMENTATION.
       '})}));' && ` ` &&
       '} catch (error) { /* Storage may be disabled or full. */ }' && ` ` &&
       'fetch(BASE + "/current", {method: "POST", keepalive: true,' && ` ` &&
-      'headers: {"x-gg-window": named.window, "x-gg-resume": named.resume}}).catch(function () {});' && ` ` &&
+      'headers: {"x-gg-window": named.window, "x-gg-resume": named.resume, "x-gg-page": PAGE}}).catch(function () {});' && ` ` &&
       '});' && ` `.
     rv_text = rv_text &&
       'function savedShell() {' && ` ` &&
@@ -603,7 +615,7 @@ CLASS zcl_gg_shell IMPLEMENTATION.
       '} catch (error) { return null; }' && ` ` &&
       '}' && ` ` &&
       'function restore(session, entry) {' && ` ` &&
-      'return fetch(BASE + "/current", {headers: {"x-gg-window": entry.window, "x-gg-resume": entry.resume || ""}})' && ` ` &&
+      'return fetch(BASE + "/current", {headers: {"x-gg-window": entry.window, "x-gg-resume": entry.resume || "", "x-gg-page": PAGE}})' && ` ` &&
       '.then(function (response) {' && ` ` &&
       'if (!response.ok) { throw new Error("Session expired"); }' && ` ` &&
       'return write(session, response).then(function () { applyDraft(session, entry.draft); });' && ` ` &&

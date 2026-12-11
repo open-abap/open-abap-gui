@@ -14,13 +14,18 @@ before the request runs, like the roll area in SAP.
 - Each shell or browser tab has an id the host never uses again, and the
   last session of a shell stays open. The shell can reload its live screens
   by presenting its resume keys. The server keeps suspended sessions for
-  five minutes and expires them on subsequent requests. A shell in the
+  five minutes and expires them on subsequent requests. Each shell page names
+  itself, and a reloaded page that resumes the shell takes it over, so the
+  suspension the old page sends late is ignored. A shell with no screen to
+  resume, as after an error page, ends its sessions when it goes. A shell in the
   standalone preview starts afresh on reload because its runtime lives in
   the reloaded document.
 - Browser Back in the shell invokes the active transaction's Back action
   while it is available. The HTTP host redirects ordinary browser form
   submissions to a GET view so reloading a result can display the live
-  screen without reposting its action.
+  screen without reposting its action. Without the shell all browser tabs
+  share the first session, so each program keeps a view of its own, which
+  goes when the program ends.
 - Programs started in a session end with it.
 - The rail lists each session under the transaction on screen, which the host
   names in the `x-gg-transaction` header; the shell never guesses it from the

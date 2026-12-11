@@ -11,6 +11,8 @@ CLASS ltcl_windows DEFINITION FINAL FOR TESTING DURATION SHORT RISK LEVEL HARMLE
     METHODS script_names_the_window FOR TESTING.
     METHODS shell_ids_are_not_reused FOR TESTING.
     METHODS ends_the_whole_shell FOR TESTING.
+    METHODS keeps_one_view_per_window FOR TESTING.
+    METHODS drops_views_of_ended_programs FOR TESTING.
 
 ENDCLASS.
 
@@ -128,6 +130,40 @@ CLASS ltcl_windows IMPLEMENTATION.
     cl_abap_unit_assert=>assert_equals(
       act = zcl_gg_host_windows=>count( )
       exp = 1 ).
+  ENDMETHOD.
+
+* A shell's window keeps one view: its key stays while its pages change, and
+* only its own window resumes it.
+  METHOD keeps_one_view_per_window.
+    DATA(lv_window) = zcl_gg_host_windows=>open( iv_own_shell = abap_true ).
+    DATA(ls_first) = zcl_gg_host_windows=>save_view( iv_html  = `<p>first</p>`
+                                                     iv_tcode = `SE16` ).
+    DATA(ls_second) = zcl_gg_host_windows=>save_view( iv_html  = `<p>second</p>`
+                                                      iv_tcode = `SE16` ).
+    cl_abap_unit_assert=>assert_not_initial( ls_first-key ).
+    cl_abap_unit_assert=>assert_equals( act = ls_second-key
+                                        exp = ls_first-key ).
+    cl_abap_unit_assert=>assert_equals( act = ls_second-step
+                                        exp = 2 ).
+    cl_abap_unit_assert=>assert_equals(
+      act = zcl_gg_host_windows=>resume_view( iv_key    = ls_first-key
+                                              iv_window = lv_window )-html
+      exp = `<p>second</p>` ).
+    DATA(lv_other) = zcl_gg_host_windows=>open( iv_own_shell = abap_true ).
+    cl_abap_unit_assert=>assert_initial(
+      act = zcl_gg_host_windows=>resume_view( iv_key    = ls_first-key
+                                              iv_window = lv_other ) ).
+  ENDMETHOD.
+
+* The view of a program that no longer runs is not shown again.
+  METHOD drops_views_of_ended_programs.
+    zcl_gg_host_windows=>enter( `W0` ).
+    DATA(ls_view) = zcl_gg_host_windows=>save_view( iv_html    = `<p>ended</p>`
+                                                    iv_tcode   = `SE16`
+                                                    iv_session = `NOT_RUNNING` ).
+    cl_abap_unit_assert=>assert_initial(
+      act = zcl_gg_host_windows=>resume_view( iv_key    = ls_view-key
+                                              iv_window = `W0` ) ).
   ENDMETHOD.
 
 * The name a request sends goes into the page script, so only a plain name is

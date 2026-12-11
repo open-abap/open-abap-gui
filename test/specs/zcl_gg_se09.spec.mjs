@@ -36,3 +36,14 @@ test("SE09 applies transport filters to F4 and Display", async ({page, host}) =>
   await expect(page.locator('[data-screen="0100"]')).toBeVisible();
   await expect(page.getByRole("alert")).toContainText("does not match the selected filters");
 });
+
+test("SE09 displays a request of another owner without editing the filters", async ({page, host}) => {
+  await page.goto(`${host.baseUrl}/transaction?tcode=SE09`);
+  await expect(page.locator('[name="P_OWNER"]')).toHaveValue("");
+  await page.locator('[name="P_REQUEST"]').press("F4");
+  const help = page.getByRole("dialog", {name: "Value help", exact: true});
+  await help.getByRole("option", {name: "DEVKD00001"}).press("Enter");
+  await expect(page.locator('[name="P_REQUEST"]')).toHaveValue("DEVKD00001");
+  await page.getByRole("button", {name: "Display", exact: true}).click();
+  await expect(page.locator('[data-screen="0200"]')).toHaveCount(1);
+});

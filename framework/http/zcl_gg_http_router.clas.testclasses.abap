@@ -17,6 +17,7 @@ CLASS ltcl_mount DEFINITION FINAL FOR TESTING DURATION SHORT RISK LEVEL HARMLESS
         iv_uri         TYPE string OPTIONAL
         iv_window      TYPE string OPTIONAL
         it_fields      TYPE zcl_gg_http_router=>ty_fields OPTIONAL
+        it_headers     TYPE zcl_gg_http_router=>ty_fields OPTIONAL
       RETURNING
         VALUE(rv_html) TYPE string.
     METHODS response_header
@@ -39,6 +40,7 @@ CLASS ltcl_mount DEFINITION FINAL FOR TESTING DURATION SHORT RISK LEVEL HARMLESS
     METHODS transaction_below_a_node FOR TESTING.
     METHODS command_error_keeps_screen FOR TESTING.
     METHODS headers_are_lower_case FOR TESTING.
+    METHODS browser_tabs_keep_own_views FOR TESTING.
 
 ENDCLASS.
 
@@ -74,6 +76,7 @@ CLASS ltcl_mount IMPLEMENTATION.
     IF iv_window IS NOT INITIAL.
       APPEND VALUE #( name = 'x-gg-window' value = iv_window ) TO ls_request-headers.
     ENDIF.
+    APPEND LINES OF it_headers TO ls_request-headers.
 
     ms_response = zcl_gg_http_router=>handle( ls_request ).
     rv_html = ms_response-body.
@@ -208,6 +211,61 @@ CLASS ltcl_mount IMPLEMENTATION.
 
 * A command the command field cannot carry out answers with the running
 * program's page and the error in the status bar, not with the workbench.
+* Without the shell every browser tab shows the first window. A tab's reload
+* shows its own program, never the one another tab posted to last, and no
+* program that has ended.
+  METHOD browser_tabs_keep_own_views.
+    DATA lt_sessions TYPE string_table.
+    DATA lt_keys TYPE string_table.
+    DATA lv_session TYPE string.
+    DATA lv_page TYPE string.
+    DATA lv_key TYPE string.
+
+    DO 2 TIMES.
+      DATA(lv_html) = run( iv_path   = '/transaction'
+                           iv_info   = '/transaction'
+                           iv_query  = 'tcode=ZGG_EX_001'
+                           it_fields = VALUE #( ( name = 'tcode' value = 'ZGG_EX_001' ) ) ).
+      FIND FIRST OCCURRENCE OF REGEX 'data-session-id="([^"]+)"' IN lv_html SUBMATCHES lv_session.
+      FIND FIRST OCCURRENCE OF REGEX 'data-page-id="([^"]+)"' IN lv_html SUBMATCHES lv_page.
+      cl_abap_unit_assert=>assert_not_initial( lv_session ).
+      run( iv_method  = 'POST'
+           iv_path    = '/dispatch'
+           iv_info    = '/dispatch'
+           it_fields  = VALUE #( ( name = 'session_id' value = lv_session )
+                                 ( name = 'page_id' value = lv_page )
+                                 ( name = 'action' value = zif_gg_host_html_v1=>action_submit ) )
+           it_headers = VALUE #( ( name = 'sec-fetch-mode' value = 'navigate' ) ) ).
+      cl_abap_unit_assert=>assert_equals( act = ms_response-status
+                                          exp = 303 ).
+      FIND FIRST OCCURRENCE OF REGEX 'gg_key=([0-9A-Za-z]+)' IN response_header( 'location' ) SUBMATCHES lv_key.
+      cl_abap_unit_assert=>assert_not_initial( lv_key ).
+      APPEND lv_session TO lt_sessions.
+      APPEND lv_key TO lt_keys.
+    ENDDO.
+    cl_abap_unit_assert=>assert_differs( act = lt_keys[ 2 ]
+                                         exp = lt_keys[ 1 ] ).
+
+    LOOP AT lt_keys INTO lv_key.
+      lv_session = lt_sessions[ sy-tabix ].
+      lv_html = run( iv_path   = '/current'
+                     iv_info   = '/current'
+                     it_fields = VALUE #( ( name = 'gg_window' value = zcl_gg_host_windows=>c_first_window )
+                                          ( name = 'gg_key' value = lv_key ) ) ).
+      cl_abap_unit_assert=>assert_equals( act = ms_response-status
+                                          exp = 200 ).
+      cl_abap_unit_assert=>assert_true( act = xsdbool( lv_html CS |data-session-id="{ lv_session }"| ) ).
+    ENDLOOP.
+
+    zcl_gg_host_runtime=>close( lt_sessions[ 1 ] ).
+    run( iv_path   = '/current'
+         iv_info   = '/current'
+         it_fields = VALUE #( ( name = 'gg_window' value = zcl_gg_host_windows=>c_first_window )
+                              ( name = 'gg_key' value = lt_keys[ 1 ] ) ) ).
+    cl_abap_unit_assert=>assert_equals( act = ms_response-status
+                                        exp = 404 ).
+  ENDMETHOD.
+
   METHOD command_error_keeps_screen.
     DATA lv_window TYPE string.
     DATA lv_session TYPE string.
