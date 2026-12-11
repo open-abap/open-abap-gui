@@ -672,6 +672,8 @@ CLASS zcl_gg_host_html IMPLEMENTATION.
     rv_html = rv_html && |.gg-value-help-modal .gg-value-help-close:hover,.gg-value-help-modal .gg-value-help-close:focus\{border-color:#86a9cc;background:#d9e8f7;color:#123b64;outline:0;\}|.
     rv_html = rv_html && |.gg-value-help-modal .gg-value-help-close .wb-icon\{width:17px;height:17px;\}|.
     rv_html = rv_html && |.gg-value-help-status\{display:flex;min-height:0;overflow:hidden;\}|.
+    rv_html = rv_html && |.gg-value-help-search\{display:grid;gap:4px;padding:8px 14px;\}|.
+    rv_html = rv_html && |.gg-value-help-search input\{box-sizing:border-box;width:100%;padding:5px 8px;\}|.
     rv_html = rv_html && |.gg-value-help\{margin:0;padding:12px 14px;overflow:auto;background:#f8fbfe;\}|.
     rv_html = rv_html && |.gg-value-help ul\{display:grid;gap:6px;margin:0;padding:0;list-style:none;\}|.
     rv_html = rv_html && |.gg-value-help li\{padding:9px 10px;border:1px solid #c6d6e5;border-radius:3px;background:#fff;color:#1d456c;line-height:1.3;box-shadow:0 1px 1px rgba(34,67,102,.06);overflow-wrap:anywhere;\}|.

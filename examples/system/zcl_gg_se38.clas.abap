@@ -96,6 +96,7 @@ CLASS zcl_gg_se38 IMPLEMENTATION.
                                           data_type   = VALUE #( typ = 'C' length = 40 )
                                           search_help = 'ABAP_PROGRAM'
                                           value_help  = abap_true
+                                          filter_help = abap_true
                                           required    = abap_true
                                           uppercase   = abap_true ) ).
     io_builder->add_box( VALUE #( control = VALUE #( name = 'B_SUBOBJECT' position = VALUE #( row = 58 column = 18 width = 420 height = 190 ) ) text = 'Subobjects' ) ).

@@ -51,4 +51,29 @@ test("SE16 keeps criteria after a typed validation error", async ({page, host}) 
   await expect(page.locator('[data-screen="0150"]')).toHaveCount(1);
   await expect(page.getByRole("alert")).toContainText("CONNID is a NUMC field and only accepts digits.");
   await expect(page.locator('input[name="P_T1_LOW2"]')).toHaveValue("AB");
+  await expect(page.locator('input[name="P_T1_LOW2"]')).toHaveAttribute("aria-invalid", "true");
+  await expect(page.locator('input[name="P_T1_MAX"]')).not.toHaveAttribute("aria-invalid");
+});
+
+test("SE16 compares price ranges numerically and accepts formatted dates", async ({page, host}) => {
+  await page.goto(`${host.baseUrl}/transaction?tcode=SE16`);
+  await page.getByRole("button", {name: "Table Contents", exact: true}).click();
+  await page.locator('[name="P_T1_OP4"]').selectOption("BT");
+  await page.locator('[name="P_T1_LOW4"]').fill("42.50");
+  await page.locator('[name="P_T1_HIGH4"]').fill("123.45");
+  await page.getByRole("button", {name: "Execute", exact: true}).click();
+  await expect(page.getByText("Chicago", {exact: true})).toBeVisible();
+  await expect(page.getByText("Munich", {exact: true})).toBeVisible();
+  await expect(page.getByText("Singapore", {exact: true})).toHaveCount(0);
+  await page.keyboard.press("F3");
+  const date = page.locator('[name="P_T1_LOW3"]');
+  await date.fill("2026-02-30");
+  await page.getByRole("button", {name: "Execute", exact: true}).click();
+  await expect(page.getByRole("alert")).toContainText("Enter a valid date for FLDATE");
+  await expect(date).toHaveAttribute("aria-invalid", "true");
+  await expect(page.locator('[name="P_T1_LOW4"]')).toBeEditable();
+  await date.fill("2026-01-15");
+  await page.getByRole("button", {name: "Execute", exact: true}).click();
+  await expect(page.getByText("Chicago", {exact: true})).toBeVisible();
+  await expect(page.getByText("Munich", {exact: true})).toHaveCount(0);
 });

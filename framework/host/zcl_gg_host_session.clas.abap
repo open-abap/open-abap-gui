@@ -347,13 +347,14 @@ CLASS zcl_gg_host_session IMPLEMENTATION.
         AND ls_message-type <> zif_gg_session_types_v1=>message_type_success
         AND mv_processor = zif_gg_session_types_v1=>processor_dynpro
         AND mv_event = 'PROCESS AFTER INPUT'.
-* The fields of the FIELD statement or CHAIN stay ready for input and
-* the cursor goes to the first one; after a module of its own none do.
+* The fields of the FIELD statement or CHAIN stay ready for input.
+* Put the field named by the message first so it receives the cursor.
       mv_error_raised = abap_true.
       mt_error_fields = mt_field_context.
-* A message that names its field checks that field, like FIELD does.
-      IF mt_error_fields IS INITIAL AND ls_message-field IS NOT INITIAL.
-        APPEND ls_message-field TO mt_error_fields.
+      IF ls_message-field IS NOT INITIAL
+          AND ( mt_error_fields IS INITIAL OR line_exists( mt_error_fields[ table_line = ls_message-field ] ) ).
+        DELETE mt_error_fields WHERE table_line = ls_message-field.
+        INSERT CONV string( ls_message-field ) INTO mt_error_fields INDEX 1.
       ENDIF.
       IF ls_message-field IS INITIAL.
         ls_message-field = VALUE #( mt_field_context[ 1 ] OPTIONAL ).

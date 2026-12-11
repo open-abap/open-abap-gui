@@ -11,6 +11,35 @@ CLASS zcl_gg_system_table_data DEFINITION PUBLIC FINAL CREATE PUBLIC.
     CONSTANTS max_rows TYPE i VALUE 100.
 
   PRIVATE SECTION.
+    TYPES: BEGIN OF ty_criteria_error,
+             text     TYPE string,
+             position TYPE i,
+             input    TYPE string,
+           END OF ty_criteria_error.
+    METHODS criteria_error
+      IMPORTING
+        is_criteria     TYPE zif_gg_system_types_v1=>ty_table_criteria
+        it_fields       TYPE zif_gg_system_types_v1=>ty_ddic_fields
+      RETURNING
+        VALUE(rs_error) TYPE ty_criteria_error.
+    METHODS bound_error
+      IMPORTING
+        is_field        TYPE zif_gg_system_types_v1=>ty_ddic_field
+        iv_value        TYPE string
+      RETURNING
+        VALUE(rv_error) TYPE string.
+    METHODS date_key
+      IMPORTING
+        iv_value       TYPE string
+      RETURNING
+        VALUE(rv_date) TYPE string.
+    METHODS compare
+      IMPORTING
+        iv_type         TYPE string
+        iv_left         TYPE string
+        iv_right        TYPE string
+      RETURNING
+        VALUE(rv_order) TYPE i.
     METHODS fixed_values
       IMPORTING
         iv_data_element  TYPE string
@@ -30,6 +59,7 @@ CLASS zcl_gg_system_table_data DEFINITION PUBLIC FINAL CREATE PUBLIC.
     METHODS matches
       IMPORTING
         is_criterion    TYPE zif_gg_system_types_v1=>ty_table_criterion
+        iv_type         TYPE string
         iv_value        TYPE string
       RETURNING
         VALUE(rv_match) TYPE abap_bool.
@@ -144,60 +174,139 @@ CLASS zcl_gg_system_table_data IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD zif_gg_table_data_service_v1~validate.
-    DATA lt_fields TYPE zif_gg_system_types_v1=>ty_ddic_fields.
-    DATA lt_names TYPE string_table.
-    DATA lv_table_name TYPE string.
+    rv_error = criteria_error( is_criteria = is_criteria
+                               it_fields   = zif_gg_table_data_service_v1~get_fields( is_criteria-table_name ) )-text.
+  ENDMETHOD.
 
-    lv_table_name = normalized( is_criteria-table_name ).
-    lt_names = zif_gg_table_data_service_v1~get_table_names( ).
-    IF NOT line_exists( lt_names[ table_line = lv_table_name ] ).
-      rv_error = 'Table is unknown or not permitted by the data-access policy.'.
+  METHOD criteria_error.
+    IF it_fields IS INITIAL.
+      rs_error-text = 'Table is unknown or not permitted by the data-access policy.'.
       RETURN.
     ENDIF.
     IF is_criteria-max_rows <= 0.
-      rv_error = 'Maximum hits must be greater than zero.'.
+      rs_error = VALUE #( text = 'Maximum hits must be greater than zero.' input = 'MAX' ).
       RETURN.
     ENDIF.
-    lt_fields = zif_gg_table_data_service_v1~get_fields( lv_table_name ).
     LOOP AT is_criteria-rows INTO DATA(ls_criterion).
-      READ TABLE lt_fields INTO DATA(ls_field)
+      READ TABLE it_fields INTO DATA(ls_field)
         WITH KEY position = ls_criterion-position.
       IF sy-subrc <> 0.
-        rv_error = 'A selection criterion does not address a field of this table.'.
+        rs_error-text = 'A selection criterion does not address a field of this table.'.
         RETURN.
       ENDIF.
       IF ls_criterion-operator <> zif_gg_system_types_v1=>operator_eq
           AND ls_criterion-operator <> zif_gg_system_types_v1=>operator_bt
           AND ls_criterion-operator <> zif_gg_system_types_v1=>operator_ne
           AND ls_criterion-operator <> zif_gg_system_types_v1=>operator_nb.
-        rv_error = |Operator for { ls_field-name } is not a supported comparison.|.
+        rs_error = VALUE #( text = |Operator for { ls_field-name } is not a supported comparison.| position = ls_field-position input = 'OP' ).
         RETURN.
       ENDIF.
       IF ls_criterion-low IS INITIAL AND ls_criterion-high IS NOT INITIAL.
-        rv_error = |Enter a low value for { ls_field-name } before an upper limit.|.
+        rs_error = VALUE #( text = |Enter a low value for { ls_field-name } before an upper limit.| position = ls_field-position input = 'LOW' ).
         RETURN.
       ENDIF.
       IF ls_criterion-low IS INITIAL.
         CONTINUE.
       ENDIF.
-      IF ( ls_criterion-operator = zif_gg_system_types_v1=>operator_bt
-          OR ls_criterion-operator = zif_gg_system_types_v1=>operator_nb )
-          AND ls_criterion-high IS INITIAL.
-        rv_error = |A range on { ls_field-name } needs both a low and a high value.|.
+      DATA(lv_error) = bound_error(
+        is_field = ls_field
+        iv_value = ls_criterion-low ).
+      IF lv_error IS NOT INITIAL.
+        rs_error = VALUE #( text = lv_error position = ls_field-position input = 'LOW' ).
         RETURN.
       ENDIF.
-      IF ( ls_field-int_type = 'N' OR ls_field-int_type = 'D' OR ls_field-int_type = 'P' )
-          AND ( ls_criterion-low CN '0123456789'
-          OR ( ls_criterion-high IS NOT INITIAL AND ls_criterion-high CN '0123456789' ) ).
-        rv_error = |{ ls_field-name } is a { ls_field-data_type } field and only accepts digits.|.
-        RETURN.
+      IF ls_criterion-high IS NOT INITIAL.
+        lv_error = bound_error( is_field = ls_field
+                                iv_value = ls_criterion-high ).
       ENDIF.
-      IF strlen( ls_criterion-low ) > ls_field-length
-          OR strlen( ls_criterion-high ) > ls_field-length.
-        rv_error = |A value for { ls_field-name } is longer than { ls_field-length } characters.|.
+      IF lv_error IS INITIAL
+          AND ( ls_criterion-operator = zif_gg_system_types_v1=>operator_bt OR ls_criterion-operator = zif_gg_system_types_v1=>operator_nb ).
+        IF ls_criterion-high IS INITIAL.
+          lv_error = |A range on { ls_field-name } needs both a low and a high value.|.
+        ELSEIF compare( iv_type  = ls_field-int_type
+                        iv_left  = ls_criterion-low
+                        iv_right = ls_criterion-high ) > 0.
+          lv_error = |The high value for { ls_field-name } must be at least the low value.|.
+        ENDIF.
+      ENDIF.
+      IF lv_error IS NOT INITIAL.
+        rs_error = VALUE #( text = lv_error position = ls_field-position input = 'HIGH' ).
         RETURN.
       ENDIF.
     ENDLOOP.
+  ENDMETHOD.
+
+  METHOD bound_error.
+    DATA lv_integer TYPE string.
+    DATA lv_fraction TYPE string.
+
+    CASE is_field-int_type.
+      WHEN 'D'.
+        IF date_key( iv_value ) IS INITIAL.
+          rv_error = |Enter a valid date for { is_field-name } in DD.MM.YYYY, YYYY-MM-DD, or YYYYMMDD format.|.
+        ENDIF.
+        RETURN.
+      WHEN 'P'.
+        FIND FIRST OCCURRENCE OF REGEX '^[+-]?[0-9]+([.][0-9]+)?$' IN iv_value.
+        IF sy-subrc <> 0.
+          rv_error = |Enter a decimal number for { is_field-name } using a period as the decimal separator.|.
+          RETURN.
+        ENDIF.
+        SPLIT iv_value AT '.' INTO lv_integer lv_fraction.
+        SHIFT lv_integer LEFT DELETING LEADING '+-0'.
+        IF strlen( lv_fraction ) > is_field-decimals
+            OR strlen( lv_integer ) > is_field-length - is_field-decimals.
+          rv_error = |{ is_field-name } allows { is_field-length - is_field-decimals } integer digits and { is_field-decimals } decimal places.|.
+        ENDIF.
+        RETURN.
+      WHEN 'N'.
+        IF iv_value CN '0123456789'.
+          rv_error = |{ is_field-name } is a { is_field-data_type } field and only accepts digits.|.
+          RETURN.
+        ENDIF.
+    ENDCASE.
+    IF strlen( iv_value ) > is_field-length.
+      rv_error = |A value for { is_field-name } is longer than { is_field-length } characters.|.
+    ENDIF.
+  ENDMETHOD.
+
+  METHOD date_key.
+    DATA lv_display TYPE c LENGTH 10.
+    DATA lv_date TYPE c LENGTH 8.
+
+    FIND FIRST OCCURRENCE OF REGEX '^([0-9]{8}|[0-9]{4}-[0-9]{2}-[0-9]{2}|[0-9]{2}[.][0-9]{2}[.][0-9]{4})$' IN iv_value.
+    IF sy-subrc <> 0.
+      RETURN.
+    ENDIF.
+    IF iv_value CS '.'.
+      lv_display = iv_value.
+      rv_date = |{ lv_display+6(4) }{ lv_display+3(2) }{ lv_display(2) }|.
+    ELSE.
+      rv_date = replace( val  = iv_value
+                         sub  = '-'
+                         with = ''
+                         occ  = 0 ).
+    ENDIF.
+    IF rv_date = '00000000'.
+      RETURN.
+    ENDIF.
+    lv_date = rv_date.
+    DATA(lv_year) = CONV i( lv_date(4) ).
+    DATA(lv_month) = CONV i( lv_date+4(2) ).
+    DATA(lv_day) = CONV i( lv_date+6(2) ).
+    DATA(lv_days) = 31.
+    CASE lv_month.
+      WHEN 4 OR 6 OR 9 OR 11.
+        lv_days = 30.
+      WHEN 2.
+        lv_days = 28.
+        IF lv_year MOD 400 = 0 OR ( lv_year MOD 4 = 0 AND lv_year MOD 100 <> 0 ).
+          lv_days = 29.
+        ENDIF.
+    ENDCASE.
+    IF lv_year = 0 OR lv_month < 1 OR lv_month > 12 OR lv_day < 1 OR lv_day > lv_days.
+      CLEAR rv_date.
+    ENDIF.
   ENDMETHOD.
 
   METHOD zif_gg_table_data_service_v1~read.
@@ -208,12 +317,17 @@ CLASS zcl_gg_system_table_data IMPLEMENTATION.
     DATA lv_row TYPE i.
     DATA lv_selected TYPE abap_bool.
 
-    rs_result-error = zif_gg_table_data_service_v1~validate( is_criteria ).
-    IF rs_result-error IS NOT INITIAL.
-      RETURN.
-    ENDIF.
     rs_result-table_name = normalized( is_criteria-table_name ).
     lt_fields = zif_gg_table_data_service_v1~get_fields( rs_result-table_name ).
+    DATA(ls_error) = criteria_error(
+      is_criteria = is_criteria
+      it_fields   = lt_fields ).
+    IF ls_error-text IS NOT INITIAL.
+      rs_result-error = ls_error-text.
+      rs_result-error_position = ls_error-position.
+      rs_result-error_input = ls_error-input.
+      RETURN.
+    ENDIF.
     rs_result-fields = output_fields( is_criteria = is_criteria
                                       it_fields   = lt_fields ).
     lv_limit = is_criteria-max_rows.
@@ -235,6 +349,7 @@ CLASS zcl_gg_system_table_data IMPLEMENTATION.
           EXIT.
         ENDIF.
         IF matches( is_criterion = ls_criterion
+                    iv_type      = lt_fields[ position = ls_criterion-position ]-int_type
                     iv_value     = lv_internal ) = abap_false.
           lv_selected = abap_false.
           EXIT.
@@ -285,7 +400,7 @@ CLASS zcl_gg_system_table_data IMPLEMENTATION.
       ( CONV string( is_row-carrid ) )
       ( CONV string( is_row-connid ) )
       ( CONV string( is_row-fldate ) )
-      ( CONV string( is_row-price ) )
+      ( |{ is_row-price SIGN = LEFT NUMBER = RAW }| )
       ( CONV string( is_row-currency ) )
       ( CONV string( is_row-planetype ) )
       ( CONV string( is_row-cityfrom ) )
@@ -313,18 +428,36 @@ CLASS zcl_gg_system_table_data IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD matches.
+    DATA(lv_low) = compare( iv_type  = iv_type
+                            iv_left  = iv_value
+                            iv_right = is_criterion-low ).
     CASE is_criterion-operator.
       WHEN zif_gg_system_types_v1=>operator_eq.
-        rv_match = xsdbool( iv_value = is_criterion-low ).
+        rv_match = xsdbool( lv_low = 0 ).
       WHEN zif_gg_system_types_v1=>operator_ne.
-        rv_match = xsdbool( iv_value <> is_criterion-low ).
-      WHEN zif_gg_system_types_v1=>operator_bt.
-        rv_match = xsdbool( iv_value >= is_criterion-low
-                        AND iv_value <= is_criterion-high ).
+        rv_match = xsdbool( lv_low <> 0 ).
       WHEN OTHERS.
-        rv_match = xsdbool( iv_value < is_criterion-low
-                         OR iv_value > is_criterion-high ).
+        DATA(lv_high) = compare( iv_type  = iv_type
+                                 iv_left  = iv_value
+                                 iv_right = is_criterion-high ).
+        rv_match = xsdbool( lv_low >= 0 AND lv_high <= 0 ).
+        IF is_criterion-operator = zif_gg_system_types_v1=>operator_nb.
+          rv_match = xsdbool( rv_match = abap_false ).
+        ENDIF.
     ENDCASE.
+  ENDMETHOD.
+
+  METHOD compare.
+    IF iv_type = 'N' OR iv_type = 'P'.
+      DATA(lv_left_number) = CONV decfloat34( iv_left ).
+      DATA(lv_right_number) = CONV decfloat34( iv_right ).
+      rv_order = COND #( WHEN lv_left_number < lv_right_number THEN -1
+                         WHEN lv_left_number > lv_right_number THEN 1 ELSE 0 ).
+      RETURN.
+    ENDIF.
+    DATA(lv_left) = COND string( WHEN iv_type = 'D' THEN date_key( iv_left ) ELSE iv_left ).
+    DATA(lv_right) = COND string( WHEN iv_type = 'D' THEN date_key( iv_right ) ELSE iv_right ).
+    rv_order = COND #( WHEN lv_left < lv_right THEN -1 WHEN lv_left > lv_right THEN 1 ELSE 0 ).
   ENDMETHOD.
 
   METHOD normalized.

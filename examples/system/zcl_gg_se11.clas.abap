@@ -170,11 +170,13 @@ CLASS zcl_gg_se11 IMPLEMENTATION.
                                           group   = 'OBJ' ) ).
     DATA(lv_width) = nmin( val1 = 300
                            val2 = 40 + is_choice-length * 9 ).
-    io_builder->add_input_field( VALUE #( control    = VALUE #( name     = is_choice-field
-                                                                position = VALUE #( row = is_choice-row column = 240 width = lv_width ) )
-                                          data_type  = VALUE #( typ = 'C' length = is_choice-length )
-                                          value_help = is_choice-supported
-                                          uppercase  = abap_true ) ).
+    io_builder->add_input_field( VALUE #(
+      control      = VALUE #( name     = is_choice-field
+                              position = VALUE #( row = is_choice-row column = 240 width = lv_width ) )
+      data_type    = VALUE #( typ = 'C' length = is_choice-length )
+      value_help   = is_choice-supported
+      paired_radio = is_choice-radio
+      uppercase    = abap_true ) ).
   ENDMETHOD.
 
   METHOD normalized.
@@ -298,7 +300,17 @@ CLASS zcl_gg_se11 IMPLEMENTATION.
     io_builder->add_module( VALUE #( name = |PBO_{ iv_screen }| ) ).
     io_builder->end_processing( ).
     io_builder->begin_pai( ).
+    IF iv_screen = screen_chooser.
+      io_builder->begin_chain( ).
+      io_builder->add_field( 'P_TABLE' ).
+      io_builder->add_field( 'P_DTYPE' ).
+      io_builder->add_field( 'R_TABLE' ).
+      io_builder->add_field( 'R_DTYPE' ).
+    ENDIF.
     io_builder->add_module( VALUE #( name = |PAI_{ iv_screen }| on_input = abap_true ) ).
+    IF iv_screen = screen_chooser.
+      io_builder->end_chain( ).
+    ENDIF.
     io_builder->end_processing( ).
     LOOP AT it_fields INTO DATA(lv_field).
       io_builder->begin_value_request( CONV #( lv_field ) ).

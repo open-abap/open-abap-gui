@@ -3,8 +3,15 @@ import {test, expect, dispatch, expectFramesClearOfTheirTitles} from "../fixture
 test("SE38 offers registered reports and reads their repository source", async ({page, host}) => {
   await page.goto(`${host.baseUrl}/transaction?tcode=SE38`);
   const program = page.locator('input[name="P_PROGRAM"]');
+  await program.fill("ZGG_EX_001");
   await program.press("F4");
   const help = page.getByRole("dialog", {name: "Value help", exact: true});
+  const search = help.getByRole("searchbox", {name: "Search values"});
+  await expect(search).toHaveValue("ZGG_EX_001");
+  await expect(help.getByRole("option")).toHaveText(["ZGG_EX_001"]);
+  await search.fill("ZGG_DRAFT");
+  await expect(help.getByRole("option")).toHaveText(["ZGG_DRAFT"]);
+  await search.fill("ZGG_EX_001");
   await help.getByRole("option", {name: "ZGG_EX_001", exact: true}).press("Enter");
   await expect(help).toBeHidden();
   await expect(program).toHaveValue("ZGG_EX_001");

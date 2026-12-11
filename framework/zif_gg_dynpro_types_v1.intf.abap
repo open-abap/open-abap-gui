@@ -66,6 +66,8 @@ INTERFACE zif_gg_dynpro_types_v1 PUBLIC.
            required     TYPE abap_bool,
            value_check  TYPE abap_bool,
            value_help   TYPE abap_bool,
+           filter_help  TYPE abap_bool,
+           paired_radio TYPE ty_field_name,
            password     TYPE abap_bool,
            context_menu TYPE abap_bool,
          END OF ty_input_field.

@@ -19,11 +19,13 @@ INTERFACE zif_gg_transport_service_v1 PUBLIC.
     IMPORTING
       iv_transport_type TYPE string
       iv_request_id     TYPE string
+      is_filter         TYPE zif_gg_system_types_v1=>ty_transport_filter OPTIONAL
     RETURNING
       VALUE(rs_request) TYPE zif_gg_system_types_v1=>ty_transport_request.
 
   METHODS get_request
     IMPORTING iv_request_id TYPE string
+              is_filter     TYPE zif_gg_system_types_v1=>ty_transport_filter OPTIONAL
     RETURNING
       VALUE(rs_request)     TYPE zif_gg_system_types_v1=>ty_transport_request.
 
@@ -46,6 +48,7 @@ INTERFACE zif_gg_transport_service_v1 PUBLIC.
   "! transport type is initial or the individual-display selection.
   METHODS get_request_ids
     IMPORTING iv_transport_type TYPE string OPTIONAL
+              is_filter         TYPE zif_gg_system_types_v1=>ty_transport_filter OPTIONAL
     RETURNING
       VALUE(rt_request_ids)     TYPE string_table.
 

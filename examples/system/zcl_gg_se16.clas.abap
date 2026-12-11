@@ -41,7 +41,8 @@ CLASS zcl_gg_se16 DEFINITION PUBLIC FINAL CREATE PUBLIC.
       IMPORTING
         io_builder TYPE REF TO zif_gg_dynpro_flow_builder_v1
         iv_screen  TYPE zif_gg_dynpro_types_v1=>ty_screen_number
-        iv_field   TYPE zif_gg_dynpro_types_v1=>ty_field_name OPTIONAL.
+        iv_field   TYPE zif_gg_dynpro_types_v1=>ty_field_name OPTIONAL
+        it_chain   TYPE string_table OPTIONAL.
     METHODS permitted_tables
       RETURNING
         VALUE(rt_names) TYPE string_table.
@@ -271,7 +272,16 @@ CLASS zcl_gg_se16 IMPLEMENTATION.
     io_builder->add_module( VALUE #( name = |PBO_{ iv_screen }| ) ).
     io_builder->end_processing( ).
     io_builder->begin_pai( ).
+    IF it_chain IS NOT INITIAL.
+      io_builder->begin_chain( ).
+      LOOP AT it_chain INTO DATA(lv_field).
+        io_builder->add_field( CONV #( lv_field ) ).
+      ENDLOOP.
+    ENDIF.
     io_builder->add_module( VALUE #( name = |PAI_{ iv_screen }| on_input = abap_true ) ).
+    IF it_chain IS NOT INITIAL.
+      io_builder->end_chain( ).
+    ENDIF.
     io_builder->end_processing( ).
     IF iv_field IS NOT INITIAL.
       io_builder->begin_value_request( iv_field ).
@@ -286,15 +296,25 @@ CLASS zcl_gg_se16 IMPLEMENTATION.
 
   METHOD zif_gg_dynpro_v1~build_flow_logic.
     DATA lv_index TYPE i.
+    DATA(lo_service) = NEW zcl_gg_system_table_data( ).
 
     add_flow( io_builder = io_builder
               iv_screen  = screen_table_name
               iv_field   = 'P_TABLE' ).
     LOOP AT permitted_tables( ) INTO DATA(lv_table).
       lv_index = sy-tabix.
+      DATA(lt_chain) = VALUE string_table( ( |P_T{ lv_index }_MAX| ) ).
+      LOOP AT lo_service->zif_gg_table_data_service_v1~get_fields( lv_table ) INTO DATA(ls_field).
+        INSERT LINES OF VALUE string_table(
+          ( |P_T{ lv_index }_OP{ ls_field-position }| )
+          ( |P_T{ lv_index }_LOW{ ls_field-position }| )
+          ( |P_T{ lv_index }_HIGH{ ls_field-position }| )
+          ( |P_T{ lv_index }_OUT{ ls_field-position }| ) ) INTO TABLE lt_chain.
+      ENDLOOP.
       add_flow( io_builder = io_builder
                 iv_screen  = criteria_screen( lv_index )
-                iv_field   = CONV #( |P_T{ lv_index }_LOW1| ) ).
+                iv_field   = CONV #( |P_T{ lv_index }_LOW1| )
+                it_chain   = lt_chain ).
       add_flow( io_builder = io_builder
                 iv_screen  = result_screen( lv_index ) ).
     ENDLOOP.
@@ -467,10 +487,13 @@ CLASS zcl_gg_se16 IMPLEMENTATION.
                                       it_values = ct_values ).
       ls_result = lo_service->zif_gg_table_data_service_v1~read( ls_criteria ).
       IF ls_result-error IS NOT INITIAL.
+        DATA(lv_error_field) = COND zif_gg_dynpro_types_v1=>ty_field_name(
+          WHEN ls_result-error_position > 0 THEN |P_T{ lv_index }_{ ls_result-error_input }{ ls_result-error_position }|
+          WHEN ls_result-error_input = 'MAX' THEN |P_T{ lv_index }_MAX| ).
         io_session->message( VALUE #(
           type  = zif_gg_session_types_v1=>message_type_error
           text  = ls_result-error
-          field = |P_T{ lv_index }_MAX| ) ).
+          field = lv_error_field ) ).
         RETURN.
       ENDIF.
       put_result( EXPORTING iv_index  = lv_index

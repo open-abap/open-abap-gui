@@ -40,6 +40,14 @@ test("SE01 keeps each tab's criteria and validates its number convention", async
   await expect(page.locator('[data-screen="0210"]')).toHaveCount(1);
   await expect(page.getByText("DEV -> QAS", {exact: true})).toBeVisible();
   await expect(page.getByText("STANDARD", {exact: true})).toBeVisible();
+  await page.keyboard.press("F3");
+  await expect(page.locator('[data-screen="0200"]')).toBeVisible();
+  await page.keyboard.press("F3");
+  await expect(page.locator('[name="P_STD_REQUEST"]')).toHaveValue("DEVK900001");
+  await page.locator('[name="P_STD_OWNER"]').fill("NO_MATCH");
+  await page.getByRole("button", {name: "Display", exact: true}).click();
+  await expect(page.getByRole("alert")).toContainText("does not match the selected filters");
+  await expect(page.locator('[name="P_STD_OWNER"]')).toBeEditable();
 });
 
 test("SE01 displays a delivery transport from the individual tab", async ({page, host}) => {

@@ -1405,8 +1405,13 @@ CLASS zcl_gg_host_renderer IMPLEMENTATION.
       lv_body = lv_body
                 && |<div class="gg-value-help-modal" role="dialog" aria-modal="true" aria-labelledby="gg-value-help-title" data-help-field="{ zcl_gg_host_html=>escape_attribute( iv_help_name ) }"><div |
                 && |class="gg-value-help-panel"><header class="gg-value-help-header"><h2 id="gg-value-help-title">Value help</h2><button class="gg-value-help-close" type="button" data-value-help-close aria-label="Close |
-                && |value help">{ zcl_gg_host_icons=>icon( iv_name = 'circle-x' ) }</button></header><div class="gg-value-help-status" role="status" aria-label="Value help results"><section class="gg-value-help" |
-                && |role="region" aria-label="Value help"><ul role="listbox" aria-label="Values">|.
+                && |value help">{ zcl_gg_host_icons=>icon( iv_name = 'circle-x' ) }</button></header>|.
+      IF line_exists( it_controls[ screen = is_screen-number name = iv_help_name filter_help = abap_true ] ).
+        lv_body = lv_body && |<label class="gg-value-help-search">Search values<input type="search" data-value-help-filter></label>|.
+      ENDIF.
+      lv_body = lv_body
+                && |<div class="gg-value-help-status" role="status" aria-label="Value help results"><section class="gg-value-help" role="region" aria-label="Value help">|
+                && |<p data-value-help-empty hidden>No matching values</p><ul role="listbox" aria-label="Values">|.
       LOOP AT it_help_values INTO DATA(ls_help_value).
         lv_body = lv_body
                   && |<li data-name="{ zcl_gg_host_html=>escape_attribute( CONV string( ls_help_value-name ) ) }" data-value="{ zcl_gg_host_html=>escape_attribute( ls_help_value-value ) }" |
@@ -1716,7 +1721,10 @@ CLASS zcl_gg_host_renderer IMPLEMENTATION.
         rv_html = |<span class="gg-dynpro-control gg-dynpro-field { iv_state_class }" style="{ iv_style }"><label for="{ zcl_gg_host_html=>escape_attribute( iv_id ) }"><span class="gg-visually-hidden">|
                   && |{ zcl_gg_host_html=>escape_text( COND string( WHEN is_control-text IS INITIAL THEN is_control-name ELSE is_control-text ) ) }</span><input id="{ zcl_gg_host_html=>escape_attribute( iv_id ) }" |
                   && |name="{ zcl_gg_host_html=>escape_attribute( CONV string( is_control-name ) ) }" data-abap-name="{ zcl_gg_host_html=>escape_attribute( CONV string( is_control-name ) ) }|
-                  && |"{ COND string( WHEN is_control-context_menu = abap_true THEN ` data-context-menu="true"` ELSE `` ) } value="{ zcl_gg_host_html=>escape_attribute( lv_display_value ) }|
+                  && |"{ COND string( WHEN is_control-context_menu = abap_true THEN ` data-context-menu="true"` ELSE `` ) }|
+                  && |{ COND string( WHEN is_control-paired_radio IS NOT INITIAL
+                                    THEN | data-paired-radio="{ zcl_gg_host_html=>escape_attribute( CONV string( is_control-paired_radio ) ) }"| ) }|
+                  && | value="{ zcl_gg_host_html=>escape_attribute( lv_display_value ) }|
                   && |"{ COND string( WHEN is_control-password = abap_true THEN ` type="password"` ELSE ` type="text"` ) }{ lv_type_attrs }{ lv_external_attrs }{ iv_attrs }{ lv_field_attrs }></label>{ lv_help_html }|
                   && |</span>|.
       WHEN 'OUTPUT'.
