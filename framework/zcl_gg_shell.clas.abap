@@ -8,8 +8,8 @@ CLASS zcl_gg_shell DEFINITION PUBLIC FINAL CREATE PUBLIC.
 * x-gg-window header; its first request asks for a new one (see
 * zcl_gg_host_windows), so the shells of several browser tabs never share a
 * session, and the requests sent before the host named it wait for the name.
-* When the page goes, by a reload or a closed tab, the host ends the shell's
-* sessions. A session's frame carries the status of its last page in
+* The shell can reopen its live sessions after a reload. A session's frame
+* carries the status of its last page in
 * data-gg-status; the host's error pages show in the frame like any other. The host says when a session opens or ends with the x-gg-session
 * response header, after /o, /i or System > Create Session and End Session.
 * In the browser preview fetch( ) is the ABAP runtime in the tab (web/web.mjs),
@@ -141,11 +141,16 @@ CLASS zcl_gg_shell IMPLEMENTATION.
       'var BASE = "' && zcl_gg_host_html=>url( `` ) && '";' && ` ` &&
       'var COMMAND_FORM = "wb-command-transaction";' && ` ` &&
       'var COLLAPSED_KEY = "open-abap-gui.rail-collapsed";' && ` ` &&
+      'var RESUME_KEY = "open-abap-gui.sessions:" + BASE;' && ` ` &&
+      '/* Names this page to the host, which ignores the suspension a page sends once' && ` ` &&
+      'a newer page, as the one of a reload, has resumed the shell. */' && ` ` &&
+      'var PAGE = Date.now().toString(36) + Math.random().toString(36).slice(2);' && ` ` &&
       'var shell = document.getElementById("gg-shell");' && ` ` &&
       'var list = document.getElementById("gg-rail-list");' && ` ` &&
       'var frames = document.getElementById("gg-frames");' && ` ` &&
       'var sessions = [];' && ` ` &&
       'var active = null;' && ` ` &&
+      'var currentHash = location.hash;' && ` ` &&
       'var lastKey = 0;' && ` ` &&
       'function isElement(value) {' && ` ` &&
       'return value !== null && typeof value === "object" && value.nodeType === 1;' && ` ` &&
@@ -198,6 +203,7 @@ CLASS zcl_gg_shell IMPLEMENTATION.
       'other.frame.hidden = other !== session;' && ` ` &&
       '});' && ` ` &&
       'renderRail();' && ` ` &&
+      'rememberBack();' && ` ` &&
       'var win = session.frame.contentWindow;' && ` ` &&
       'var doc = session.frame.contentDocument;' && ` ` &&
       'if (win && doc) {' && ` ` &&
@@ -221,7 +227,7 @@ CLASS zcl_gg_shell IMPLEMENTATION.
       '}' && ` ` &&
       'init = init || {};' && ` ` &&
       'var method = String(init.method || "GET").toUpperCase();' && ` ` &&
-      'var sent = fetch(value, {method: method, body: init.body, headers: {"x-gg-window": session.window}});' && ` ` &&
+      'var sent = fetch(value, {method: method, body: init.body, headers: {"x-gg-window": session.window, "x-gg-page": PAGE}});' && ` ` &&
       'if (session.window === NEW_WINDOW) {' && ` ` &&
       'session.opening = sent.then(function (response) {' && ` ` &&
       'session.window = response.headers.get("x-gg-window") || NEW_WINDOW;' && ` ` &&
@@ -258,7 +264,7 @@ CLASS zcl_gg_shell IMPLEMENTATION.
       '/* The host opened the window already; end it there as well, or the host counts' && ` ` &&
       'a session the rail does not show, and lets the last one shown end. */' && ` `.
     rv_text = rv_text &&
-      'fetch(BASE + "/transaction", {method: "POST", headers: {"x-gg-window": created.window},' && ` ` &&
+      'fetch(BASE + "/transaction", {method: "POST", headers: {"x-gg-window": created.window, "x-gg-page": PAGE},' && ` ` &&
       'body: new URLSearchParams({session: "end"})}).catch(function () {' && ` ` &&
       'return undefined;' && ` ` &&
       '});' && ` ` &&
@@ -274,6 +280,7 @@ CLASS zcl_gg_shell IMPLEMENTATION.
       'throw new Error("The host answered " + response.status + ": " + html);' && ` ` &&
       '}' && ` ` &&
       'session.frame.setAttribute("data-gg-status", String(response.status));' && ` ` &&
+      'session.resume = response.headers.get("x-gg-resume") || session.resume;' && ` ` &&
       'var doc = session.frame.contentDocument;' && ` ` &&
       'doc.open();' && ` ` &&
       'doc.write(html);' && ` ` &&
@@ -292,6 +299,7 @@ CLASS zcl_gg_shell IMPLEMENTATION.
       '}' && ` ` &&
       'session.frame.title = session.title || "Session";' && ` ` &&
       'renderRail();' && ` ` &&
+      'rememberBack();' && ` ` &&
       '});' && ` ` &&
       '}' && ` ` &&
       'function install(session) {' && ` ` &&
@@ -533,35 +541,109 @@ CLASS zcl_gg_shell IMPLEMENTATION.
       '}' && ` ` &&
       '}' && ` ` &&
       'window.addEventListener("hashchange", function () {' && ` ` &&
+      'currentHash = location.hash;' && ` ` &&
       'request(active, BASE + hashRoute());' && ` ` &&
       '});' && ` ` &&
-      '/* A reload or a closed tab ends the sessions of the page on the host; a page' && ` ` &&
-      'the browser kept and shows again has none any more, so it starts afresh. */' && ` ` &&
-      'window.addEventListener("pagehide", function () {' && ` ` &&
-      'var named = sessions.filter(function (session) {' && ` ` &&
-      'return session.window !== NEW_WINDOW;' && ` ` &&
-      '})[0];' && ` ` &&
-      'if (!named) {' && ` ` &&
-      'return;' && ` ` &&
-      '}' && ` `.
-    rv_text = rv_text &&
-      'try {' && ` ` &&
-      'fetch(BASE + "/transaction", {method: "POST", keepalive: true, headers: {"x-gg-window": named.window},' && ` ` &&
-      'body: new URLSearchParams({session: "close"})}).catch(function () {' && ` ` &&
-      'return undefined;' && ` ` &&
-      '});' && ` ` &&
-      '} catch (error) {' && ` ` &&
-      'return;' && ` ` &&
+      'function backButton() {' && ` ` &&
+      'return active && active.tcode && active.frame.contentDocument.querySelector(".wb-command-button--back:not(:disabled)");' && ` ` &&
+      '}' && ` ` &&
+      '/* Browser Back invokes the current screen''s Back action. Old screens carry' && ` ` &&
+      'spent page ids, so showing cached copies would leave their forms unusable. */' && ` ` &&
+      'function rememberBack() {' && ` ` &&
+      'if (backButton() && !(history.state && history.state.ggBack)) {' && ` ` &&
+      'history.pushState({ggBack: true}, "");' && ` ` &&
+      '}' && ` ` &&
+      '}' && ` ` &&
+      'window.addEventListener("popstate", function (event) {' && ` ` &&
+      'if (location.hash === currentHash && !(event.state && event.state.ggBack)) {' && ` ` &&
+      'var back = backButton();' && ` ` &&
+      '/* A screen without Back left the entry rememberBack pushed: go past it. */' && ` ` &&
+      'if (back) { back.click(); } else { history.back(); }' && ` ` &&
       '}' && ` ` &&
       '});' && ` ` &&
+      'function draftFields(doc) {' && ` ` &&
+      'return Array.from(doc.querySelectorAll("input[name]:not([type=hidden]):not([type=password]):not([type=file]), textarea[name], select[name]"));' && ` ` &&
+      '}' && ` ` &&
+      'function draft(session) {' && ` ` &&
+      'var doc = session.frame.contentDocument;' && ` ` &&
+      'var page = doc.querySelector("[data-page-id]");' && ` ` &&
+      'if (!page) { return null; }' && ` ` &&
+      'return {page: page.dataset.pageId, fields: draftFields(doc).map(function (field) {' && ` ` &&
+      'return [field.name, field.value, field.checked];' && ` ` &&
+      '})};' && ` ` &&
+      '}' && ` ` &&
+      'function applyDraft(session, saved) {' && ` ` &&
+      'var doc = session.frame.contentDocument;' && ` ` &&
+      'var page = doc.querySelector("[data-page-id]");' && ` ` &&
+      'if (!saved || !page || page.dataset.pageId !== saved.page) { return; }' && ` ` &&
+      'draftFields(doc).forEach(function (field, index) {' && ` ` &&
+      'var value = saved.fields[index];' && ` ` &&
+      'if (value && value[0] === field.name) {' && ` ` &&
+      'field.value = value[1];' && ` ` &&
+      'if (value[2] !== null && value[2] !== undefined) { field.checked = value[2]; }' && ` ` &&
+      '}' && ` ` &&
+      '});' && ` ` &&
+      '}' && ` ` &&
+      'window.addEventListener("pagehide", function () {' && ` ` &&
+      'var named = sessions.find(function (session) { return session.resume; });' && ` ` &&
+      '/* With no screen to resume, as after an error page, the host ends the shell now. */' && ` ` &&
+      'if (!named) {' && ` ` &&
+      'var opened = sessions.find(function (session) { return session.window !== NEW_WINDOW; });' && ` ` &&
+      'if (opened) {' && ` ` &&
+      'fetch(BASE + "/transaction", {method: "POST", keepalive: true, headers: {"x-gg-window": opened.window, "x-gg-page": PAGE},' && ` ` &&
+      'body: new URLSearchParams({session: "close"})}).catch(function () {});' && ` ` &&
+      '}' && ` ` &&
+      'return;' && ` ` &&
+      '}' && ` ` &&
+      'try {' && ` ` &&
+      'sessionStorage.setItem(RESUME_KEY, JSON.stringify({hash: location.hash, active: active && active.window,' && ` ` &&
+      'sessions: sessions.map(function (session) {' && ` ` &&
+      'return {window: session.window, resume: session.resume, tcode: session.tcode, draft: draft(session)};' && ` ` &&
+      '})}));' && ` ` &&
+      '} catch (error) { /* Storage may be disabled or full. */ }' && ` ` &&
+      'fetch(BASE + "/current", {method: "POST", keepalive: true,' && ` ` &&
+      'headers: {"x-gg-window": named.window, "x-gg-resume": named.resume, "x-gg-page": PAGE}}).catch(function () {});' && ` ` &&
+      '});' && ` `.
+    rv_text = rv_text &&
+      'function savedShell() {' && ` ` &&
+      'try {' && ` ` &&
+      'var navigation = performance.getEntriesByType("navigation")[0];' && ` ` &&
+      'if (!navigation || navigation.type === "navigate") { return null; }' && ` ` &&
+      'var saved = JSON.parse(sessionStorage.getItem(RESUME_KEY));' && ` ` &&
+      'sessionStorage.removeItem(RESUME_KEY);' && ` ` &&
+      'return saved && saved.hash === location.hash ? saved : null;' && ` ` &&
+      '} catch (error) { return null; }' && ` ` &&
+      '}' && ` ` &&
+      'function restore(session, entry) {' && ` ` &&
+      'return fetch(BASE + "/current", {headers: {"x-gg-window": entry.window, "x-gg-resume": entry.resume || "", "x-gg-page": PAGE}})' && ` ` &&
+      '.then(function (response) {' && ` ` &&
+      'if (!response.ok) { throw new Error("Session expired"); }' && ` ` &&
+      'return write(session, response).then(function () { applyDraft(session, entry.draft); });' && ` ` &&
+      '});' && ` ` &&
+      '}' && ` ` &&
       'window.addEventListener("pageshow", function (event) {' && ` ` &&
       'if (event.persisted) {' && ` ` &&
       'location.reload();' && ` ` &&
       '}' && ` ` &&
       '});' && ` ` &&
+      'function start() {' && ` ` &&
       'var first = createSession(NEW_WINDOW);' && ` ` &&
       'activate(first);' && ` ` &&
       'request(first, BASE + hashRoute());' && ` ` &&
+      '}' && ` ` &&
+      'var saved = savedShell();' && ` ` &&
+      'if (!saved || !saved.sessions.length) { start(); return; }' && ` ` &&
+      'var restored = saved.sessions.map(function (entry) {' && ` ` &&
+      'var session = createSession(entry.window);' && ` ` &&
+      'return restore(session, entry).then(function () { return session; }, function () {' && ` ` &&
+      'removeSession(session);' && ` ` &&
+      'return null;' && ` ` &&
+      '});' && ` ` &&
+      '});' && ` ` &&
+      'Promise.all(restored).then(function (windows) {' && ` ` &&
+      'var selected = windows.find(function (session) { return session && session.window === saved.active; });' && ` ` &&
+      'if (sessions.length) { activate(selected || sessions[0]); } else { start(); }' && ` ` &&
+      '});' && ` ` &&
       '}());'.
   ENDMETHOD.
 

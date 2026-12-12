@@ -11,6 +11,11 @@ CLASS zcl_gg_se09 DEFINITION PUBLIC FINAL CREATE PUBLIC.
   PRIVATE SECTION.
     CONSTANTS screen_selection TYPE zif_gg_dynpro_types_v1=>ty_screen_number VALUE '0100'.
 
+    METHODS request_filter
+      IMPORTING
+        it_values        TYPE zif_gg_dynpro_types_v1=>ty_values
+      RETURNING
+        VALUE(rs_filter) TYPE zif_gg_system_types_v1=>ty_transport_filter.
     METHODS put_value
       IMPORTING
         iv_name   TYPE zif_gg_dynpro_types_v1=>ty_field_name
@@ -55,7 +60,8 @@ CLASS zcl_gg_se09 IMPLEMENTATION.
     io_builder->add_text( VALUE #( control = VALUE #( name = 'T_TYPE' position = VALUE #( row = 120 column = 18 width = 125 ) ) text = 'Request type' ) ).
     io_builder->add_listbox( VALUE #( control      = VALUE #( name = 'P_TYPE' position = VALUE #( row = 114 column = 155 width = 180 ) )
                                       data_type    = VALUE #( typ = 'C' length = 12 )
-                                      fixed_values = VALUE #( ( key = 'WORKBENCH' text = 'Workbench' ) ( key = 'CUSTOMIZING' text = 'Customizing' ) ) ) ).
+                                      fixed_values = VALUE #( ( key = 'ALL' text = 'All types' )
+                                                              ( key = 'WORKBENCH' text = 'Workbench' ) ( key = 'CUSTOMIZING' text = 'Customizing' ) ) ) ).
     io_builder->add_text( VALUE #( control = VALUE #( name = 'T_STATUS' position = VALUE #( row = 156 column = 18 width = 125 ) ) text = 'Request status' ) ).
     io_builder->add_listbox( VALUE #( control      = VALUE #( name = 'P_STATUS' position = VALUE #( row = 150 column = 155 width = 180 ) )
                                       data_type    = VALUE #( typ = 'C' length = 12 )
@@ -75,7 +81,17 @@ CLASS zcl_gg_se09 IMPLEMENTATION.
     io_builder->add_module( VALUE #( name = |PBO_{ iv_screen }| ) ).
     io_builder->end_processing( ).
     io_builder->begin_pai( ).
+    IF iv_screen = screen_selection.
+      io_builder->begin_chain( ).
+      io_builder->add_field( 'P_REQUEST' ).
+      io_builder->add_field( 'P_OWNER' ).
+      io_builder->add_field( 'P_TYPE' ).
+      io_builder->add_field( 'P_STATUS' ).
+    ENDIF.
     io_builder->add_module( VALUE #( name = |PAI_{ iv_screen }| on_input = abap_true ) ).
+    IF iv_screen = screen_selection.
+      io_builder->end_chain( ).
+    ENDIF.
     io_builder->end_processing( ).
     IF iv_field IS NOT INITIAL.
       io_builder->begin_value_request( iv_field ).
@@ -99,10 +115,10 @@ CLASS zcl_gg_se09 IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD zif_gg_dynpro_v1~initialization.
-    put_value( EXPORTING iv_name = 'P_OWNER'
-                         iv_value = 'DEVELOPER' CHANGING ct_values = ct_values ).
+* No owner preset: Display filters on it, and a request number typed in shows
+* whoever owns it.
     put_value( EXPORTING iv_name = 'P_TYPE'
-                         iv_value = 'WORKBENCH' CHANGING ct_values = ct_values ).
+                         iv_value = 'ALL' CHANGING ct_values = ct_values ).
     put_value( EXPORTING iv_name = 'P_STATUS'
                          iv_value = 'ALL' CHANGING ct_values = ct_values ).
     put_value( EXPORTING iv_name = 'P_CAPABILITY'
@@ -115,7 +131,8 @@ CLASS zcl_gg_se09 IMPLEMENTATION.
 
     io_session->get_dialog( )->set_status( VALUE #(
       status       = 'SE09'
-      active_ucomm = VALUE #( ( 'DISPLAY' ) ( 'CREATE' ) ( 'SE01' ) ( 'PROPERTIES' ) ( 'OBJECTS' ) ( 'DOCUMENTATION' ) ( 'LOGS' ) ( 'RELEASE' ) ( 'EXPORT' ) ) ) ).
+      active_ucomm = VALUE #( ( 'BACK' ) ( 'DISPLAY' ) ( 'CREATE' ) ( 'SE01' ) ( 'PROPERTIES' ) ( 'OBJECTS' )
+                              ( 'DOCUMENTATION' ) ( 'LOGS' ) ( 'RELEASE' ) ( 'EXPORT' ) ) ) ).
     put_value( EXPORTING iv_name = 'P_CAPABILITY'
                          iv_value = ls_capabilities-explanation CHANGING ct_values = ct_values ).
     ct_states[ name = 'PB_CREATE' ]-enabled = abap_false.
@@ -129,12 +146,15 @@ CLASS zcl_gg_se09 IMPLEMENTATION.
     DATA ls_request TYPE zif_gg_system_types_v1=>ty_transport_request.
 
     IF is_context-ucomm = 'BACK'.
-      IF is_context-screen = screen_selection.
-        io_session->get_navigation( )->leave_program( ).
-      ELSE.
-        io_session->get_dialog( )->set_next_screen( screen_selection ).
-        io_session->get_dialog( )->leave_screen( ).
-      ENDIF.
+      CASE is_context-screen.
+        WHEN screen_selection.
+          io_session->get_navigation( )->leave_program( ).
+        WHEN zcl_gg_system_request_view=>screen_overview.
+          io_session->get_dialog( )->set_next_screen( screen_selection ).
+        WHEN OTHERS.
+          io_session->get_dialog( )->set_next_screen( zcl_gg_system_request_view=>screen_overview ).
+      ENDCASE.
+      io_session->get_dialog( )->leave_screen( ).
       RETURN.
     ENDIF.
     IF is_context-ucomm = 'SE01'.
@@ -150,7 +170,9 @@ CLASS zcl_gg_se09 IMPLEMENTATION.
     IF is_context-screen = screen_selection AND is_context-ucomm = 'DISPLAY'.
       lv_request_id = value_of( it_values = ct_values
                                 iv_name   = 'P_REQUEST' ).
-      ls_request = lo_service->zif_gg_transport_service_v1~get_request( lv_request_id ).
+      ls_request = lo_service->zif_gg_transport_service_v1~get_request(
+        iv_request_id = lv_request_id
+        is_filter     = request_filter( ct_values ) ).
       IF ls_request-error IS NOT INITIAL.
         io_session->message( VALUE #(
           type  = zif_gg_session_types_v1=>message_type_error
@@ -174,10 +196,19 @@ CLASS zcl_gg_se09 IMPLEMENTATION.
   METHOD zif_gg_dynpro_v1~process_on_value_request.
     DATA(lo_service) = NEW zcl_gg_system_transport( ).
     IF is_context-field = 'P_REQUEST'.
-      LOOP AT lo_service->zif_gg_transport_service_v1~get_request_ids( ) INTO DATA(lv_request_id).
+      LOOP AT lo_service->zif_gg_transport_service_v1~get_request_ids( is_filter = request_filter( it_values ) ) INTO DATA(lv_request_id).
         APPEND VALUE #( name = 'P_REQUEST' row = lines( rt_values ) + 1 value = lv_request_id ) TO rt_values.
       ENDLOOP.
     ENDIF.
+  ENDMETHOD.
+
+  METHOD request_filter.
+    rs_filter-owner = value_of( it_values = it_values
+                                iv_name   = 'P_OWNER' ).
+    rs_filter-request_kind = value_of( it_values = it_values
+                                       iv_name   = 'P_TYPE' ).
+    rs_filter-status = value_of( it_values = it_values
+                                 iv_name   = 'P_STATUS' ).
   ENDMETHOD.
 
   METHOD zif_gg_dynpro_v1~process_on_help_request.

@@ -28,6 +28,7 @@ INTERFACE zif_gg_system_types_v1 PUBLIC.
            request_id     TYPE string,
            transport_type TYPE string,
            request_type   TYPE string,
+           request_kind   TYPE string,
            owner          TYPE string,
            short_text     TYPE string,
            status         TYPE string,
@@ -39,6 +40,13 @@ INTERFACE zif_gg_system_types_v1 PUBLIC.
          END OF ty_transport_request.
   TYPES ty_transport_requests TYPE STANDARD TABLE OF ty_transport_request
     WITH DEFAULT KEY.
+
+  TYPES: BEGIN OF ty_transport_filter,
+           owner         TYPE string,
+           request_kind  TYPE string,
+           status        TYPE string,
+           target_system TYPE string,
+         END OF ty_transport_filter.
 
   TYPES: BEGIN OF ty_transport_task,
            request_id TYPE string,
@@ -131,13 +139,15 @@ INTERFACE zif_gg_system_types_v1 PUBLIC.
   TYPES ty_table_cells TYPE STANDARD TABLE OF ty_table_cell WITH DEFAULT KEY.
 
   TYPES: BEGIN OF ty_table_result,
-           table_name    TYPE string,
-           fields        TYPE ty_ddic_fields,
-           cells         TYPE ty_table_cells,
-           total_rows    TYPE i,
-           returned_rows TYPE i,
-           truncated     TYPE abap_bool,
-           error         TYPE string,
+           table_name     TYPE string,
+           fields         TYPE ty_ddic_fields,
+           cells          TYPE ty_table_cells,
+           total_rows     TYPE i,
+           returned_rows  TYPE i,
+           truncated      TYPE abap_bool,
+           error          TYPE string,
+           error_position TYPE i,
+           error_input    TYPE string,
          END OF ty_table_result.
 
 * Why a program cannot be displayed or executed. The kinds stay distinct so

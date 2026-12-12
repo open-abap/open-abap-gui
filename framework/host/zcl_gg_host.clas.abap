@@ -1039,6 +1039,8 @@ CLASS zcl_gg_host IMPLEMENTATION.
         DATA(ls_transaction_call) = io_session->get_transaction_call( ).
         rs_navigation-target = ls_transaction_call-tcode.
         rs_navigation-skip_first_screen = ls_transaction_call-skip_first_screen.
+        rs_navigation-initial_values = ls_transaction_call-initial_values.
+        rs_navigation-initial_ucomm = ls_transaction_call-initial_ucomm.
     ENDCASE.
   ENDMETHOD.
 

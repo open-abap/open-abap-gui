@@ -33,7 +33,9 @@ test("ZCL_GG_EX_067 — rejects input a numeric parameter cannot hold and keeps 
   await page.locator('[name="P_CHAR"]').fill("typed value");
   await page.locator('[name="P_INT"]').fill("abc");
   const [response] = await Promise.all([
-    page.waitForResponse((candidate) => candidate.request().method() === "POST"),
+    page.waitForResponse((candidate) =>
+      candidate.request().isNavigationRequest() &&
+      candidate.request().redirectedFrom()?.method() === "POST"),
     submit(page),
   ]);
   expect(response.status()).toBe(200);

@@ -114,6 +114,8 @@ INTERFACE zif_gg_session_types_v1 PUBLIC.
   TYPES: BEGIN OF ty_transaction_call,
            tcode             TYPE ty_tcode,
            skip_first_screen TYPE abap_bool,
+           initial_values    TYPE zif_gg_dynpro_types_v1=>ty_values,
+           initial_ucomm     TYPE zif_gg_dynpro_types_v1=>ty_ucomm,
          END OF ty_transaction_call.
 
 * id is opaque to the host. state is owned and interpreted by the program.

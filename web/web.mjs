@@ -123,7 +123,7 @@ async function handleFetch(input, init) {
   await cl_express_icf_shim.run({
     req: {
       body: requestBody(body),
-      headers: requestHeaders(input, init),
+      headers: {...requestHeaders(input, init), "x-gg-preview": "1"},
       method,
       path: pathname,
       url: `${pathname}${url.search}`,

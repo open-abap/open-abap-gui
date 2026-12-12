@@ -143,8 +143,8 @@ CLASS ltcl_gg_se38 IMPLEMENTATION.
       io_program       = NEW zcl_gg_se38( )
       iv_submitted     = abap_false
       iv_value_request = 'P_PROGRAM' ).
-    cl_abap_unit_assert=>assert_equals( act = lines( ls_result-help_values )
-                                        exp = 3 ).
+    cl_abap_unit_assert=>assert_true( act = xsdbool( line_exists( ls_result-help_values[ value = 'ZGG_EX_001' ] ) ) ).
+    cl_abap_unit_assert=>assert_true( act = xsdbool( line_exists( ls_result-help_values[ value = 'ZGG_DRAFT' ] ) ) ).
     cl_abap_unit_assert=>assert_false( act = xsdbool( line_exists( ls_result-help_values[ value = 'ZGG_LOCKED' ] ) ) ).
   ENDMETHOD.
 

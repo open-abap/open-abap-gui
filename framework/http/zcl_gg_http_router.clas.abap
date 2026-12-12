@@ -81,6 +81,9 @@ CLASS zcl_gg_http_router DEFINITION PUBLIC FINAL CREATE PUBLIC.
     CLASS-DATA ms_response TYPE ty_response.
 * The route of the request in progress: its path below the service's node.
     CLASS-DATA mv_path TYPE string.
+* The program whose page the response shows; its view is kept apart from
+* other programs' in a host without the shell.
+    CLASS-DATA mv_page_session TYPE string.
 
     CLASS-METHODS header
       IMPORTING
@@ -105,6 +108,7 @@ CLASS zcl_gg_http_router DEFINITION PUBLIC FINAL CREATE PUBLIC.
     CLASS-METHODS handle_get.
 
     CLASS-METHODS handle_post.
+    CLASS-METHODS handle_current.
 
     CLASS-METHODS handle_delete.
 
@@ -259,7 +263,8 @@ CLASS zcl_gg_http_router IMPLEMENTATION.
 
   METHOD headers.
     rt_names = VALUE #( ( `~path` ) ( `~path_info` ) ( `~script_name` ) ( `~request_uri` )
-                        ( `content-type` ) ( `x-gg-window` ) ).
+                        ( `content-type` ) ( `sec-fetch-mode` ) ( `x-gg-window` ) ( `x-gg-resume` ) ( `x-gg-preview` )
+                        ( `x-gg-page` ) ).
   ENDMETHOD.
 
   METHOD header.
@@ -287,7 +292,7 @@ CLASS zcl_gg_http_router IMPLEMENTATION.
 
   METHOD handle.
     ms_request = is_request.
-    CLEAR ms_response.
+    CLEAR: ms_response, mv_page_session.
     mount( ).
 * The host's own transaction errors show their message. Any other exception
 * is one no program handled, and the request is answered with its
@@ -296,29 +301,37 @@ CLASS zcl_gg_http_router IMPLEMENTATION.
 * The GUI session each request comes from; its state goes in place before the
 * request runs. A shell's first request asks for a new one; the shell's own
 * page belongs to none.
-        IF is_shell_request( ) = abap_false.
-          DATA(lv_window) = window_of_request( ).
-          IF lv_window = zcl_gg_host_windows=>c_new_window.
-            set_header( iv_name  = 'x-gg-window'
-                        iv_value = zcl_gg_host_windows=>open( iv_own_shell = abap_true ) ).
-          ELSE.
-            zcl_gg_host_windows=>enter( lv_window ).
+        zcl_gg_host_windows=>expire_suspended_shells( ).
+        IF mv_path = '/current'.
+          handle_current( ).
+        ELSE.
+          IF is_shell_request( ) = abap_false.
+            DATA(lv_window) = window_of_request( ).
+            IF lv_window = zcl_gg_host_windows=>c_new_window.
+              lv_window = zcl_gg_host_windows=>open( iv_own_shell = abap_true ).
+              zcl_gg_host_windows=>claim( iv_window = lv_window
+                                          iv_page   = header( 'x-gg-page' ) ).
+              set_header( iv_name  = 'x-gg-window'
+                          iv_value = lv_window ).
+            ELSE.
+              zcl_gg_host_windows=>enter( lv_window ).
+            ENDIF.
           ENDIF.
+          CASE to_upper( ms_request-method ).
+            WHEN 'GET'.
+              handle_get( ).
+            WHEN 'POST'.
+              handle_post( ).
+            WHEN 'DELETE'.
+              handle_delete( ).
+            WHEN 'OPTIONS'.
+              set_header( iv_name  = 'allow'
+                          iv_value = 'GET, POST, DELETE, OPTIONS' ).
+              send_empty( iv_status = 204 ).
+            WHEN OTHERS.
+              send_method_not_allowed( ).
+          ENDCASE.
         ENDIF.
-        CASE to_upper( ms_request-method ).
-          WHEN 'GET'.
-            handle_get( ).
-          WHEN 'POST'.
-            handle_post( ).
-          WHEN 'DELETE'.
-            handle_delete( ).
-          WHEN 'OPTIONS'.
-            set_header( iv_name  = 'allow'
-                        iv_value = 'GET, POST, DELETE, OPTIONS' ).
-            send_empty( iv_status = 204 ).
-          WHEN OTHERS.
-            send_method_not_allowed( ).
-        ENDCASE.
       CATCH zcx_gg_transaction_error INTO DATA(lx_transaction_error).
         send_workbench_error(
           iv_error  = lx_transaction_error->mv_message
@@ -329,6 +342,61 @@ CLASS zcl_gg_http_router IMPLEMENTATION.
     zcl_gg_host_html=>set_base( `` ).
     rs_response = ms_response.
     CLEAR: ms_request, ms_response.
+  ENDMETHOD.
+
+  METHOD handle_current.
+    DATA(lv_window) = window_of_request( ).
+    DATA(lv_key) = header( 'x-gg-resume' ).
+    IF lv_key IS INITIAL.
+      lv_key = form_value( it_fields = ms_request-fields
+                           iv_name   = 'gg_key' ).
+    ENDIF.
+    IF ms_request-method = 'POST' AND header( 'x-gg-window' ) IS NOT INITIAL.
+      zcl_gg_host_windows=>suspend_shell( iv_key    = lv_key
+                                          iv_window = lv_window
+                                          iv_page   = header( 'x-gg-page' ) ).
+      send_empty( iv_status = 204 ).
+      RETURN.
+    ENDIF.
+    IF ms_request-method <> 'GET'.
+      send_method_not_allowed( ).
+      RETURN.
+    ENDIF.
+    DATA(ls_view) = zcl_gg_host_windows=>resume_view(
+      iv_key    = lv_key
+      iv_window = lv_window
+      iv_page   = header( 'x-gg-page' ) ).
+    IF ls_view IS INITIAL.
+      IF header( 'sec-fetch-mode' ) = 'navigate'.
+        set_header( iv_name  = 'location'
+                    iv_value = zcl_gg_host_html=>url( `/` ) ).
+        send_empty( iv_status = 303 ).
+      ELSE.
+        send_not_found( ).
+      ENDIF.
+      RETURN.
+    ENDIF.
+    set_header( iv_name  = 'cache-control'
+                iv_value = 'no-store' ).
+    set_header( iv_name  = 'referrer-policy'
+                iv_value = 'no-referrer' ).
+    set_header( iv_name  = 'x-gg-resume'
+                iv_value = ls_view-key ).
+    set_header( iv_name  = 'x-gg-transaction'
+                iv_value = ls_view-tcode ).
+    IF header( 'x-gg-window' ) IS INITIAL.
+      DATA(lv_step) = form_value( it_fields = ms_request-fields
+                                  iv_name   = 'gg_step' ).
+      IF lv_step <> |{ ls_view-step }| AND ls_view-tcode IS NOT INITIAL.
+        REPLACE FIRST OCCURRENCE OF '</body>' IN ls_view-html WITH
+          '<script>if(performance.getEntriesByType("navigation")[0]?.type==="back_forward"){' &&
+          'document.querySelector(".wb-command-button--back:not(:disabled)")?.click();}</script></body>'.
+      ENDIF.
+    ENDIF.
+    send( iv_status       = 200
+          iv_reason       = 'OK'
+          iv_content_type = 'text/html; charset=utf-8'
+          iv_body         = ls_view-html ).
   ENDMETHOD.
 
   METHOD mount.
@@ -511,7 +579,7 @@ CLASS zcl_gg_http_router IMPLEMENTATION.
       lv_page_id = form_value( it_fields = lt_fields
                                iv_name   = 'page_id' ).
 * System > Create Session and End Session send the commands they stand for.
-* A shell closed or reloaded ends all its sessions.
+* An explicit close ends every session in the shell.
       CASE form_value( it_fields = lt_fields
                        iv_name   = 'session' ).
         WHEN 'open'.
@@ -1282,6 +1350,7 @@ CLASS zcl_gg_http_router IMPLEMENTATION.
         set_header( iv_name  = 'x-gg-transaction'
                     iv_value = lv_tcode ).
       ENDIF.
+      mv_page_session = is_response-session_id.
       send_html( iv_html = is_response-html ).
     ELSEIF is_response-error CS 'Stale'.
       send_error(
@@ -1437,10 +1506,39 @@ CLASS zcl_gg_http_router IMPLEMENTATION.
         WITH | src="data:image/svg+xml;base64,{ cl_http_utility=>encode_base64( zcl_gg_host_icons=>refresh_svg( ) ) }"|.
     ENDIF.
 * A page carries the icons it shows, not the whole icon set.
+    lv_html = zcl_gg_host_icons=>prune_sprite( lv_html ).
+    IF iv_page_script = abap_true AND iv_status = 200.
+      DATA(lv_browser_post) = xsdbool( mv_path = '/dispatch' AND ms_request-method = 'POST'
+                                      AND header( 'sec-fetch-mode' ) = 'navigate'
+                                      AND header( 'x-gg-window' ) IS INITIAL
+                                      AND lv_html NS '<script data-gg-once>' ).
+      IF lv_browser_post = abap_true
+          OR ( header( 'x-gg-window' ) IS NOT INITIAL AND header( 'x-gg-preview' ) IS INITIAL ).
+        DATA(lv_tcode) = VALUE string( ms_response-headers[ name = 'x-gg-transaction' ]-value OPTIONAL ).
+* The browser tabs of a host without the shell share the first window; each
+* program there has a view of its own, so one tab's reload never shows
+* another tab's screen, nor the screen of a program that has ended.
+        DATA(ls_view) = zcl_gg_host_windows=>save_view(
+          iv_html    = lv_html
+          iv_tcode   = lv_tcode
+          iv_session = COND #( WHEN lv_browser_post = abap_true THEN mv_page_session ) ).
+        IF ls_view-key IS NOT INITIAL.
+          set_header( iv_name  = 'x-gg-resume'
+                      iv_value = ls_view-key ).
+          IF lv_browser_post = abap_true.
+            DATA(lv_target) = zcl_gg_host_html=>url( |/current?gg_window={ zcl_gg_host_windows=>current( ) }&gg_key={ ls_view-key }&gg_step={ ls_view-step }| ).
+            set_header( iv_name  = 'location'
+                        iv_value = lv_target ).
+            send_empty( iv_status = 303 ).
+            RETURN.
+          ENDIF.
+        ENDIF.
+      ENDIF.
+    ENDIF.
     send( iv_status       = iv_status
           iv_reason       = COND #( WHEN iv_status = 200 THEN `OK` ELSE `Error` )
           iv_content_type = 'text/html; charset=utf-8'
-          iv_body         = zcl_gg_host_icons=>prune_sprite( lv_html ) ).
+          iv_body         = lv_html ).
   ENDMETHOD.
 
   METHOD send_refresh_svg.

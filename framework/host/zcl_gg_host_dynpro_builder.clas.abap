@@ -21,6 +21,8 @@ CLASS zcl_gg_host_dynpro_builder DEFINITION PUBLIC FINAL CREATE PUBLIC.
              group4          TYPE zif_gg_dynpro_types_v1=>ty_modif_id,
              search_help     TYPE zif_gg_dynpro_types_v1=>ty_name,
              value_help      TYPE abap_bool,
+             filter_help     TYPE abap_bool,
+             paired_radio    TYPE zif_gg_dynpro_types_v1=>ty_field_name,
              uppercase       TYPE abap_bool,
              fixed_values    TYPE zif_gg_dynpro_types_v1=>ty_fixed_values,
              required        TYPE abap_bool,
@@ -89,6 +91,8 @@ CLASS zcl_gg_host_dynpro_builder IMPLEMENTATION.
                     group4       = is_input_field-control-group4
                     search_help  = is_input_field-search_help
                     value_help   = is_input_field-value_help
+                    filter_help  = is_input_field-filter_help
+                    paired_radio = is_input_field-paired_radio
                     uppercase    = is_input_field-uppercase
                     required     = is_input_field-required
                     enabled      = abap_true

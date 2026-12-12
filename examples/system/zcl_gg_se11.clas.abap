@@ -170,11 +170,13 @@ CLASS zcl_gg_se11 IMPLEMENTATION.
                                           group   = 'OBJ' ) ).
     DATA(lv_width) = nmin( val1 = 300
                            val2 = 40 + is_choice-length * 9 ).
-    io_builder->add_input_field( VALUE #( control    = VALUE #( name     = is_choice-field
-                                                                position = VALUE #( row = is_choice-row column = 240 width = lv_width ) )
-                                          data_type  = VALUE #( typ = 'C' length = is_choice-length )
-                                          value_help = is_choice-supported
-                                          uppercase  = abap_true ) ).
+    io_builder->add_input_field( VALUE #(
+      control      = VALUE #( name     = is_choice-field
+                              position = VALUE #( row = is_choice-row column = 240 width = lv_width ) )
+      data_type    = VALUE #( typ = 'C' length = is_choice-length )
+      value_help   = is_choice-supported
+      paired_radio = is_choice-radio
+      uppercase    = abap_true ) ).
   ENDMETHOD.
 
   METHOD normalized.
@@ -298,7 +300,17 @@ CLASS zcl_gg_se11 IMPLEMENTATION.
     io_builder->add_module( VALUE #( name = |PBO_{ iv_screen }| ) ).
     io_builder->end_processing( ).
     io_builder->begin_pai( ).
+    IF iv_screen = screen_chooser.
+      io_builder->begin_chain( ).
+      io_builder->add_field( 'P_TABLE' ).
+      io_builder->add_field( 'P_DTYPE' ).
+      io_builder->add_field( 'R_TABLE' ).
+      io_builder->add_field( 'R_DTYPE' ).
+    ENDIF.
     io_builder->add_module( VALUE #( name = |PAI_{ iv_screen }| on_input = abap_true ) ).
+    IF iv_screen = screen_chooser.
+      io_builder->end_chain( ).
+    ENDIF.
     io_builder->end_processing( ).
     LOOP AT it_fields INTO DATA(lv_field).
       io_builder->begin_value_request( CONV #( lv_field ) ).
@@ -331,7 +343,7 @@ CLASS zcl_gg_se11 IMPLEMENTATION.
   METHOD zif_gg_dynpro_v1~process_output_module.
     io_session->get_dialog( )->set_status( VALUE #(
       status       = 'SE11'
-      active_ucomm = VALUE #( ( 'DISPLAY' ) ( 'CHANGE' ) ( 'CREATE' ) ( 'CONTENTS' ) ) ) ).
+      active_ucomm = VALUE #( ( 'BACK' ) ( 'DISPLAY' ) ( 'CHANGE' ) ( 'CREATE' ) ( 'CONTENTS' ) ) ) ).
     ct_states[ name = 'PB_CHANGE' ]-enabled = abap_false.
     ct_states[ name = 'PB_CHANGE_DETAILS' ]-enabled = abap_false.
     ct_states[ name = 'PB_CREATE' ]-enabled = abap_false.
@@ -372,7 +384,22 @@ CLASS zcl_gg_se11 IMPLEMENTATION.
           text = 'Table contents are only available for tables.' ) ).
         RETURN.
       ENDIF.
-      io_session->get_navigation( )->leave_to_transaction( VALUE #( tcode = 'SE16' ) ).
+      DATA(lv_table) = value_of(
+        it_values = ct_values
+        iv_name   = 'O_TAB_NAME' ).
+      DATA(lo_data) = NEW zcl_gg_system_table_data( ).
+      DATA(lt_tables) = lo_data->zif_gg_table_data_service_v1~get_table_names( ).
+      IF NOT line_exists( lt_tables[ table_line = lv_table ] ).
+        io_session->message( VALUE #(
+          type = zif_gg_session_types_v1=>message_type_error
+          text = |Table contents for { lv_table } are unavailable in the Data Browser.| ) ).
+        RETURN.
+      ENDIF.
+      io_session->get_navigation( )->call_transaction(
+        is_call         = VALUE #( tcode          = 'SE16'
+                                   initial_values = VALUE #( ( name = 'P_TABLE' value = lv_table ) )
+                                   initial_ucomm  = 'DRILLDOWN' )
+        is_continuation = VALUE #( ) ).
       RETURN.
     ENDIF.
     IF is_context-screen = screen_chooser AND is_context-ucomm = 'DISPLAY'.

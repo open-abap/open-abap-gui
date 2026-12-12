@@ -24,6 +24,8 @@ CLASS zcl_gg_host_runtime DEFINITION PUBLIC FINAL CREATE PUBLIC.
 * CALL TRANSACTION ... AND SKIP FIRST SCREEN: the first screen is processed
 * with Enter as soon as its PBO has filled it.
         iv_skip_first_screen     TYPE abap_bool DEFAULT abap_false
+        it_dynpro_start_values   TYPE zif_gg_dynpro_types_v1=>ty_values OPTIONAL
+        iv_dynpro_start_ucomm    TYPE zif_gg_dynpro_types_v1=>ty_ucomm OPTIONAL
 * The transaction code the program was started with, or the program name of
 * one started without a transaction, as SUBMIT does; see transaction_of.
         iv_tcode                 TYPE string OPTIONAL
@@ -65,6 +67,13 @@ CLASS zcl_gg_host_runtime DEFINITION PUBLIC FINAL CREATE PUBLIC.
         iv_session_id   TYPE string
       RETURNING
         VALUE(rv_tcode) TYPE string.
+
+* Whether the program of the session still runs.
+    CLASS-METHODS is_running
+      IMPORTING
+        iv_session_id     TYPE string
+      RETURNING
+        VALUE(rv_running) TYPE abap_bool.
 
 * The GUI session a running program belongs to; initial for one not running.
     CLASS-METHODS window_of
@@ -331,15 +340,16 @@ CLASS zcl_gg_host_runtime IMPLEMENTATION.
         io_program    = io_dynpro_program
         io_resumable  = lo_resumable
         iv_submitted  = abap_false
+        it_values     = it_dynpro_start_values
         iv_session_id = lv_session_id
         iv_page_id    = |{ lv_session_id }-1| ).
-      IF iv_skip_first_screen = abap_true
+      IF ( iv_skip_first_screen = abap_true OR iv_dynpro_start_ucomm IS NOT INITIAL )
           AND ls_dynpro-page_kind = zif_gg_host_html_v1=>page_dynpro
           AND ls_dynpro-terminal_state = abap_false
           AND ls_dynpro-navigation-kind IS INITIAL.
         ls_dynpro = zcl_gg_host_dynpro=>run(
           io_program    = io_dynpro_program
-          iv_ucomm      = ''
+          iv_ucomm      = iv_dynpro_start_ucomm
           iv_submitted  = abap_true
           it_values     = ls_dynpro-values
           io_resumable  = lo_resumable
@@ -749,21 +759,22 @@ CLASS zcl_gg_host_runtime IMPLEMENTATION.
 
     IF lo_dynpro IS BOUND.
       rs_response = start(
-        io_dynpro_program    = lo_dynpro
-        iv_program           = CONV #( ls_transaction-class_name )
-        iv_caller            = lv_caller
-        iv_skip_first_screen = is_navigation-skip_first_screen
-        iv_tcode             = CONV #( ls_transaction-tcode ) ).
+        io_dynpro_program      = lo_dynpro
+        iv_program             = CONV #( ls_transaction-class_name )
+        iv_caller              = lv_caller
+        iv_skip_first_screen   = is_navigation-skip_first_screen
+        it_dynpro_start_values = is_navigation-initial_values
+        iv_dynpro_start_ucomm  = is_navigation-initial_ucomm
+        iv_tcode               = CONV #( ls_transaction-tcode ) ).
     ELSEIF is_navigation-kind = zcx_gg_control_flow=>kind_submit_return
         OR is_navigation-kind = zcx_gg_control_flow=>kind_submit.
 * SUBMIT names a program, not a transaction.
       rs_response = start(
-        io_report                = lo_report
-        it_input                 = is_submit-values
-        iv_interactive           = abap_false
-        iv_selection_screen_only = is_submit-via_selection_screen
-        iv_caller                = lv_caller
-        iv_tcode                 = is_navigation-target ).
+        io_report      = lo_report
+        it_input       = is_submit-values
+        iv_interactive = is_submit-via_selection_screen
+        iv_caller      = lv_caller
+        iv_tcode       = is_navigation-target ).
     ELSE.
       rs_response = start(
         io_report            = lo_report
@@ -854,6 +865,7 @@ CLASS zcl_gg_host_runtime IMPLEMENTATION.
     ls_dynpro = zcl_gg_host_dynpro=>run(
       io_program             = ls_caller-dynpro_program
       iv_submitted           = abap_false
+      it_values              = COND #( WHEN ls_caller-resumable IS NOT BOUND THEN ls_caller-last_dynpro-values )
       io_resumable           = ls_caller-resumable
       iv_resume_continuation = ls_caller-last_dynpro-navigation-continuation
       iv_resume_first        = abap_true
@@ -1464,6 +1476,11 @@ CLASS zcl_gg_host_runtime IMPLEMENTATION.
     IF sy-subrc = 0.
       rv_tcode = ls_session-tcode.
     ENDIF.
+  ENDMETHOD.
+
+  METHOD is_running.
+    rv_running = xsdbool( iv_session_id IS NOT INITIAL
+                          AND line_exists( mt_sessions[ session_id = iv_session_id ] ) ).
   ENDMETHOD.
 
   METHOD window_of.

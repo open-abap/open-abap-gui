@@ -42,6 +42,8 @@ INTERFACE zif_gg_host_html_v1 PUBLIC.
            continuation      TYPE string,
            modal             TYPE abap_bool,
            skip_first_screen TYPE abap_bool,
+           initial_values    TYPE zif_gg_dynpro_types_v1=>ty_values,
+           initial_ucomm     TYPE zif_gg_dynpro_types_v1=>ty_ucomm,
          END OF ty_navigation.
 
   TYPES: BEGIN OF ty_renderer_context,

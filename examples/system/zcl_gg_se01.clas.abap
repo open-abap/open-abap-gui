@@ -19,7 +19,14 @@ CLASS zcl_gg_se01 DEFINITION PUBLIC FINAL CREATE PUBLIC.
              request_field  TYPE zif_gg_dynpro_types_v1=>ty_field_name,
            END OF ty_tab.
     TYPES ty_tabs TYPE STANDARD TABLE OF ty_tab WITH DEFAULT KEY.
+    DATA mv_direct_logs TYPE abap_bool.
 
+    METHODS request_filter
+      IMPORTING
+        is_tab           TYPE ty_tab
+        it_values        TYPE zif_gg_dynpro_types_v1=>ty_values
+      RETURNING
+        VALUE(rs_filter) TYPE zif_gg_system_types_v1=>ty_transport_filter.
     METHODS tabs
       RETURNING
         VALUE(rt_tabs) TYPE ty_tabs.
@@ -57,7 +64,8 @@ CLASS zcl_gg_se01 DEFINITION PUBLIC FINAL CREATE PUBLIC.
       IMPORTING
         io_builder TYPE REF TO zif_gg_dynpro_flow_builder_v1
         iv_screen  TYPE zif_gg_dynpro_types_v1=>ty_screen_number
-        iv_field   TYPE zif_gg_dynpro_types_v1=>ty_field_name OPTIONAL.
+        iv_field   TYPE zif_gg_dynpro_types_v1=>ty_field_name OPTIONAL
+        it_chain   TYPE string_table OPTIONAL.
     METHODS display_request
       IMPORTING
         is_tab           TYPE ty_tab
@@ -199,7 +207,16 @@ CLASS zcl_gg_se01 IMPLEMENTATION.
     io_builder->add_module( VALUE #( name = |PBO_{ iv_screen }| ) ).
     io_builder->end_processing( ).
     io_builder->begin_pai( ).
+    IF it_chain IS NOT INITIAL.
+      io_builder->begin_chain( ).
+      LOOP AT it_chain INTO DATA(lv_field).
+        io_builder->add_field( CONV #( lv_field ) ).
+      ENDLOOP.
+    ENDIF.
     io_builder->add_module( VALUE #( name = |PAI_{ iv_screen }| on_input = abap_true ) ).
+    IF it_chain IS NOT INITIAL.
+      io_builder->end_chain( ).
+    ENDIF.
     io_builder->end_processing( ).
     IF iv_field IS NOT INITIAL.
       io_builder->begin_value_request( iv_field ).
@@ -214,9 +231,20 @@ CLASS zcl_gg_se01 IMPLEMENTATION.
 
   METHOD zif_gg_dynpro_v1~build_flow_logic.
     LOOP AT tabs( ) INTO DATA(ls_tab).
+      DATA(lt_chain) = VALUE string_table( ( CONV string( ls_tab-request_field ) ) ).
+      CASE ls_tab-transport_type.
+        WHEN zif_gg_system_types_v1=>transport_standard.
+          APPEND `P_STD_OWNER` TO lt_chain.
+          APPEND `P_STD_STATUS` TO lt_chain.
+        WHEN zif_gg_system_types_v1=>transport_piece.
+          APPEND |P_{ ls_tab-suffix }_OWNER| TO lt_chain.
+        WHEN zif_gg_system_types_v1=>transport_client OR zif_gg_system_types_v1=>transport_delivery.
+          APPEND |P_{ ls_tab-suffix }_TARGET| TO lt_chain.
+      ENDCASE.
       add_flow( io_builder = io_builder
                 iv_screen  = ls_tab-screen
-                iv_field   = ls_tab-request_field ).
+                iv_field   = ls_tab-request_field
+                it_chain   = lt_chain ).
     ENDLOOP.
     LOOP AT zcl_gg_system_request_view=>screens( ) INTO DATA(lv_screen).
       add_flow( io_builder = io_builder
@@ -239,7 +267,8 @@ CLASS zcl_gg_se01 IMPLEMENTATION.
 
     io_session->get_dialog( )->set_status( VALUE #(
       status       = 'SE01'
-      active_ucomm = VALUE #( ( 'DISPLAY' ) ( 'LOGS' ) ( 'ACTION_LOG' ) ( 'CREATE' ) ( 'RELEASE' ) ( 'EXPORT' ) ( 'SE09' ) ( 'PROPERTIES' ) ( 'OBJECTS' ) ( 'DOCUMENTATION' ) ( 'NEW' ) ( 'UTILITIES' ) ( 'INFO' ) )
+      active_ucomm = VALUE #( ( 'BACK' ) ( 'DISPLAY' ) ( 'LOGS' ) ( 'ACTION_LOG' ) ( 'CREATE' ) ( 'RELEASE' ) ( 'EXPORT' )
+                              ( 'SE09' ) ( 'PROPERTIES' ) ( 'OBJECTS' ) ( 'DOCUMENTATION' ) ( 'NEW' ) ( 'UTILITIES' ) ( 'INFO' ) )
       icon_bar     = VALUE #( ( ucomm = 'NEW' label = 'New' icon = 'file-code' ) ( ucomm = 'UTILITIES' label = 'Utilities' icon = 'edit' ) ( ucomm = 'INFO' label = 'Information' icon = 'info-circle' ) ) ) ).
     put_value( EXPORTING iv_name = 'P_CAPABILITY'
                          iv_value = ls_capabilities-explanation CHANGING ct_values = ct_values ).
@@ -257,7 +286,9 @@ CLASS zcl_gg_se01 IMPLEMENTATION.
     ls_request = lo_service->zif_gg_transport_service_v1~resolve(
       iv_transport_type = is_tab-transport_type
       iv_request_id     = value_of( it_values = ct_values
-                                    iv_name   = is_tab-request_field ) ).
+                                    iv_name   = is_tab-request_field )
+      is_filter         = request_filter( is_tab    = is_tab
+                                          it_values = ct_values ) ).
     IF ls_request-error IS NOT INITIAL.
       io_session->message( VALUE #(
         type  = zif_gg_session_types_v1=>message_type_error
@@ -267,6 +298,7 @@ CLASS zcl_gg_se01 IMPLEMENTATION.
     ENDIF.
     zcl_gg_system_request_view=>fill( EXPORTING is_request = ls_request
                                       CHANGING  ct_values  = ct_values ).
+    mv_direct_logs = xsdbool( iv_target_screen = zcl_gg_system_request_view=>screen_logs ).
     put_value( EXPORTING iv_name = 'P_ACTIVE_TAB'
                          iv_value = is_tab-transport_type CHANGING ct_values = ct_values ).
     io_session->get_dialog( )->set_next_screen( iv_target_screen ).
@@ -285,12 +317,15 @@ CLASS zcl_gg_se01 IMPLEMENTATION.
       ENDIF.
       IF ls_tab-screen IS NOT INITIAL.
         lv_screen = '0100'.
-      ELSE.
+      ELSEIF is_context-screen = zcl_gg_system_request_view=>screen_overview
+          OR ( is_context-screen = zcl_gg_system_request_view=>screen_logs AND mv_direct_logs = abap_true ).
         lv_screen = tab_of_type( value_of( it_values = ct_values
                                            iv_name   = 'P_ACTIVE_TAB' ) )-screen.
         IF lv_screen IS INITIAL.
           lv_screen = '0100'.
         ENDIF.
+      ELSE.
+        lv_screen = zcl_gg_system_request_view=>screen_overview.
       ENDIF.
       io_session->get_dialog( )->set_next_screen( lv_screen ).
       io_session->get_dialog( )->leave_screen( ).
@@ -333,6 +368,7 @@ CLASS zcl_gg_se01 IMPLEMENTATION.
     ENDIF.
     lv_screen = zcl_gg_system_request_view=>view_screen( is_context-ucomm ).
     IF lv_screen IS NOT INITIAL.
+      CLEAR mv_direct_logs.
       io_session->get_dialog( )->set_next_screen( lv_screen ).
       io_session->get_dialog( )->leave_screen( ).
     ENDIF.
@@ -345,9 +381,22 @@ CLASS zcl_gg_se01 IMPLEMENTATION.
     IF ls_tab-screen IS INITIAL OR is_context-field <> ls_tab-request_field.
       RETURN.
     ENDIF.
-    LOOP AT lo_service->zif_gg_transport_service_v1~get_request_ids( ls_tab-transport_type ) INTO DATA(lv_request_id).
+    DATA(lt_ids) = lo_service->zif_gg_transport_service_v1~get_request_ids(
+      iv_transport_type = ls_tab-transport_type
+      is_filter         = request_filter( is_tab    = ls_tab
+                                          it_values = it_values ) ).
+    LOOP AT lt_ids INTO DATA(lv_request_id).
       APPEND VALUE #( name = is_context-field row = lines( rt_values ) + 1 value = lv_request_id ) TO rt_values.
     ENDLOOP.
+  ENDMETHOD.
+
+  METHOD request_filter.
+    rs_filter-owner = value_of( it_values = it_values
+                                iv_name   = CONV #( |P_{ is_tab-suffix }_OWNER| ) ).
+    rs_filter-status = value_of( it_values = it_values
+                                 iv_name   = CONV #( |P_{ is_tab-suffix }_STATUS| ) ).
+    rs_filter-target_system = value_of( it_values = it_values
+                                        iv_name   = CONV #( |P_{ is_tab-suffix }_TARGET| ) ).
   ENDMETHOD.
 
   METHOD zif_gg_dynpro_v1~process_on_help_request.

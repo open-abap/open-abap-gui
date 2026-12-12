@@ -59,10 +59,62 @@ CLASS zcl_gg_host_windows DEFINITION PUBLIC FINAL CREATE PRIVATE.
         VALUE(rv_error) TYPE string.
 
 * Ends every window of the window's shell and the host programs running in
-* them, the last one included: the shell's page was closed or reloaded.
+* them, the last one included.
     CLASS-METHODS end_shell
       IMPORTING
         iv_window TYPE string.
+
+* The page a window showed last, which a reload shows again without
+* repeating the step that led to it. The key names it in the reload.
+    TYPES: BEGIN OF ty_view,
+             key   TYPE string,
+             step  TYPE i,
+             tcode TYPE string,
+             html  TYPE string,
+           END OF ty_view.
+
+* Keeps the page as the current window's view. A shell's window has one view.
+* The browser tabs of a host without the shell all show the first window, so
+* there each program shows in a view of its own: iv_session names the
+* program, and its view goes when the program ends.
+    CLASS-METHODS save_view
+      IMPORTING
+        iv_html        TYPE string
+        iv_tcode       TYPE string
+        iv_session     TYPE string OPTIONAL
+      RETURNING
+        VALUE(rs_view) TYPE ty_view.
+
+* The view the key names in the window; initial for an unknown key or a
+* program that has ended. The shell page iv_page now owns the window's shell,
+* which is no longer suspended.
+    CLASS-METHODS resume_view
+      IMPORTING
+        iv_key         TYPE string
+        iv_window      TYPE string
+        iv_page        TYPE string OPTIONAL
+      RETURNING
+        VALUE(rs_view) TYPE ty_view.
+
+* The shell page iv_page takes over the window's shell, and only it can suspend
+* the shell from now on. Clears any suspension of the shell.
+    CLASS-METHODS claim
+      IMPORTING
+        iv_window TYPE string
+        iv_page   TYPE string.
+
+* A shell page that goes, by a reload or a closed tab, suspends its shell; a
+* reload resumes it, and expire_suspended_shells ends a shell suspended for
+* five minutes. The suspension of a page that no longer owns the shell, as
+* the old page of a reload that arrives after the new page resumed, is
+* ignored.
+    CLASS-METHODS suspend_shell
+      IMPORTING
+        iv_key    TYPE string
+        iv_window TYPE string
+        iv_page   TYPE string OPTIONAL.
+
+    CLASS-METHODS expire_suspended_shells.
 
     CLASS-METHODS current
       RETURNING
@@ -91,14 +143,34 @@ CLASS zcl_gg_host_windows DEFINITION PUBLIC FINAL CREATE PRIVATE.
 * The shell or browser tab the window shows in; a shell's id is never used
 * again, so a window opened later never joins the group of an ended one.
              shell  TYPE string,
+* The shell page that owns the shell, see claim.
+             page   TYPE string,
              state  TYPE REF TO data,
            END OF ty_window.
     TYPES ty_windows TYPE STANDARD TABLE OF ty_window WITH DEFAULT KEY.
+    TYPES: BEGIN OF ty_saved_view,
+             window  TYPE string,
+             session TYPE string,
+             key     TYPE string,
+             step    TYPE i,
+             tcode   TYPE string,
+             html    TYPE string,
+           END OF ty_saved_view.
 
     CLASS-DATA mt_windows TYPE ty_windows.
     CLASS-DATA mv_current TYPE string.
     CLASS-DATA mv_next TYPE i.
     CLASS-DATA mv_next_shell TYPE i.
+    TYPES: BEGIN OF ty_suspension,
+             window  TYPE string,
+             expires TYPE timestamp,
+           END OF ty_suspension.
+    CLASS-DATA mt_suspended TYPE SORTED TABLE OF ty_suspension WITH UNIQUE KEY window.
+    CLASS-DATA mt_views TYPE STANDARD TABLE OF ty_saved_view WITH DEFAULT KEY.
+
+    CLASS-METHODS drop_ended_views
+      IMPORTING
+        iv_window TYPE string.
 
     CLASS-METHODS save.
 
@@ -107,6 +179,10 @@ CLASS zcl_gg_host_windows DEFINITION PUBLIC FINAL CREATE PRIVATE.
         VALUE(rv_shell) TYPE string.
 
     CLASS-METHODS reset.
+
+    CLASS-METHODS current_timestamp
+      RETURNING
+        VALUE(rv_timestamp) TYPE timestamp.
 
 ENDCLASS.
 
@@ -133,9 +209,14 @@ CLASS zcl_gg_host_windows IMPLEMENTATION.
 
   METHOD open.
     DATA lv_shell TYPE string.
+    DATA lv_page TYPE string.
 
     IF iv_own_shell = abap_false.
-      lv_shell = VALUE #( mt_windows[ window = mv_current ]-shell OPTIONAL ).
+      READ TABLE mt_windows INTO DATA(ls_current) WITH KEY window = mv_current.
+      IF sy-subrc = 0.
+        lv_shell = ls_current-shell.
+        lv_page = ls_current-page.
+      ENDIF.
     ENDIF.
     save( ).
     DO.
@@ -149,7 +230,7 @@ CLASS zcl_gg_host_windows IMPLEMENTATION.
     IF lv_shell IS INITIAL.
       lv_shell = new_shell( ).
     ENDIF.
-    APPEND VALUE #( window = rv_window shell = lv_shell ) TO mt_windows.
+    APPEND VALUE #( window = rv_window shell = lv_shell page = lv_page ) TO mt_windows.
     mv_current = rv_window.
   ENDMETHOD.
 
@@ -167,6 +248,7 @@ CLASS zcl_gg_host_windows IMPLEMENTATION.
     ENDIF.
     zcl_gg_host_runtime=>close_window( iv_window ).
     DELETE mt_windows WHERE window = iv_window.
+    DELETE mt_views WHERE window = iv_window.
     IF mv_current = iv_window.
       reset( ).
       CLEAR mv_current.
@@ -176,6 +258,7 @@ CLASS zcl_gg_host_windows IMPLEMENTATION.
   METHOD end_shell.
     DATA lt_windows TYPE string_table.
 
+    DELETE TABLE mt_suspended WITH TABLE KEY window = iv_window.
     READ TABLE mt_windows INTO DATA(ls_window) WITH KEY window = iv_window.
     IF sy-subrc <> 0.
       RETURN.
@@ -184,13 +267,125 @@ CLASS zcl_gg_host_windows IMPLEMENTATION.
       APPEND ls_member-window TO lt_windows.
     ENDLOOP.
     LOOP AT lt_windows INTO DATA(lv_window).
+      DELETE TABLE mt_suspended WITH TABLE KEY window = lv_window.
       zcl_gg_host_runtime=>close_window( lv_window ).
       DELETE mt_windows WHERE window = lv_window.
+      DELETE mt_views WHERE window = lv_window.
       IF mv_current = lv_window.
         reset( ).
         CLEAR mv_current.
       ENDIF.
     ENDLOOP.
+  ENDMETHOD.
+
+  METHOD save_view.
+    DATA lv_key TYPE string.
+    FIELD-SYMBOLS <ls_view> TYPE ty_saved_view.
+
+    IF NOT line_exists( mt_windows[ window = mv_current ] ).
+      RETURN.
+    ENDIF.
+    drop_ended_views( mv_current ).
+    READ TABLE mt_views ASSIGNING <ls_view> WITH KEY window = mv_current session = iv_session.
+    IF sy-subrc <> 0.
+      TRY.
+          lv_key = cl_system_uuid=>create_uuid_c32_static( ).
+        CATCH cx_uuid_error.
+          RETURN.
+      ENDTRY.
+      APPEND VALUE #( window = mv_current session = iv_session key = lv_key ) TO mt_views ASSIGNING <ls_view>.
+    ENDIF.
+    <ls_view>-step = <ls_view>-step + 1.
+    <ls_view>-tcode = iv_tcode.
+    <ls_view>-html = iv_html.
+    REPLACE ALL OCCURRENCES OF '<script data-gg-once>' IN <ls_view>-html WITH '<script type="application/x-open-abap-consumed">'.
+    rs_view = CORRESPONDING #( <ls_view> ).
+  ENDMETHOD.
+
+  METHOD resume_view.
+    IF iv_key IS INITIAL.
+      RETURN.
+    ENDIF.
+    drop_ended_views( iv_window ).
+    READ TABLE mt_views INTO DATA(ls_view) WITH KEY key = iv_key.
+    IF sy-subrc <> 0 OR ls_view-window <> iv_window.
+      RETURN.
+    ENDIF.
+    claim( iv_window = iv_window
+           iv_page   = iv_page ).
+    rs_view = CORRESPONDING #( ls_view ).
+  ENDMETHOD.
+
+  METHOD claim.
+    READ TABLE mt_windows INTO DATA(ls_window) WITH KEY window = iv_window.
+    IF sy-subrc <> 0.
+      RETURN.
+    ENDIF.
+    LOOP AT mt_windows ASSIGNING FIELD-SYMBOL(<ls_member>) WHERE shell = ls_window-shell.
+      DELETE TABLE mt_suspended WITH TABLE KEY window = <ls_member>-window.
+      IF iv_page IS NOT INITIAL.
+        <ls_member>-page = iv_page.
+      ENDIF.
+    ENDLOOP.
+  ENDMETHOD.
+
+  METHOD drop_ended_views.
+* A view of a program that has ended would show its screen with forms the
+* program no longer answers.
+    DATA lt_ended TYPE string_table.
+
+    LOOP AT mt_views INTO DATA(ls_view) WHERE window = iv_window AND session IS NOT INITIAL.
+      IF zcl_gg_host_runtime=>is_running( ls_view-session ) = abap_false.
+        APPEND ls_view-key TO lt_ended.
+      ENDIF.
+    ENDLOOP.
+    LOOP AT lt_ended INTO DATA(lv_key).
+      DELETE mt_views WHERE key = lv_key.
+    ENDLOOP.
+  ENDMETHOD.
+
+  METHOD suspend_shell.
+    READ TABLE mt_views INTO DATA(ls_view) WITH KEY key = iv_key.
+    IF iv_key IS INITIAL OR sy-subrc <> 0 OR ls_view-window <> iv_window.
+      RETURN.
+    ENDIF.
+    READ TABLE mt_windows INTO DATA(ls_window) WITH KEY window = iv_window.
+    IF sy-subrc <> 0 OR ( ls_window-page IS NOT INITIAL AND ls_window-page <> iv_page ).
+      RETURN.
+    ENDIF.
+    DATA(lv_now) = current_timestamp( ).
+    INSERT VALUE #( window  = iv_window
+                    expires = cl_abap_tstmp=>add( tstmp = lv_now
+                                                  secs  = 300 ) ) INTO TABLE mt_suspended.
+  ENDMETHOD.
+
+  METHOD expire_suspended_shells.
+    DATA lt_expired TYPE string_table.
+
+    IF mt_suspended IS INITIAL.
+      RETURN.
+    ENDIF.
+    DATA(lv_now) = current_timestamp( ).
+    LOOP AT mt_suspended INTO DATA(ls_suspended) WHERE expires <= lv_now.
+      APPEND ls_suspended-window TO lt_expired.
+    ENDLOOP.
+    LOOP AT lt_expired INTO DATA(lv_window).
+      end_shell( lv_window ).
+    ENDLOOP.
+  ENDMETHOD.
+
+  METHOD current_timestamp.
+* The transpiled GET TIME STAMP also updates these system fields, which are
+* application state and may have been fixed by the host.
+    DATA(lv_datum) = sy-datum.
+    DATA(lv_uzeit) = sy-uzeit.
+    DATA(lv_datlo) = sy-datlo.
+    DATA(lv_timlo) = sy-timlo.
+    GET TIME STAMP FIELD rv_timestamp.
+    sy-datum = lv_datum.
+    sy-uzeit = lv_uzeit.
+    sy-datlo = lv_datlo.
+    sy-timlo = lv_timlo.
   ENDMETHOD.
 
   METHOD normalize.
@@ -251,7 +446,7 @@ CLASS zcl_gg_host_windows IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD clear.
-    CLEAR: mt_windows, mv_current, mv_next, mv_next_shell.
+    CLEAR: mt_windows, mv_current, mv_next, mv_next_shell, mt_suspended, mt_views.
   ENDMETHOD.
 
   METHOD new_shell.

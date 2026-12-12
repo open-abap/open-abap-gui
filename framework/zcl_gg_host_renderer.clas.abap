@@ -1405,14 +1405,20 @@ CLASS zcl_gg_host_renderer IMPLEMENTATION.
       lv_body = lv_body
                 && |<div class="gg-value-help-modal" role="dialog" aria-modal="true" aria-labelledby="gg-value-help-title" data-help-field="{ zcl_gg_host_html=>escape_attribute( iv_help_name ) }"><div |
                 && |class="gg-value-help-panel"><header class="gg-value-help-header"><h2 id="gg-value-help-title">Value help</h2><button class="gg-value-help-close" type="button" data-value-help-close aria-label="Close |
-                && |value help">{ zcl_gg_host_icons=>icon( iv_name = 'circle-x' ) }</button></header><div class="gg-value-help-status" role="status" aria-label="Value help results"><section class="gg-value-help" |
-                && |role="region" aria-label="Value help"><ul>|.
+                && |value help">{ zcl_gg_host_icons=>icon( iv_name = 'circle-x' ) }</button></header>|.
+      IF line_exists( it_controls[ screen = is_screen-number name = iv_help_name filter_help = abap_true ] ).
+        lv_body = lv_body && |<label class="gg-value-help-search">Search values<input type="search" data-value-help-filter></label>|.
+      ENDIF.
+      lv_body = lv_body
+                && |<div class="gg-value-help-status" role="status" aria-label="Value help results"><section class="gg-value-help" role="region" aria-label="Value help">|
+                && |<p data-value-help-empty hidden>No matching values</p><ul role="listbox" aria-label="Values">|.
       LOOP AT it_help_values INTO DATA(ls_help_value).
         lv_body = lv_body
-                  && |<li data-name="{ zcl_gg_host_html=>escape_attribute( CONV string( ls_help_value-name ) ) }" data-value="{ zcl_gg_host_html=>escape_attribute( ls_help_value-value ) }" tabindex="0" role="option">|
+                  && |<li data-name="{ zcl_gg_host_html=>escape_attribute( CONV string( ls_help_value-name ) ) }" data-value="{ zcl_gg_host_html=>escape_attribute( ls_help_value-value ) }" |
+                  && |tabindex="0" role="option" aria-selected="false">|
                   && |{ zcl_gg_host_html=>escape_text( COND string( WHEN ls_help_value-text IS INITIAL THEN ls_help_value-value ELSE ls_help_value-text ) ) }</li>|.
       ENDLOOP.
-      lv_body = lv_body && |</ul></section></div></div></div>|.
+      lv_body = lv_body && |</ul></section></div><div class="gg-range-editor-actions"><button type="button" data-value-help-select>Select</button></div></div></div>|.
     ENDIF.
     lv_body = lv_body
               && |<form method="post" action="{ zcl_gg_host_html=>url( `/dispatch` ) }" id="gg-dynpro-form">|
@@ -1715,7 +1721,10 @@ CLASS zcl_gg_host_renderer IMPLEMENTATION.
         rv_html = |<span class="gg-dynpro-control gg-dynpro-field { iv_state_class }" style="{ iv_style }"><label for="{ zcl_gg_host_html=>escape_attribute( iv_id ) }"><span class="gg-visually-hidden">|
                   && |{ zcl_gg_host_html=>escape_text( COND string( WHEN is_control-text IS INITIAL THEN is_control-name ELSE is_control-text ) ) }</span><input id="{ zcl_gg_host_html=>escape_attribute( iv_id ) }" |
                   && |name="{ zcl_gg_host_html=>escape_attribute( CONV string( is_control-name ) ) }" data-abap-name="{ zcl_gg_host_html=>escape_attribute( CONV string( is_control-name ) ) }|
-                  && |"{ COND string( WHEN is_control-context_menu = abap_true THEN ` data-context-menu="true"` ELSE `` ) } value="{ zcl_gg_host_html=>escape_attribute( lv_display_value ) }|
+                  && |"{ COND string( WHEN is_control-context_menu = abap_true THEN ` data-context-menu="true"` ELSE `` ) }|
+                  && |{ COND string( WHEN is_control-paired_radio IS NOT INITIAL
+                                    THEN | data-paired-radio="{ zcl_gg_host_html=>escape_attribute( CONV string( is_control-paired_radio ) ) }"| ) }|
+                  && | value="{ zcl_gg_host_html=>escape_attribute( lv_display_value ) }|
                   && |"{ COND string( WHEN is_control-password = abap_true THEN ` type="password"` ELSE ` type="text"` ) }{ lv_type_attrs }{ lv_external_attrs }{ iv_attrs }{ lv_field_attrs }></label>{ lv_help_html }|
                   && |</span>|.
       WHEN 'OUTPUT'.
@@ -2278,17 +2287,17 @@ CLASS zcl_gg_host_renderer IMPLEMENTATION.
     rv_html = |<div class="gg-value-help-modal" role="dialog" aria-modal="true" aria-labelledby="gg-value-help-title" data-help-field="{ zcl_gg_host_html=>escape_attribute( iv_name ) }"><div class="gg-value-help-panel">|
               && |<header class="gg-value-help-header"><h2 id="gg-value-help-title">Value help</h2><button class="gg-value-help-close" type="button" data-value-help-close aria-label="Close value help">|
               && |{ zcl_gg_host_icons=>icon( iv_name = 'circle-x' ) }</button></header><div class="gg-value-help-status" role="status" aria-label="Value help results"><section class="gg-value-help" role="region" |
-              && |aria-label="Value help"><ul>|.
+              && |aria-label="Value help"><ul role="listbox" aria-label="Values">|.
     LOOP AT it_ranges INTO DATA(ls_range).
       DATA(lv_value) = ls_range-low.
       IF ls_range-high IS NOT INITIAL.
         lv_value = lv_value && | - { ls_range-high }|.
       ENDIF.
       rv_html = rv_html
-                && |<li data-name="{ zcl_gg_host_html=>escape_attribute( iv_name ) }" data-value="{ zcl_gg_host_html=>escape_attribute( ls_range-low ) }" tabindex="0" role="option">|
+                && |<li data-name="{ zcl_gg_host_html=>escape_attribute( iv_name ) }" data-value="{ zcl_gg_host_html=>escape_attribute( ls_range-low ) }" tabindex="0" role="option" aria-selected="false">|
                 && |{ zcl_gg_host_html=>escape_text( lv_value ) }</li>|.
     ENDLOOP.
-    rv_html = rv_html && |</ul></section></div></div></div>|.
+    rv_html = rv_html && |</ul></section></div><div class="gg-range-editor-actions"><button type="button" data-value-help-select>Select</button></div></div></div>|.
   ENDMETHOD.
 
   METHOD table_view_value.
@@ -2356,7 +2365,7 @@ CLASS zcl_gg_host_renderer IMPLEMENTATION.
                     && |<p><a class="gg-execute-link" href="{ zcl_gg_host_html=>escape_attribute( ls_download-url ) }" target="_blank" rel="noopener noreferrer" data-gg-execute-link>|
                     && |{ zcl_gg_host_html=>escape_text( ls_download-url ) }</a></p></div>|
                     && |<footer class="gg-popup-actions"><button type="button" data-gg-execute-close>Close</button></footer></div></div>|
-                    && |<script>(function()\{var d=document.currentScript.previousElementSibling,a=d.querySelector("[data-gg-execute-link]"),u,w=null;|
+                    && |<script data-gg-once>(function()\{var d=document.currentScript.previousElementSibling,a=d.querySelector("[data-gg-execute-link]"),u,w=null;|
                     && |try\{u=new URL(a.getAttribute("href"));\}catch(e)\{d.remove();return;\}if(u.protocol!=="https:"&&u.protocol!=="http:")\{d.remove();return;\}|
                     && |try\{w=window.open("","_blank");\}catch(e)\{w=null;\}|
                     && |if(w)\{try\{w.opener=null;w.location.replace(u.href);d.remove();return;\}catch(e)\{try\{w.close();\}catch(f)\{\}\}\}|
@@ -2371,7 +2380,8 @@ CLASS zcl_gg_host_renderer IMPLEMENTATION.
       rv_html = rv_html
                 && |<a class="gg-download" hidden download="{ zcl_gg_host_html=>escape_attribute( ls_download-filename ) }" data-gg-download="{ cl_http_utility=>encode_x_base64( ls_download-content ) }">|
                 && |{ zcl_gg_host_html=>escape_text( ls_download-filename ) }</a>|
-                && |<script>(function()\{var a=document.currentScript.previousElementSibling,s=atob(a.getAttribute("data-gg-download")),b=new Uint8Array(s.length);for(var i=0;i<s.length;i++)\{b[i]=s.charCodeAt(i);\}|
+                && |<script data-gg-once>(function()\{var a=document.currentScript.previousElementSibling,s=atob(a.getAttribute("data-gg-download")),b=new Uint8Array(s.length);|
+                && |for(var i=0;i<s.length;i++)\{b[i]=s.charCodeAt(i);\}|
                 && |a.href=URL.createObjectURL(new Blob([b],\{type:"application/octet-stream"\}));a.click();\})();</script>|.
     ENDLOOP.
   ENDMETHOD.

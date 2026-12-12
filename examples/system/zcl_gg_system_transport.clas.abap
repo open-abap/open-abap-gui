@@ -28,6 +28,12 @@ CLASS zcl_gg_system_transport DEFINITION PUBLIC FINAL CREATE PUBLIC.
         iv_text        TYPE string
       RETURNING
         VALUE(rv_text) TYPE string.
+    METHODS matches
+      IMPORTING
+        is_request      TYPE zif_gg_system_types_v1=>ty_transport_request
+        is_filter       TYPE zif_gg_system_types_v1=>ty_transport_filter
+      RETURNING
+        VALUE(rv_match) TYPE abap_bool.
 
 ENDCLASS.
 
@@ -51,6 +57,7 @@ CLASS zcl_gg_system_transport IMPLEMENTATION.
       ( request_id     = 'DEVK900001'
         transport_type = zif_gg_system_types_v1=>transport_standard
         request_type   = 'Workbench request'
+        request_kind   = 'WORKBENCH'
         owner          = 'DEVELOPER'
         short_text     = 'Flight dictionary display'
         status         = 'Modifiable'
@@ -165,6 +172,9 @@ CLASS zcl_gg_system_transport IMPLEMENTATION.
         AND iv_transport_type <> zif_gg_system_types_v1=>transport_individual
         AND iv_transport_type <> rs_request-transport_type.
       rs_request-error = |Request { lv_request_id } is a { rs_request-request_type } and cannot be displayed on the { type_label( iv_transport_type ) } tab.|.
+    ELSEIF matches( is_request = rs_request
+                    is_filter  = is_filter ) = abap_false.
+      rs_request-error = 'Request does not match the selected filters.'.
     ENDIF.
   ENDMETHOD.
 
@@ -178,6 +188,9 @@ CLASS zcl_gg_system_transport IMPLEMENTATION.
     IF sy-subrc <> 0.
       CLEAR rs_request.
       rs_request-error = 'Request is unknown or not authorized for display.'.
+    ELSEIF matches( is_request = rs_request
+                    is_filter  = is_filter ) = abap_false.
+      rs_request-error = 'Request does not match the selected filters.'.
     ENDIF.
   ENDMETHOD.
 
@@ -239,8 +252,23 @@ CLASS zcl_gg_system_transport IMPLEMENTATION.
           AND iv_transport_type <> ls_request-transport_type.
         CONTINUE.
       ENDIF.
-      APPEND ls_request-request_id TO rt_request_ids.
+      IF matches( is_request = ls_request
+                  is_filter  = is_filter ) = abap_true.
+        APPEND ls_request-request_id TO rt_request_ids.
+      ENDIF.
     ENDLOOP.
+  ENDMETHOD.
+
+  METHOD matches.
+    DATA(lv_owner) = normalized( is_filter-owner ).
+    DATA(lv_kind) = normalized( is_filter-request_kind ).
+    DATA(lv_status) = normalized( is_filter-status ).
+    DATA(lv_target) = normalized( is_filter-target_system ).
+    rv_match = xsdbool(
+      ( lv_owner IS INITIAL OR lv_owner = is_request-owner )
+      AND ( lv_kind IS INITIAL OR lv_kind = 'ALL' OR lv_kind = is_request-request_kind )
+      AND ( lv_status IS INITIAL OR lv_status = 'ALL' OR lv_status = to_upper( is_request-status ) )
+      AND ( lv_target IS INITIAL OR lv_target = is_request-target_system ) ).
   ENDMETHOD.
 
   METHOD normalized.
