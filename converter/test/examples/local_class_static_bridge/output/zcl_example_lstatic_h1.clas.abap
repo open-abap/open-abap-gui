@@ -14,15 +14,15 @@ CLASS zcl_example_lstatic_h1 DEFINITION PUBLIC CREATE PUBLIC.
     DATA mo_owner TYPE REF TO zcl_example_lstatic.
     DATA mo_session TYPE REF TO zif_gg_session_v1.
     CLASS-METHODS greet
-      IMPORTING
-        iv_name    TYPE string
-        io_owner   TYPE REF TO zcl_example_lstatic
-        io_session TYPE REF TO zif_gg_session_v1 RETURNING VALUE(rv_text) TYPE string.
+        IMPORTING
+          iv_name    TYPE string
+          io_owner   TYPE REF TO zcl_example_lstatic
+          io_session TYPE REF TO zif_gg_session_v1 RETURNING VALUE(rv_text) TYPE string.
     CLASS-METHODS remember
-      IMPORTING
-        iv_text    TYPE string
-        io_owner   TYPE REF TO zcl_example_lstatic
-        io_session TYPE REF TO zif_gg_session_v1.
+        IMPORTING
+          iv_text    TYPE string
+          io_owner   TYPE REF TO zcl_example_lstatic
+          io_session TYPE REF TO zif_gg_session_v1.
 
 ENDCLASS.
 
