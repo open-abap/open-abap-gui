@@ -10,7 +10,7 @@ import { collectDeclarations, renameStarWorkAreas } from "./passes/collect-decla
 import { liftInlineDeclarations } from "./passes/lift-inline-declarations.js";
 import { dictionaryIndex, lazyProgramScope } from "./passes/program-scope.js";
 import { resolveSelectionTypes } from "./passes/resolve-selection-types.js";
-import { collectSelectionScreens } from "./passes/collect-selection-screens.js";
+import { collectSelectionScreens, selectionOptions } from "./passes/collect-selection-screens.js";
 import { collectEvents } from "./passes/collect-events.js";
 import { collectLocalClasses } from "./passes/collect-local-classes.js";
 import { collectRoutines } from "./passes/collect-routines.js";
@@ -24,6 +24,7 @@ import { resolveTypes } from "./passes/resolve-types.js";
 import { analyzeReferences } from "./passes/analyze-references.js";
 import { buildControlFlowGraphs } from "./passes/control-flow.js";
 import { analyzeFieldSymbols, fieldSymbolReferences } from "./passes/analyze-field-symbols.js";
+import { resolveDynamicAssigns } from "./passes/resolve-dynamic-assigns.js";
 import { collectHeaderLines } from "./passes/header-lines.js";
 import { detectDynamicAlv } from "./passes/analyze-dynamic-alv.js";
 import { scanCapabilities } from "./capability.js";
@@ -248,11 +249,6 @@ function buildReportIR(parsed: ParseResult, resolved: ResolvedSources, options: 
   collectHeaderLines(ir);
   ir.dynamicAlv = detectDynamicAlv(ir);
   ir.selections = collectSelectionScreens(ir.declarations);
-  ir.safeFieldSymbols = [...new Set([
-    ...analyzeFieldSymbols(ir),
-    ...(ir.dynamicAlv?.fieldSymbols ?? []),
-  ])].sort();
-  ir.fieldSymbolReferences = fieldSymbolReferences(ir, ir.dynamicAlv?.fieldSymbols ?? []);
   ir.modules = collectModules(allStatements);
   const moduleStatements = new Set(ir.modules.flatMap((module) => module.statements));
   const programScope = lazyProgramScope(parsed.units, parsed.config, dictionaryIndex(options.dictionaryFiles));
@@ -260,6 +256,12 @@ function buildReportIR(parsed: ParseResult, resolved: ResolvedSources, options: 
   ir.declarations.push(...liftInlineDeclarations(programScope, ir.eventBlocks
     .flatMap((block) => block.statements)
     .filter((statement) => !statement.localClassName && !moduleStatements.has(statement))));
+  resolveDynamicAssigns(ir);
+  ir.safeFieldSymbols = [...new Set([
+    ...analyzeFieldSymbols(ir),
+    ...(ir.dynamicAlv?.fieldSymbols ?? []),
+  ])].sort();
+  ir.fieldSymbolReferences = fieldSymbolReferences(ir, ir.dynamicAlv?.fieldSymbols ?? []);
   ir.sourceIndex = buildSourceIndex(ir);
   ir.statePlan = buildStatePlan(ir);
   ir.references = analyzeReferences(ir);
@@ -290,7 +292,9 @@ function textFallbackDiagnostics(ir: ReportIR, options: NormalizedOptions): Diag
   const result: Diagnostic[] = [];
   for (const screen of ir.selections) {
     for (const item of screen.elements) {
-      if ((item.kind === "parameter" || item.kind === "select-option") && item.text === item.name) {
+      if ((item.kind === "parameter" || item.kind === "select-option")
+        && !selectionOptions(item.raw).noDisplay
+        && item.text === item.name) {
         result.push(diagnostic({
           code: "GGCONV-W101",
           severity: "warning",

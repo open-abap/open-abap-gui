@@ -14,17 +14,17 @@ CLASS zcl_gg_ex_141_h1 DEFINITION PUBLIC CREATE PUBLIC.
     DATA mo_owner TYPE REF TO zcl_gg_ex_141.
     DATA mo_session TYPE REF TO zif_gg_session_v1.
     CLASS-METHODS build_nodes
-      IMPORTING
-        io_owner   TYPE REF TO zcl_gg_ex_141
-        io_session TYPE REF TO zif_gg_session_v1.
+        IMPORTING
+          io_owner   TYPE REF TO zcl_gg_ex_141
+          io_session TYPE REF TO zif_gg_session_v1.
     CLASS-METHODS create_list_tree
-      IMPORTING
-        io_owner   TYPE REF TO zcl_gg_ex_141
-        io_session TYPE REF TO zif_gg_session_v1.
+        IMPORTING
+          io_owner   TYPE REF TO zcl_gg_ex_141
+          io_session TYPE REF TO zif_gg_session_v1.
     CLASS-METHODS create_column_tree
-      IMPORTING
-        io_owner   TYPE REF TO zcl_gg_ex_141
-        io_session TYPE REF TO zif_gg_session_v1.
+        IMPORTING
+          io_owner   TYPE REF TO zcl_gg_ex_141
+          io_session TYPE REF TO zif_gg_session_v1.
 
 ENDCLASS.
 

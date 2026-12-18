@@ -66,6 +66,16 @@ test("accepts input_folder and converter.input_folder as a string or an array", 
   assert.deepEqual(arrayConfig.converterInputFolders, arrayConfig.inputFolders);
 });
 
+test("uses the transpiler input folders when converter.input_folder is empty", async () => {
+  const files = { "src/zone.prog.abap": REPORT("zone") };
+  for (const empty of [[], "", "  "]) {
+    const project = await workspace(files, { ...BASE, converter: { ...CONVERTER, input_folder: empty } });
+    const config = await loadTranspileConfig(project.configPath, { cwd: project.root });
+    assert.deepEqual(config.converterInputFolders, config.inputFolders, JSON.stringify(config.diagnostics));
+    assert.ok(!config.diagnostics.some((item) => item.code === "GGCONV-E112" && item.construct === "converter.input_folder"));
+  }
+});
+
 test("requires input_folder and the converter folders, but not output_folder", async () => {
   const files = { "src/zone.prog.abap": REPORT("zone") };
   const check = async (config) => {

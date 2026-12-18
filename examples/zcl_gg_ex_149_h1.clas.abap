@@ -14,9 +14,9 @@ CLASS zcl_gg_ex_149_h1 DEFINITION PUBLIC CREATE PUBLIC.
     DATA mo_owner TYPE REF TO zcl_gg_ex_149.
     DATA mo_session TYPE REF TO zif_gg_session_v1.
     CLASS-METHODS data_xml
-      IMPORTING
-        io_owner   TYPE REF TO zcl_gg_ex_149
-        io_session TYPE REF TO zif_gg_session_v1 RETURNING VALUE(rv_xml) TYPE string.
+        IMPORTING
+          io_owner   TYPE REF TO zcl_gg_ex_149
+          io_session TYPE REF TO zif_gg_session_v1 RETURNING VALUE(rv_xml) TYPE string.
 
 ENDCLASS.
 

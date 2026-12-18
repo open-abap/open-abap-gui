@@ -15,8 +15,12 @@ function ownerStatements(ir: ReportIR, statement: Statement): Statement[] {
 // ASSIGN ... TO <fs>, or an ASSIGNING <fs> of LOOP, READ TABLE, APPEND, INSERT
 // or COLLECT.
 function bindsAtAll(statement: Statement, name: string): boolean {
-  if (statement.kind === "Assign") return assignTarget(statement.text) === name;
+  if (statement.kind === "Assign") return assignTarget(statement.text, statement.resolvedAssignSource) === name;
   return assigningTarget(statement.text) === name;
+}
+
+function binds(statement: Statement, name: string): boolean {
+  return bindsStatically(statement.text, name, statement.resolvedAssignSource);
 }
 
 function uses(statement: Statement, name: string): boolean {
@@ -31,7 +35,7 @@ function references(statements: Statement[], name: string): boolean {
 // binding it had in another procedure is never seen.
 function bindsFirst(statements: Statement[], name: string): boolean {
   const first = statements.find((statement) => uses(statement, name));
-  return Boolean(first && bindsStatically(first.text, name));
+  return Boolean(first && binds(first, name));
 }
 
 // A FORM or method declaring a field symbol of its own name never sees the
@@ -69,7 +73,12 @@ function classify(ir: ReportIR): { safe: Set<string>; persistent: Set<string> } 
     for (const declared of declaration.names ?? []) {
       const name = declared.toUpperCase();
       if (declaration.statement?.scope === "local") {
-        if (ownerStatements(ir, declaration.statement).some((statement) => bindsStatically(statement.text, name))) safe.add(name);
+        const owner = ownerStatements(ir, declaration.statement);
+        // A method-local field symbol starts unassigned and is still useful to
+        // IS ASSIGNED and UNASSIGN when the method never binds it. A dynamic
+        // binding we cannot lower, however, makes its dependent uses unsafe.
+        const unresolved = owner.some((statement) => bindsAtAll(statement, name) && !binds(statement, name));
+        if (!unresolved) safe.add(name);
         continue;
       }
       const owners = globalOwners(ir, name);
@@ -87,15 +96,15 @@ function classify(ir: ReportIR): { safe: Set<string>; persistent: Set<string> } 
       }
       // Otherwise an owner relies on a binding another procedure made, which
       // the class keeps in a data reference, see fieldSymbolReferences. Every
-      // binding has to survive conversion for that: one through a dynamic
-      // ASSIGN is omitted, and the uses relying on it would read the wrong
-      // object.
+      // binding has to survive conversion for that: one through an unresolved
+      // dynamic ASSIGN is omitted, and the uses relying on it would read the
+      // wrong object.
       const statements = owners.flat();
-      const dynamic = statements.some((statement) => bindsAtAll(statement, name) && !bindsStatically(statement.text, name));
-      if (!dynamic && statements.some((statement) => bindsStatically(statement.text, name))) {
+      const dynamic = statements.some((statement) => bindsAtAll(statement, name) && !binds(statement, name));
+      if (!dynamic && statements.some((statement) => binds(statement, name))) {
         safe.add(name);
         persistent.add(name);
-      } else if (owners.every((owner) => owner.some((statement) => bindsStatically(statement.text, name)))) {
+      } else if (owners.every((owner) => owner.some((statement) => binds(statement, name)))) {
         safe.add(name);
       }
     }
@@ -108,7 +117,7 @@ export function analyzeFieldSymbols(ir: ReportIR): Set<string> {
 }
 
 function rebinds(statement: Statement, name: string): boolean {
-  return bindsStatically(statement.text, name)
+  return binds(statement, name)
     || (statement.kind === "Unassign" && uses(statement, name));
 }
 

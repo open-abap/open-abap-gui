@@ -66,8 +66,24 @@ function hasKeyword(ast: StatementAst, words: string[]): boolean {
 // TYPE and DECIMALS without CASTING among them. CASTING itself, with a type
 // named statically, binds as determined as the plain ASSIGN; only
 // CASTING TYPE (name) and LIKE (name) name the type at runtime.
-export function isStaticAssign(text: string): boolean {
+export function resolvedAssignText(text: string, resolvedSource?: string): string {
+  if (!resolvedSource) return text;
   const ast = statementAst(String(text ?? ""));
+  const source = ast?.findDirect(Expressions.AssignSource);
+  const dynamic = source?.findDirectExpression(Expressions.Dynamic);
+  return ast && dynamic ? `${text.slice(0, ast.start(dynamic))}${resolvedSource}${text.slice(ast.end(dynamic))}` : text;
+}
+
+export function dynamicAssignOperand(text: string): string | undefined {
+  const ast = statementAst(String(text ?? ""));
+  const source = ast?.findDirect(Expressions.AssignSource);
+  const dynamic = source?.findDirectExpression(Expressions.Dynamic);
+  return ast && dynamic ? ast.source(dynamic).slice(1, -1).trim() : undefined;
+}
+
+export function isStaticAssign(text: string, resolvedSource?: string): boolean {
+  const effective = resolvedAssignText(text, resolvedSource);
+  const ast = statementAst(String(effective ?? ""));
   if (!ast?.is(Statements.Assign) || hasKeyword(ast, ["INCREMENTING", "RANGE", "ELSEWHERE"])
       || /^ASSIGN LOCAL COPY /.test(ast.words())) return false;
   if (ast.hasPhrase("CASTING") ? ast.findDirect(Expressions.Dynamic) : ast.hasPhrase("TYPE") || ast.hasPhrase("DECIMALS")) return false;
@@ -93,8 +109,8 @@ export function methodFieldSymbolDeclaration(text: string): string | undefined {
 }
 
 // The field symbol an ASSIGN binds, declared inline or not.
-export function assignTarget(text: string): string | undefined {
-  const ast = statementAst(String(text ?? ""));
+export function assignTarget(text: string, resolvedSource?: string): string | undefined {
+  const ast = statementAst(String(resolvedAssignText(text, resolvedSource) ?? ""));
   const target = ast?.is(Statements.Assign) ? ast.findDirect(Expressions.FSTarget)?.findFirstExpression(Expressions.FieldSymbol) : undefined;
   return target && ast ? ast.source(target).slice(1, -1).toUpperCase() : undefined;
 }
@@ -113,10 +129,11 @@ export function assigningTarget(text: string): string | undefined {
 // COLLECT ... ASSIGNING, to the row they just added. All are lowered and
 // emitted, so all have to count as bindings or the emitted use loses its
 // declaration.
-export function bindsStatically(text: string, name: string): boolean {
-  const ast = statementAst(String(text ?? ""));
+export function bindsStatically(text: string, name: string, resolvedSource?: string): boolean {
+  const effective = resolvedAssignText(text, resolvedSource);
+  const ast = statementAst(String(effective ?? ""));
   if (!ast) return false;
-  if (ast.is(Statements.Assign)) return isStaticAssign(text) && assignTarget(text) === name;
+  if (ast.is(Statements.Assign)) return isStaticAssign(effective) && assignTarget(effective) === name;
   if (hasKeyword(ast, ["CASTING", "INCREMENTING", "DECIMALS", "RANGE", "ELSEWHERE"])) return false;
   const table = ast.is(Statements.Loop) ? ast.findDirect(Expressions.LoopSource)
     : ast.is(Statements.ReadTable) ? ast.findDirect(Expressions.SimpleSource2) : undefined;

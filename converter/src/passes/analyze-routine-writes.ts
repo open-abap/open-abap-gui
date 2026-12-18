@@ -89,7 +89,7 @@ export function analyzeRoutineWrites(ir: ReportIR, programScope: ProgramScopeGet
     if (!scope) continue;
     const written = writtenParameters(routine, scope);
     for (const parameter of routine.parameters ?? []) {
-      if (parameter.section !== "USING" || parameter.byValue || !written.has(parameter.name.toUpperCase())) continue;
+      if (parameter.section !== "USING" || parameter.byValue || !written.has((parameter.sourceName ?? parameter.name).toUpperCase())) continue;
       parameter.direction = "CHANGING";
       parameter.written = true;
     }
@@ -103,7 +103,7 @@ export function analyzeRoutineWrites(ir: ReportIR, programScope: ProgramScopeGet
     const using = performArguments(statement.text).USING;
     (routine.parameters ?? []).filter((parameter) => parameter.section === "USING").forEach((parameter, index) => {
       if (parameter.written && using[index] !== undefined && !isWritableArgument(using[index], ir.constantNames)) {
-        ir.readonlyPerformArguments!.push({ statement, routine: routine.name, parameter: parameter.name, argument: using[index] });
+        ir.readonlyPerformArguments!.push({ statement, routine: routine.name, parameter: parameter.sourceName ?? parameter.name, argument: using[index] });
       }
     });
   }

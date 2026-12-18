@@ -1,0 +1,14 @@
+REPORT zreg_form_component.
+
+TYPES: BEGIN OF ty_item,
+         input  TYPE string,
+         output TYPE string,
+       END OF ty_item.
+DATA gs_actual TYPE ty_item.
+
+START-OF-SELECTION.
+  PERFORM calculate USING gs_actual-input CHANGING gs_actual-output.
+
+FORM calculate USING ls_parameter-input CHANGING ls_parameter-output.
+  ls_parameter-output = ls_parameter-input.
+ENDFORM.

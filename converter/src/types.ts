@@ -69,6 +69,8 @@ export interface Statement {
   ancestry?: string[];
   /** Declared in a FORM or method rather than the program. */
   scope?: "local";
+  /** A dynamic ASSIGN source proven to name this report data object. */
+  resolvedAssignSource?: string;
   localClassName?: string;
   localClassPart?: string;
   resolvedType?: boolean;
@@ -144,6 +146,8 @@ export interface SelectionScreen {
 }
 
 export interface RoutineParameter {
+  /** The source FORM name; it can include a component path and is not always a legal method name. */
+  sourceName?: string;
   name: string;
   section: "USING" | "CHANGING" | "TABLES";
   direction: "IMPORTING" | "CHANGING";

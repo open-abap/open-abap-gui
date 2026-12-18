@@ -9,7 +9,7 @@ import fs from "node:fs";
 import path from "node:path";
 import {fileURLToPath} from "node:url";
 import { inProgramPerform, isExternalPerform, isGenericParameterType, methodParameterType, methodParameterTyping } from "./collect-routines.js";
-import { isWritableArgument, performArguments, performedForm } from "../abap/statements.js";
+import { isWritableArgument, performArguments, performedForm, resolvedAssignText } from "../abap/statements.js";
 import { MACRO_DEFINITION_KINDS } from "./collect-events.js";
 import { isPopupStatement } from "./lower-continuations.js";
 import { replaceIdentifiers } from "./replace-identifiers.js";
@@ -520,7 +520,7 @@ function keptFieldSymbolBindings(statement: Statement, names: string[], context:
   for (const name of names) {
     const symbol = `<${name.toLowerCase()}>`;
     if (statement.kind === "Unassign" && referenced.has(name)) lines.push(`CLEAR ${keptFieldSymbolMember(name, context)}.`);
-    else if (bindsStatically(statement.text, name)) lines.push(`IF ${symbol} IS ASSIGNED.`, `  GET REFERENCE OF ${symbol} INTO ${keptFieldSymbolMember(name, context)}.`, "ENDIF.");
+    else if (bindsStatically(statement.text, name, statement.resolvedAssignSource)) lines.push(`IF ${symbol} IS ASSIGNED.`, `  GET REFERENCE OF ${symbol} INTO ${keptFieldSymbolMember(name, context)}.`, "ENDIF.");
   }
   const rebound = names.filter((name) => rebindingCall(statement, context.fieldSymbolReferences![name]));
   if (rebound.length) lines.push(restoreFieldSymbols(rebound, context));
@@ -1357,7 +1357,10 @@ function bridgeLocalConstructors(statement: Statement, context: LoweringContext)
 }
 
 export function lowerStatement(original: Statement, context: LoweringContext): string | undefined {
-  const statement = bridgeLocalStaticCalls(bridgeLocalConstructors(original, context), context);
+  const resolved = original.resolvedAssignSource
+    ? { ...original, text: resolvedAssignText(original.text, original.resolvedAssignSource) }
+    : original;
+  const statement = bridgeLocalStaticCalls(bridgeLocalConstructors(resolved, context), context);
   // SCREEN-LENGTH and the like have no counterpart in the screen states.
   if (unmappedScreenComponents(statement.text).length) return undefined;
   const lowered = lowerSingleStatement(statement, context);
@@ -2102,7 +2105,7 @@ function referencedFieldSymbols(text: string): string[] {
 // declared either.
 function inlineFieldSymbols(statements: Statement[] | undefined): string[] {
   return (statements ?? [])
-    .filter((statement) => statement.kind !== "Assign" || isStaticAssign(statement.text))
+    .filter((statement) => statement.kind !== "Assign" || isStaticAssign(statement.text, statement.resolvedAssignSource))
     .flatMap((statement) => inlineFieldSymbolsIn(statement.text));
 }
 
@@ -2154,6 +2157,9 @@ function commentedSource(statement: Statement): string {
 }
 
 export function lowerStatements(statements: Statement[], context: LoweringContext): LoweredStatement[] {
+  statements = statements.map((statement) => statement.resolvedAssignSource
+    ? { ...statement, text: resolvedAssignText(statement.text, statement.resolvedAssignSource) }
+    : statement);
   const output: LoweredStatement[] = [];
   let pendingHidden: string[] = [];
   let lastWriteIndex = -1;

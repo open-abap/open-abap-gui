@@ -208,10 +208,11 @@ function emptyConfig(filename: string, root: string, diagnostics: Diagnostic[]):
  * Read the transpiler configuration the converter shares with abap_transpile.
  *
  * The converter's own settings are the `converter` object: programs are found
- * in `converter.input_folder`, and the generated classes are written to
+ * in `converter.input_folder` (or in the transpiler's `input_folder` when the
+ * converter setting is empty), and the generated classes are written to
  * `converter.output_folder`, which the converter owns. The top-level
- * `input_folder` and `libs` are the transpiler's; the converter reads them only
- * to resolve INCLUDEs and to check that the transpiler compiles its output.
+ * `input_folder` and `libs` are the transpiler's; the converter reads them to
+ * resolve INCLUDEs and to check that the transpiler compiles its output.
  *
  * The file is read, never written, and never validated beyond the keys the
  * converter itself needs: an unknown key belongs to a newer transpiler and is
@@ -284,7 +285,12 @@ export async function loadTranspileConfig(configPath = DEFAULT_CONFIG_FILENAME, 
       "converter",
     ));
   } else {
-    converterInputFolders = parseFolders(converter.input_folder, "converter.input_folder", root, filename, diagnostics);
+    const declaredConverterInputs = converter.input_folder;
+    const inheritsTranspilerInputs = (typeof declaredConverterInputs === "string" && declaredConverterInputs.trim() === "")
+      || (Array.isArray(declaredConverterInputs) && declaredConverterInputs.length === 0);
+    converterInputFolders = inheritsTranspilerInputs
+      ? [...inputFolders]
+      : parseFolders(declaredConverterInputs, "converter.input_folder", root, filename, diagnostics);
     converterExcludeFilters = compileFilters(converter.exclude_filter, "converter.exclude_filter", filename, diagnostics);
     const declaredOutput = converter.output_folder;
     if (typeof declaredOutput !== "string" || declaredOutput.trim() === "") {

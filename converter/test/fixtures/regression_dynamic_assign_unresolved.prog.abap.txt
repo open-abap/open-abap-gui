@@ -1,0 +1,10 @@
+REPORT zreg_fs_unresolved.
+
+DATA gv_target TYPE string.
+FIELD-SYMBOLS <item> TYPE any.
+
+START-OF-SELECTION.
+  ASSIGN (gv_target) TO <item>.
+  IF <item> IS ASSIGNED.
+    WRITE <item>.
+  ENDIF.
