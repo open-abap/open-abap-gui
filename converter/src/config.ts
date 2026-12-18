@@ -306,6 +306,12 @@ export async function loadTranspileConfig(configPath = DEFAULT_CONFIG_FILENAME, 
     } else {
       generatedFolder = path.resolve(root, withoutTrailingSeparator(declaredOutput.trim()));
     }
+    // An empty converter input means "convert the transpiler inputs". The
+    // transpiler commonly lists the generated folder too, so leave that one
+    // out of the converter's source scan.
+    if (inheritsTranspilerInputs && generatedFolder) {
+      converterInputFolders = converterInputFolders.filter((folder) => folder !== generatedFolder);
+    }
     if (converter.language !== undefined) {
       if (typeof converter.language === "string" && /^[A-Za-z0-9]$/.test(converter.language)) {
         language = converter.language.toUpperCase();
@@ -469,8 +475,9 @@ export async function discoverTransactions(config: TranspileConfig): Promise<Map
 /**
  * Find the executable programs in the converter input folders, in a
  * deterministic order. The transpiler's input_filter and exclude_filter do not
- * apply: they select what abap_transpile compiles, and the converter input is
- * a folder of its own. `converter.exclude_filter` drops programs instead; like
+ * apply: they select what abap_transpile compiles, and converter input folders
+ * are selected independently or default to the transpiler inputs.
+ * `converter.exclude_filter` drops programs instead; like
  * the transpiler's filter, it is matched against the path relative to the
  * working directory, such as `src/zfoo.prog.abap`. An excluded program is
  * still searched for INCLUDEs, it is only not converted.
