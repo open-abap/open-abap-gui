@@ -17,15 +17,15 @@ CLASS zcl_gg_ex_151_h1 DEFINITION PUBLIC CREATE PUBLIC.
     CLASS-DATA go_session TYPE REF TO zif_gg_session_v1.
     CLASS-METHODS on_sapevent FOR EVENT sapevent OF cl_gui_html_viewer IMPORTING action getdata postdata.
     CLASS-METHODS render
-      IMPORTING
-        io_owner   TYPE REF TO zcl_gg_ex_151
-        io_session TYPE REF TO zif_gg_session_v1.
+        IMPORTING
+          io_owner   TYPE REF TO zcl_gg_ex_151
+          io_session TYPE REF TO zif_gg_session_v1.
   PRIVATE SECTION.
     CLASS-METHODS add
-      IMPORTING
-        iv_html    TYPE string
-        io_owner   TYPE REF TO zcl_gg_ex_151
-        io_session TYPE REF TO zif_gg_session_v1.
+        IMPORTING
+          iv_html    TYPE string
+          io_owner   TYPE REF TO zcl_gg_ex_151
+          io_session TYPE REF TO zif_gg_session_v1.
 
 ENDCLASS.
 

@@ -14,9 +14,9 @@ CLASS zcl_gg_ex_143_h1 DEFINITION PUBLIC CREATE PUBLIC.
     DATA mo_owner TYPE REF TO zcl_gg_ex_143.
     DATA mo_session TYPE REF TO zif_gg_session_v1.
     CLASS-METHODS add_nodes
-      IMPORTING
-        io_owner   TYPE REF TO zcl_gg_ex_143
-        io_session TYPE REF TO zif_gg_session_v1.
+        IMPORTING
+          io_owner   TYPE REF TO zcl_gg_ex_143
+          io_session TYPE REF TO zif_gg_session_v1.
 
 ENDCLASS.
 

@@ -16,17 +16,17 @@ CLASS zcl_gg_ex_150_h1 DEFINITION PUBLIC CREATE PUBLIC.
     CLASS-DATA go_owner TYPE REF TO zcl_gg_ex_150.
     CLASS-DATA go_session TYPE REF TO zif_gg_session_v1.
     CLASS-METHODS select_flights
-      IMPORTING
-        io_owner   TYPE REF TO zcl_gg_ex_150
-        io_session TYPE REF TO zif_gg_session_v1.
+        IMPORTING
+          io_owner   TYPE REF TO zcl_gg_ex_150
+          io_session TYPE REF TO zif_gg_session_v1.
     CLASS-METHODS create_controls
-      IMPORTING
-        io_owner   TYPE REF TO zcl_gg_ex_150
-        io_session TYPE REF TO zif_gg_session_v1.
+        IMPORTING
+          io_owner   TYPE REF TO zcl_gg_ex_150
+          io_session TYPE REF TO zif_gg_session_v1.
     CLASS-METHODS chart_xml
-      IMPORTING
-        io_owner   TYPE REF TO zcl_gg_ex_150
-        io_session TYPE REF TO zif_gg_session_v1 RETURNING VALUE(rv_xml) TYPE string.
+        IMPORTING
+          io_owner   TYPE REF TO zcl_gg_ex_150
+          io_session TYPE REF TO zif_gg_session_v1 RETURNING VALUE(rv_xml) TYPE string.
     CLASS-METHODS on_double_click FOR EVENT double_click OF cl_gui_alv_grid IMPORTING e_row.
 
 ENDCLASS.
