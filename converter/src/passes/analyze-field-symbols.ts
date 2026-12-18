@@ -20,7 +20,7 @@ function bindsAtAll(statement: Statement, name: string): boolean {
 }
 
 function binds(statement: Statement, name: string): boolean {
-  return bindsStatically(statement.text, name, statement.resolvedAssignSource);
+  return bindsStatically(statement.text, name, statement.resolvedAssignSource, statement.dynamicAssignTargets);
 }
 
 function uses(statement: Statement, name: string): boolean {

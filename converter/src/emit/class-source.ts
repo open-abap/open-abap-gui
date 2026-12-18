@@ -997,7 +997,7 @@ function globalFieldSymbolDeclarations(ir: ReportIR, statements: Statement[] | u
   // Not where the method binds it before anything else uses it.
   const restored = kept.filter((name) => {
     const first = source.find((statement) => fieldSymbolsIn(statement.text).includes(name.toUpperCase()));
-    return !bindsStatically(first!.text, name, first!.resolvedAssignSource);
+    return !bindsStatically(first!.text, name, first!.resolvedAssignSource, first!.dynamicAssignTargets);
   });
   // A call that may change the binding takes it over again.
   const calls = source.some((statement) => kept.some((name) => rebindingCall(statement, ir.fieldSymbolReferences![name])));
@@ -1456,7 +1456,7 @@ function resumeMethod(ir: ReportIR): GeneratedMethod {
     // before the suspension is gone, so only those the tail binds itself are
     // usable; uses of the others are omitted as unbound.
     const ownSymbols = declaredFieldSymbols(ownerStatements).filter((name) => tail.some((item) => fieldSymbolsIn(item.text).includes(name)));
-    const rebound = ownSymbols.filter((name) => tail.some((item) => bindsStatically(item.text, name, item.resolvedAssignSource)));
+    const rebound = ownSymbols.filter((name) => tail.some((item) => bindsStatically(item.text, name, item.resolvedAssignSource, item.dynamicAssignTargets)));
     tail = [
       ...ownData,
       ...ownerStatements.filter((item) => item.kind === "FieldSymbol" && rebound.includes(fieldSymbolsIn(item.text)[0])),

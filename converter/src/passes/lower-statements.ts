@@ -4,7 +4,7 @@ import { textLiteral } from "../emit/abap-text.js";
 import { Expressions, Nodes, Statements, Tokens } from "@abaplint/core";
 import { isKeyword, lexedAst, parsesAsStatement, spliceText, statementAst, typeAst } from "../abap/ast.js";
 import type { StatementAst } from "../abap/ast.js";
-import { assignTarget, bindsStatically, declaredFieldSymbols, fieldSymbolsIn, inlineFieldSymbolsIn, isStaticAssign, methodFieldSymbolDeclaration } from "../abap/statements.js";
+import { assignTarget, bindsStatically, declaredFieldSymbols, dynamicAssignOperand, fieldSymbolsIn, inlineFieldSymbolsIn, isStaticAssign, methodFieldSymbolDeclaration } from "../abap/statements.js";
 import fs from "node:fs";
 import path from "node:path";
 import {fileURLToPath} from "node:url";
@@ -520,7 +520,7 @@ function keptFieldSymbolBindings(statement: Statement, names: string[], context:
   for (const name of names) {
     const symbol = `<${name.toLowerCase()}>`;
     if (statement.kind === "Unassign" && referenced.has(name)) lines.push(`CLEAR ${keptFieldSymbolMember(name, context)}.`);
-    else if (bindsStatically(statement.text, name, statement.resolvedAssignSource)) lines.push(`IF ${symbol} IS ASSIGNED.`, `  GET REFERENCE OF ${symbol} INTO ${keptFieldSymbolMember(name, context)}.`, "ENDIF.");
+    else if (bindsStatically(statement.text, name, statement.resolvedAssignSource, statement.dynamicAssignTargets)) lines.push(`IF ${symbol} IS ASSIGNED.`, `  GET REFERENCE OF ${symbol} INTO ${keptFieldSymbolMember(name, context)}.`, "ENDIF.");
   }
   const rebound = names.filter((name) => rebindingCall(statement, context.fieldSymbolReferences![name]));
   if (rebound.length) lines.push(restoreFieldSymbols(rebound, context));
@@ -721,6 +721,26 @@ function continuationCall(target: string, parameter: string, value: string, id: 
 
 function replaceOutsideStrings(text: string, replacements: readonly Replacement[] | undefined): string {
   return replaceIdentifiers(text, replacements);
+}
+
+function lowerDynamicAssign(statement: Statement, context: LoweringContext): string | undefined {
+  const operand = dynamicAssignOperand(statement.text);
+  const fieldSymbol = assignTarget(statement.text);
+  const targets = statement.dynamicAssignTargets;
+  if (!operand || !fieldSymbol || !targets?.length) return undefined;
+  const counter = context.temporaries ?? { count: 0 };
+  counter.count++;
+  const name = `lv_ggconv_asgn_${counter.count}`;
+  const expression = replaceOutsideStrings(operand, context.replacements);
+  const lines = [
+    `DATA(${name}) = to_upper( ${expression} ).`,
+    `CASE ${name}.`,
+  ];
+  for (const target of targets) {
+    lines.push(`  WHEN '${target.name}'.`, `    ASSIGN ${replaceOutsideStrings(target.source, context.replacements)} TO <${fieldSymbol.toLowerCase()}>.`);
+  }
+  lines.push("  WHEN OTHERS.", "    sy-subrc = 4.", "ENDCASE.");
+  return lines.join("\n");
 }
 
 // Selection events receive the number directly. FORMs and helper methods
@@ -1357,6 +1377,7 @@ function bridgeLocalConstructors(statement: Statement, context: LoweringContext)
 }
 
 export function lowerStatement(original: Statement, context: LoweringContext): string | undefined {
+  if (original.dynamicAssignTargets?.length) return lowerDynamicAssign(original, context);
   const resolved = original.resolvedAssignSource
     ? { ...original, text: resolvedAssignText(original.text, original.resolvedAssignSource) }
     : original;
@@ -2101,11 +2122,11 @@ function referencedFieldSymbols(text: string): string[] {
   return fieldSymbolsIn(text);
 }
 
-// A dynamic ASSIGN is omitted, so a field symbol it declares inline is never
-// declared either.
+// An unresolved dynamic ASSIGN is omitted, so an inline field symbol it
+// declares is never declared either.
 function inlineFieldSymbols(statements: Statement[] | undefined): string[] {
   return (statements ?? [])
-    .filter((statement) => statement.kind !== "Assign" || isStaticAssign(statement.text, statement.resolvedAssignSource))
+    .filter((statement) => statement.kind !== "Assign" || isStaticAssign(statement.text, statement.resolvedAssignSource, statement.dynamicAssignTargets))
     .flatMap((statement) => inlineFieldSymbolsIn(statement.text));
 }
 

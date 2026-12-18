@@ -1,0 +1,89 @@
+REPORT zreg_dynamic_assign_targets.
+
+TYPES: BEGIN OF ty_row,
+         comp_a TYPE string,
+       END OF ty_row.
+TYPES: BEGIN OF ty_options,
+         comp_a TYPE string,
+         comp_b TYPE string,
+       END OF ty_options.
+TYPES: BEGIN OF ty_option,
+         name TYPE string,
+       END OF ty_option.
+
+DATA gs_options TYPE ty_options.
+DATA gv_filter TYPE c LENGTH 10.
+DATA ls_option TYPE ty_option.
+SELECT-OPTIONS so_filter FOR gv_filter.
+
+CLASS lcl_worker DEFINITION.
+  PUBLIC SECTION.
+    METHODS bind IMPORTING iv_component TYPE string.
+ENDCLASS.
+
+CLASS lcl_worker IMPLEMENTATION.
+  METHOD bind.
+    DATA ls_row TYPE ty_row.
+    DATA name TYPE string.
+    FIELD-SYMBOLS <method_fs> TYPE any.
+    ls_row-comp_a = 'before'.
+    name = 'LS_ROW-' && iv_component.
+    ASSIGN (name) TO <method_fs>.
+    <method_fs> = 'method'.
+    WRITE / ls_row-comp_a.
+  ENDMETHOD.
+ENDCLASS.
+
+START-OF-SELECTION.
+  gs_options-comp_a = 'old'.
+  gs_options-comp_b = 'old'.
+  ls_option-name = 'COMP_B'.
+  DATA(lo_worker) = NEW lcl_worker( ).
+  lo_worker->bind( iv_component = 'COMP_A' ).
+  PERFORM bind_targets USING ls_option.
+
+FORM bind_targets USING ls_option TYPE ty_option.
+  DATA ls_row TYPE ty_row.
+  DATA name TYPE string.
+  IF 1 = 1.
+    FIELD-SYMBOLS <component_fs> TYPE any.
+    name = 'declared in nested block'.
+  ENDIF.
+
+  ls_row-comp_a = 'before'.
+  name = 'LS_ROW-COMP_A'.
+  ASSIGN (name) TO <component_fs>.
+  <component_fs> = 'component'.
+  WRITE / ls_row-comp_a.
+
+  name = 'GS_OPTIONS-' && ls_option-name.
+  ASSIGN (name) TO <component_fs>.
+  <component_fs> = 'computed'.
+  IF sy-subrc = 0.
+    WRITE / 'bound'.
+  ENDIF.
+  WRITE / gs_options-comp_b.
+
+  ls_option-name = 'MISSING'.
+  name = 'GS_OPTIONS-' && ls_option-name.
+  ASSIGN (name) TO <component_fs>.
+  IF sy-subrc = 4.
+    WRITE / 'failed'.
+  ENDIF.
+  WRITE / <component_fs>.
+  UNASSIGN <component_fs>.
+  IF <component_fs> IS ASSIGNED.
+    WRITE / 'wrong'.
+  ELSE.
+    WRITE / 'unassigned'.
+  ENDIF.
+
+  FIELD-SYMBOLS <table_fs> TYPE STANDARD TABLE.
+  FIELD-SYMBOLS <range_fs> LIKE LINE OF so_filter.
+  ASSIGN ('SO_FILTER[]') TO <table_fs>.
+  IF <table_fs> IS ASSIGNED.
+    APPEND INITIAL LINE TO <table_fs> ASSIGNING <range_fs>.
+    <range_fs>-low = 'table'.
+  ENDIF.
+  WRITE / so_filter[ 1 ]-low.
+ENDFORM.

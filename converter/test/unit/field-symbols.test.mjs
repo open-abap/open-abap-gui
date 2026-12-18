@@ -230,6 +230,32 @@ test("dynamic ASSIGNs with known string targets keep local and global binding st
   await assertGeneratedParses(result.classSource, "zreg_fs_runtime.clas.abap");
 });
 
+test("component and table-body dynamic ASSIGNs resolve in local procedure scope", async () => {
+  const result = await convertProgram({
+    source: await fixture("regression_dynamic_assign_targets.prog.abap.txt"),
+    filename: "zreg_fs_targets.prog.abap",
+  });
+  assert.equal(result.supported, true, JSON.stringify(result.diagnostics));
+  assert.deepEqual(errors(result, "GGCONV-E515", "GGCONV-E516", "GGCONV-E202", "GGCONV-E205"), []);
+  const assigns = result.reportIR.statements.filter((item) => item.kind === "Assign");
+  assert.deepEqual(assigns.map((item) => item.resolvedAssignSource), [undefined, "ls_row-comp_a", undefined, undefined, "so_filter[]"]);
+  assert.deepEqual(assigns[0].dynamicAssignTargets.map((item) => item.name), ["LS_ROW-COMP_A"]);
+  assert.deepEqual(assigns[2].dynamicAssignTargets.map((item) => item.name), [
+    "GS_OPTIONS-COMP_A", "GS_OPTIONS-COMP_B",
+  ]);
+  assert.deepEqual(assigns[3].dynamicAssignTargets, assigns[2].dynamicAssignTargets);
+  const form = method(result.classSource, "form_bind_targets");
+  assert.match(form, /ASSIGN ls_row-comp_a TO <component_fs>\./);
+  assert.match(form, /DATA\(lv_ggconv_asgn_\d+\) = to_upper\( name \)\.[\s\S]*?WHEN 'GS_OPTIONS-COMP_B'\.[\s\S]*?ASSIGN gs_options-comp_b TO <component_fs>\.[\s\S]*?WHEN OTHERS\.[\s\S]*?sy-subrc = 4\./);
+  assert.match(form, /ASSIGN (?:mv_)?so_filter\[\] TO <table_fs>\./);
+  assert.match(form, /FIELD-SYMBOLS <component_fs> TYPE any\./);
+  assert.doesNotMatch(result.classSource, /TODO GGCONV/);
+  const helper = result.helperSources.map((item) => item.source).join("\n");
+  assert.match(method(helper, "bind"), /DATA\(lv_ggconv_asgn_\d+\) = to_upper\( name \)\.[\s\S]*?WHEN 'LS_ROW-COMP_A'\.[\s\S]*?ASSIGN ls_row-comp_a TO <method_fs>\./);
+  await assertGeneratedParses(result.classSource, "zreg_fs_targets.clas.abap");
+  for (const helperSource of result.helperSources) await assertGeneratedParses(helperSource.source, `${helperSource.className}.clas.abap`);
+});
+
 test("an unresolved dynamic ASSIGN gets a source location and no misleading binding", async () => {
   const result = await convertProgram({
     source: await fixture("regression_dynamic_assign_unresolved.prog.abap.txt"),
@@ -240,7 +266,7 @@ test("an unresolved dynamic ASSIGN gets a source location and no misleading bind
   const diagnostic = errors(result, "GGCONV-E515").find((item) => item.construct.startsWith("ASSIGN (gv_target)"));
   assert.equal(diagnostic?.filename, "zreg_fs_unresolved.prog.abap");
   assert.equal(diagnostic?.start.line, 7);
-  assert.match(diagnostic?.message ?? "", /dynamic ASSIGN source \(gv_target\) cannot be resolved/);
+  assert.match(diagnostic?.message ?? "", /dynamic ASSIGN source \(gv_target\) is not bounded to a declared data object or component/);
   assert.deepEqual(errors(result, "GGCONV-E202", "GGCONV-E205"), []);
   assert.match(result.classSource, /TODO GGCONV-E515: statement omitted, field symbol <item> has no convertible binding: ASSIGN \(gv_target\) TO <item>\./);
   for (const line of result.classSource.split("\n")) {
