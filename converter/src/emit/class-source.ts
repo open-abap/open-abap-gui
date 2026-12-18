@@ -805,7 +805,7 @@ function selectionBuilder(ir: ReportIR): string[] {
 function localDataObjects(ir: ReportIR, parameters: RoutineParameter[], statements: Statement[]): Set<string> {
   const own = new Set(statements);
   const names = [
-    ...parameters.map((parameter) => parameter.name),
+    ...parameters.flatMap((parameter) => [parameter.name, parameter.sourceName, parameter.sourceName?.split("-")[0]]),
     ...(ir.declarations ?? []).filter((declaration) => own.has(declaration.statement)).flatMap((declaration) =>
       ["databegin", "constantbegin"].includes(declaration.kind) ? [beginName(declaration)] : declaration.names ?? []),
     ...Object.values(ir.headerLines?.routines ?? {}).flatMap((headers) => Object.values(headers)),
@@ -890,6 +890,8 @@ function methodContext(ir: ReportIR, event: string, {parameters = [], statements
       ? "iv_ucomm"
       : event.startsWith("at_selection_screen") ? "io_session->get_context( )-selection-ucomm" : undefined,
     replacements: [
+      ...parameters.flatMap((parameter): Replacement[] => parameter.sourceName && parameter.sourceName.toUpperCase() !== parameter.name.toUpperCase()
+        ? [[parameter.sourceName, parameter.name]] : []),
       ...Object.entries(ir.statePlan?.renames ?? {}),
       ...Object.entries(ir.localClassRenames ?? {}).map(([name, value]): Replacement => [name, String(value).toLowerCase()]),
       ...Object.entries(moduleDataRenames(ir)),
@@ -960,7 +962,7 @@ function methodContext(ir: ReportIR, event: string, {parameters = [], statements
         // A RANGES in a FORM may be FOR the FORM's own variables and parameters.
         const local = declaration.statement?.scope === "local"
           && ((ir.declarations ?? []).some((item) => item.statement?.scope === "local" && item.names?.includes(base))
-            || (ir.routines ?? []).some((routine) => (routine.parameters ?? []).some((parameter) => parameter.name.toUpperCase() === base)));
+            || (ir.routines ?? []).some((routine) => (routine.parameters ?? []).some((parameter) => (parameter.sourceName ?? parameter.name).toUpperCase() === base)));
         return local ? base.toLowerCase() : reportMember(ir, base);
       })]))),
     sessionVariable: "io_session",
@@ -995,7 +997,7 @@ function globalFieldSymbolDeclarations(ir: ReportIR, statements: Statement[] | u
   // Not where the method binds it before anything else uses it.
   const restored = kept.filter((name) => {
     const first = source.find((statement) => fieldSymbolsIn(statement.text).includes(name.toUpperCase()));
-    return !bindsStatically(first!.text, name);
+    return !bindsStatically(first!.text, name, first!.resolvedAssignSource);
   });
   // A call that may change the binding takes it over again.
   const calls = source.some((statement) => kept.some((name) => rebindingCall(statement, ir.fieldSymbolReferences![name])));
@@ -1454,7 +1456,7 @@ function resumeMethod(ir: ReportIR): GeneratedMethod {
     // before the suspension is gone, so only those the tail binds itself are
     // usable; uses of the others are omitted as unbound.
     const ownSymbols = declaredFieldSymbols(ownerStatements).filter((name) => tail.some((item) => fieldSymbolsIn(item.text).includes(name)));
-    const rebound = ownSymbols.filter((name) => tail.some((item) => bindsStatically(item.text, name)));
+    const rebound = ownSymbols.filter((name) => tail.some((item) => bindsStatically(item.text, name, item.resolvedAssignSource)));
     tail = [
       ...ownData,
       ...ownerStatements.filter((item) => item.kind === "FieldSymbol" && rebound.includes(fieldSymbolsIn(item.text)[0])),

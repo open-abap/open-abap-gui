@@ -82,13 +82,13 @@ function parameterTyping(ir: ReportIR, ast: StatementAst, section: RoutineParame
   return { type, ...(skeleton.startsWith("LIKE ") ? { like: true } : {}) };
 }
 
-function formParameter(ir: ReportIR, ast: StatementAst, section: RoutineParameter["section"], node: Nodes.ExpressionNode, newType: (base: string) => string): RoutineParameter {
+function formParameter(ir: ReportIR, ast: StatementAst, section: RoutineParameter["section"], node: Nodes.ExpressionNode, name: string, sourceName: string, newType: (base: string) => string): RoutineParameter {
   const byValue = node.findDirectExpression(Expressions.PassByValue);
   const nameNode = (byValue ?? node).findDirectExpression(Expressions.FormParamName)!;
-  const name = ast.source(nameNode).toLowerCase();
   const structure = ast.after("STRUCTURE", node);
   return {
     name,
+    sourceName,
     section,
     direction: section === "USING" ? "IMPORTING" : "CHANGING",
     byValue: Boolean(byValue),
@@ -102,9 +102,20 @@ function formParameter(ir: ReportIR, ast: StatementAst, section: RoutineParamete
 function parseParameters(ir: ReportIR, header: string, newType: (base: string) => string): RoutineParameter[] {
   const ast = statementAst(header);
   if (!ast) return [];
-  return SECTIONS.flatMap(([type, section]) => {
+  const parsed = SECTIONS.flatMap(([type, section]) => {
     const node = ast.findDirect(type);
-    return node ? node.findDirectExpressions(Expressions.FormParam).map((parameter) => formParameter(ir, ast, section, parameter, newType)) : [];
+    return node ? node.findDirectExpressions(Expressions.FormParam).map((parameter) => ({ section, parameter })) : [];
+  });
+  const used = new Set(["io_session"]);
+  return parsed.map(({ section, parameter }, index) => {
+    const byValue = parameter.findDirectExpression(Expressions.PassByValue);
+    const nameNode = (byValue ?? parameter).findDirectExpression(Expressions.FormParamName)!;
+    const sourceName = ast.source(nameNode).toLowerCase();
+    const simple = /^[a-z][a-z0-9_]*$/i.test(sourceName) && sourceName.length <= 30 && !used.has(sourceName);
+    const directionPrefix = section === "USING" ? "iv" : section === "CHANGING" ? "cv" : "ct";
+    const name = simple ? (used.add(sourceName), sourceName)
+      : uniqueName(`${directionPrefix}_form_parameter_${index + 1}`, used);
+    return formParameter(ir, ast, section, parameter, name, sourceName, newType);
   });
 }
 

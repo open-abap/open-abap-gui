@@ -3,6 +3,7 @@ import test from "node:test";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { convertProgram } from "../../build/src/api.js";
+import { generatedSourceConfig, parseSource, readConfig } from "../../build/src/parser.js";
 import { repositoryRoot } from "../repository.mjs";
 
 // GGCONV-REG-024 to 035 in fixtures/REGRESSIONS.md: classic report
@@ -12,6 +13,7 @@ import { repositoryRoot } from "../repository.mjs";
 
 const errors = (result, ...codes) => result.diagnostics.filter((item) => codes.includes(item.code));
 const method = (source, name) => new RegExp(`METHOD ${name.replace(/[~]/g, "\\~")}\\.[\\s\\S]*?ENDMETHOD\\.`).exec(source)?.[0] ?? "";
+const fixture = (name) => fs.readFile(path.join(repositoryRoot, "converter", "test", "fixtures", name), "utf8");
 
 async function example(number) {
   const filename = path.join(repositoryRoot, "examples", `zgg_ex_${number}.prog.abap`);
@@ -23,6 +25,11 @@ async function example(number) {
 
 async function convert(lines, options = {}) {
   return convertProgram({ source: lines.join("\n"), filename: "zreg_decl.prog.abap", ...options });
+}
+
+async function assertGeneratedParses(source, filename) {
+  const config = generatedSourceConfig(await readConfig(path.join(repositoryRoot, "abaplint.jsonc")));
+  assert.deepEqual(parseSource(source, filename, config).diagnostics, []);
 }
 
 // GGCONV-REG-024: the helper class's PUBLIC SECTION was found only as written
@@ -243,6 +250,26 @@ test("a length on a fixed-length built-in type is dropped, c, n, x and p keep th
   assert.match(result.classSource, /DATA: BEGIN OF gs_line, id TYPE i, text\(20\) TYPE c, END OF gs_line\./);
   assert.match(method(result.classSource, "form_show"), /DATA lv_calls TYPE i\./);
   assert.doesNotMatch(result.classSource, /\(\d+\) TYPE (?:i|d|t)\b/i);
+});
+
+test("component-shaped FORM names map to legal method parameters by position", async () => {
+  const result = await convertProgram({
+    source: await fixture("regression_form_component_parameters.prog.abap.txt"),
+    filename: "zreg_form_component.prog.abap",
+  });
+  assert.equal(result.supported, true, JSON.stringify(result.diagnostics));
+  assert.deepEqual(errors(result, "GGCONV-E202", "GGCONV-E205"), []);
+  const parameters = result.reportIR.routines[0].parameters;
+  assert.deepEqual(parameters.map(({ sourceName, name }) => [sourceName, name]), [
+    ["ls_parameter-input", "iv_form_parameter_1"],
+    ["ls_parameter-output", "cv_form_parameter_2"],
+  ]);
+  assert.match(result.classSource, /METHODS form_calculate[\s\S]*?iv_form_parameter_1 TYPE any[\s\S]*?cv_form_parameter_2 TYPE any\./);
+  const start = method(result.classSource, "zif_gg_report_v1~start_of_selection");
+  assert.match(start, /form_calculate\([\s\S]*iv_form_parameter_1 = gs_actual-input[\s\S]*cv_form_parameter_2 = gs_actual-output[\s\S]*\)\./);
+  assert.match(method(result.classSource, "form_calculate"), /cv_form_parameter_2 = iv_form_parameter_1\./);
+  assert.doesNotMatch(result.classSource, /(?:METHODS form_calculate|form_calculate\()[^\n]*ls_parameter-(?:input|output)/);
+  await assertGeneratedParses(result.classSource, "zreg_form_component.clas.abap");
 });
 
 test("every fixed-length built-in type loses its length, whatever declares it", async () => {

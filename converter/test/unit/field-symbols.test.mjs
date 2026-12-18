@@ -3,6 +3,7 @@ import test from "node:test";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { convertProgram } from "../../build/src/api.js";
+import { generatedSourceConfig, parseSource, readConfig } from "../../build/src/parser.js";
 import { isMethodSafeLoop } from "../../build/src/passes/lower-statements.js";
 import { repositoryRoot } from "../repository.mjs";
 
@@ -16,6 +17,11 @@ import { repositoryRoot } from "../repository.mjs";
 const fixture = (name) => fs.readFile(path.join(repositoryRoot, "converter", "test", "fixtures", name), "utf8");
 const errors = (result, ...codes) => result.diagnostics.filter((item) => codes.includes(item.code));
 const method = (source, name) => new RegExp(`METHOD ${name.replace(/[~]/g, "\\~")}\\.[\\s\\S]*?ENDMETHOD\\.`).exec(source)?.[0] ?? "";
+
+async function assertGeneratedParses(source, filename) {
+  const config = generatedSourceConfig(await readConfig(path.join(repositoryRoot, "abaplint.jsonc")));
+  assert.deepEqual(parseSource(source, filename, config).diagnostics, []);
+}
 
 async function convertFixture() {
   return convertProgram({
@@ -181,7 +187,7 @@ test("field symbols and loops with no class equivalent are still reported", asyn
   }
   // A global bound in a FORM through a dynamic ASSIGN only, which is omitted.
   const dynamic = await convertProgram({
-    source: "REPORT zfs_dynamic.\nDATA gv_name TYPE string VALUE 'GV_NAME'.\nFIELD-SYMBOLS <gv_any> TYPE any.\nSTART-OF-SELECTION.\n  PERFORM bind.\n  WRITE <gv_any>.\nFORM bind.\n  ASSIGN (gv_name) TO <gv_any>.\nENDFORM.",
+    source: "REPORT zfs_dynamic.\nDATA gv_name TYPE string.\nFIELD-SYMBOLS <gv_any> TYPE any.\nSTART-OF-SELECTION.\n  PERFORM bind.\n  WRITE <gv_any>.\nFORM bind.\n  ASSIGN (gv_name) TO <gv_any>.\nENDFORM.",
     filename: "zfs_dynamic.prog.abap",
     mode: "partial",
   });
@@ -194,4 +200,52 @@ test("field symbols and loops with no class equivalent are still reported", asyn
     mode: "partial",
   });
   assert.ok(errors(implicit, "GGCONV-E516").some((item) => item.message.includes("implicit-header-table LOOP")));
+});
+
+test("dynamic ASSIGNs with known string targets keep local and global binding state", async () => {
+  const result = await convertProgram({
+    source: await fixture("regression_dynamic_assign_static.prog.abap.txt"),
+    filename: "zreg_fs_runtime.prog.abap",
+  });
+  assert.equal(result.supported, true, JSON.stringify(result.diagnostics));
+  assert.deepEqual(errors(result, "GGCONV-E515", "GGCONV-E516", "GGCONV-E202", "GGCONV-E205"), []);
+  assert.deepEqual(result.reportIR.statements.filter((item) => item.resolvedAssignSource)
+    .map((item) => [item.text.trim(), item.resolvedAssignSource]), [
+    ["ASSIGN (gv_target) TO <gv_alias>.", "gv_global"],
+    ["ASSIGN (gc_local_target) TO <item>.", "lv_local"],
+  ]);
+  // The global symbol hands the reference from the FORM back to its caller;
+  // unassigning it clears that stored reference before the next check.
+  assert.match(method(result.classSource, "form_bind_global"), /ASSIGN gv_global TO <gv_alias>\.\n\s+IF <gv_alias> IS ASSIGNED\.\n\s+GET REFERENCE OF <gv_alias> INTO mr_ggconv_gv_alias\./);
+  const start = method(result.classSource, "zif_gg_report_v1~start_of_selection");
+  assert.match(start, /form_bind_global\( io_session = io_session \)\.[\s\S]*IF mr_ggconv_gv_alias IS BOUND\.[\s\S]*ASSIGN mr_ggconv_gv_alias->\* TO <gv_alias>\./);
+  assert.match(start, /UNASSIGN <gv_alias>\.\n\s+CLEAR mr_ggconv_gv_alias\./);
+
+  const local = method(result.classSource, "form_local_scope");
+  assert.match(local, /FIELD-SYMBOLS <item> TYPE any\./);
+  assert.match(local, /ASSIGN lv_local TO <item>\./);
+  assert.match(local, /UNASSIGN <item>\.[\s\S]*IF <item> IS ASSIGNED\./);
+  assert.match(local, /ASSIGN lv_local TO FIELD-SYMBOL\(<inline_item>\)\./);
+  assert.match(local, /UNASSIGN <inline_item>\.[\s\S]*IF <inline_item> IS ASSIGNED\./);
+  await assertGeneratedParses(result.classSource, "zreg_fs_runtime.clas.abap");
+});
+
+test("an unresolved dynamic ASSIGN gets a source location and no misleading binding", async () => {
+  const result = await convertProgram({
+    source: await fixture("regression_dynamic_assign_unresolved.prog.abap.txt"),
+    filename: "zreg_fs_unresolved.prog.abap",
+    mode: "partial",
+  });
+  assert.equal(result.supported, false);
+  const diagnostic = errors(result, "GGCONV-E515").find((item) => item.construct.startsWith("ASSIGN (gv_target)"));
+  assert.equal(diagnostic?.filename, "zreg_fs_unresolved.prog.abap");
+  assert.equal(diagnostic?.start.line, 7);
+  assert.match(diagnostic?.message ?? "", /dynamic ASSIGN source \(gv_target\) cannot be resolved/);
+  assert.deepEqual(errors(result, "GGCONV-E202", "GGCONV-E205"), []);
+  assert.match(result.classSource, /TODO GGCONV-E515: statement omitted, field symbol <item> has no convertible binding: ASSIGN \(gv_target\) TO <item>\./);
+  for (const line of result.classSource.split("\n")) {
+    if (line.trimStart().startsWith("*")) continue;
+    assert.doesNotMatch(line, /<item>|ASSIGN \(/);
+  }
+  await assertGeneratedParses(result.classSource, "zreg_fs_unresolved.clas.abap");
 });

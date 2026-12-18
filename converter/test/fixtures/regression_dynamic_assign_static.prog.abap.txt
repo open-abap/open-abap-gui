@@ -1,0 +1,43 @@
+REPORT zreg_fs_runtime.
+
+DATA gv_global TYPE string.
+DATA gv_target TYPE string.
+CONSTANTS gc_local_target TYPE string VALUE 'LV_LOCAL'.
+FIELD-SYMBOLS <gv_alias> TYPE any.
+
+START-OF-SELECTION.
+  PERFORM bind_global.
+  IF <gv_alias> IS ASSIGNED.
+    <gv_alias> = 'updated globally'.
+  ENDIF.
+  UNASSIGN <gv_alias>.
+  IF <gv_alias> IS ASSIGNED.
+    WRITE <gv_alias>.
+  ENDIF.
+  PERFORM local_scope.
+
+FORM bind_global.
+  gv_target = 'GV_GLOBAL'.
+  ASSIGN (gv_target) TO <gv_alias>.
+ENDFORM.
+
+FORM local_scope.
+  FIELD-SYMBOLS <item> TYPE any.
+  DATA lv_local TYPE string VALUE 'before'.
+  ASSIGN (gc_local_target) TO <item>.
+  IF <item> IS ASSIGNED.
+    <item> = 'updated locally'.
+  ENDIF.
+  UNASSIGN <item>.
+  IF <item> IS ASSIGNED.
+    WRITE <item>.
+  ENDIF.
+  ASSIGN lv_local TO FIELD-SYMBOL(<inline_item>).
+  IF <inline_item> IS ASSIGNED.
+    <inline_item> = 'updated inline'.
+  ENDIF.
+  UNASSIGN <inline_item>.
+  IF <inline_item> IS ASSIGNED.
+    WRITE <inline_item>.
+  ENDIF.
+ENDFORM.
