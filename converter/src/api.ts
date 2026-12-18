@@ -10,7 +10,7 @@ import { collectDeclarations, renameStarWorkAreas } from "./passes/collect-decla
 import { liftInlineDeclarations } from "./passes/lift-inline-declarations.js";
 import { dictionaryIndex, lazyProgramScope } from "./passes/program-scope.js";
 import { resolveSelectionTypes } from "./passes/resolve-selection-types.js";
-import { collectSelectionScreens } from "./passes/collect-selection-screens.js";
+import { collectSelectionScreens, selectionOptions } from "./passes/collect-selection-screens.js";
 import { collectEvents } from "./passes/collect-events.js";
 import { collectLocalClasses } from "./passes/collect-local-classes.js";
 import { collectRoutines } from "./passes/collect-routines.js";
@@ -292,7 +292,9 @@ function textFallbackDiagnostics(ir: ReportIR, options: NormalizedOptions): Diag
   const result: Diagnostic[] = [];
   for (const screen of ir.selections) {
     for (const item of screen.elements) {
-      if ((item.kind === "parameter" || item.kind === "select-option") && item.text === item.name) {
+      if ((item.kind === "parameter" || item.kind === "select-option")
+        && !selectionOptions(item.raw).noDisplay
+        && item.text === item.name) {
         result.push(diagnostic({
           code: "GGCONV-W101",
           severity: "warning",

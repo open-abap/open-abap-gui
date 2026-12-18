@@ -210,6 +210,26 @@ test("applies supplied text-pool labels and warns for unresolved labels", async 
   assert.ok(fallback.diagnostics.some((item) => item.code === "GGCONV-W101"));
 });
 
+test("skips missing-label warnings for hidden selection fields", async () => {
+  const result = await convertProgram({
+    source: [
+      "REPORT zhidden_labels.",
+      "SELECTION-SCREEN BEGIN OF BLOCK visible WITH FRAME TITLE TEXT-001.",
+      "PARAMETERS p_hidden TYPE c NO-DISPLAY.",
+      "SELECT-OPTIONS s_hidden FOR sy-datum NO-DISPLAY.",
+      "PARAMETERS p_visible TYPE c.",
+      "SELECT-OPTIONS s_visible FOR sy-datum.",
+      "SELECTION-SCREEN END OF BLOCK visible.",
+    ].join("\n"),
+    filename: "zhidden_labels.prog.abap",
+    loadDynproMetadata: false,
+  });
+
+  const warnings = result.diagnostics.filter((item) => item.code === "GGCONV-W101");
+  assert.deepEqual(warnings.map((item) => item.construct).sort(), ["P_VISIBLE", "S_VISIBLE", "TEXT-001"]);
+  assert.equal(result.classSource.match(/no_display = abap_true/g)?.length, 2);
+});
+
 test("applies report metadata text symbols to selection labels and transaction headings", async () => {
   const filename = path.join(repositoryRoot, "converter", "test", "fixtures", "text_metadata.prog.abap");
   const result = await convertProgram({
