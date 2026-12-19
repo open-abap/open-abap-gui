@@ -155,6 +155,7 @@ test("a LOOP is method-safe when it names a target, whatever its table operand",
   const loop = (text) => isMethodSafeLoop({ kind: "Loop", text });
   for (const text of [
     "LOOP AT lt_prod_ord_pick_list[] ASSIGNING <ls_prod_ord_pick_list>.",
+    "LOOP AT lt_rows FROM gv_from ASSIGNING <ls_row>.",
     "LOOP AT lt_rows[] ASSIGNING <ls_row> WHERE id = 1.",
     "LOOP AT lt_rows[] INTO ls_row.",
     "LOOP AT lt_rows[] INTO DATA(ls_row).",
@@ -174,6 +175,26 @@ test("a LOOP is method-safe when it names a target, whatever its table operand",
   ]) assert.equal(loop(text), false, text);
 });
 
+test("an explicit LOOP target after FROM keeps the starting index and row binding", async () => {
+  const result = await convertProgram({
+    source: [
+      "REPORT zfs_loop_from.",
+      "DATA gt_rows TYPE STANDARD TABLE OF i WITH DEFAULT KEY.",
+      "DATA gv_from TYPE i VALUE 2.",
+      "FIELD-SYMBOLS <row> TYPE i.",
+      "START-OF-SELECTION.",
+      "  LOOP AT gt_rows FROM gv_from ASSIGNING <row>.",
+      "    <row> = <row> + 1.",
+      "  ENDLOOP.",
+    ].join("\n"),
+    filename: "zfs_loop_from.prog.abap",
+  });
+  assert.equal(result.supported, true, JSON.stringify(result.diagnostics));
+  assert.deepEqual(errors(result, "GGCONV-E515", "GGCONV-E516", "GGCONV-E202"), []);
+  assert.match(method(result.classSource, "zif_gg_report_v1~start_of_selection"),
+    /LOOP AT gt_rows FROM gv_from ASSIGNING <row>\.[\s\S]*<row> = <row> \+ 1\.[\s\S]*ENDLOOP\./);
+});
+
 test("field symbols and loops with no class equivalent are still reported", async () => {
   // A STRUCTURE-typed field symbol has no class counterpart. An untyped one is
   // TYPE any, see GGCONV-REG-046.
@@ -191,7 +212,8 @@ test("field symbols and loops with no class equivalent are still reported", asyn
     filename: "zfs_dynamic.prog.abap",
     mode: "partial",
   });
-  assert.ok(errors(dynamic, "GGCONV-E515").some((item) => item.construct.startsWith("FIELD-SYMBOLS <gv_any>")));
+  assert.ok(errors(dynamic, "GGCONV-E515").some((item) => item.construct.startsWith("ASSIGN (gv_name)")));
+  assert.equal(errors(dynamic, "GGCONV-E515").some((item) => item.construct.startsWith("FIELD-SYMBOLS <gv_any>")), false);
   assert.deepEqual(dynamic.reportIR.fieldSymbolReferences, {});
   // A loop over a table without a header line, and without a target.
   const implicit = await convertProgram({
@@ -216,7 +238,7 @@ test("dynamic ASSIGNs with known string targets keep local and global binding st
   ]);
   // The global symbol hands the reference from the FORM back to its caller;
   // unassigning it clears that stored reference before the next check.
-  assert.match(method(result.classSource, "form_bind_global"), /ASSIGN gv_global TO <gv_alias>\.\n\s+IF <gv_alias> IS ASSIGNED\.\n\s+GET REFERENCE OF <gv_alias> INTO mr_ggconv_gv_alias\./);
+  assert.match(method(result.classSource, "form_bind_global"), /ASSIGN gv_global TO <gv_alias>\.\n\s+sy-subrc = 0\.\n\s+IF <gv_alias> IS ASSIGNED\.\n\s+GET REFERENCE OF <gv_alias> INTO mr_ggconv_gv_alias\./);
   const start = method(result.classSource, "zif_gg_report_v1~start_of_selection");
   assert.match(start, /form_bind_global\( io_session = io_session \)\.[\s\S]*IF mr_ggconv_gv_alias IS BOUND\.[\s\S]*ASSIGN mr_ggconv_gv_alias->\* TO <gv_alias>\./);
   assert.match(start, /UNASSIGN <gv_alias>\.\n\s+CLEAR mr_ggconv_gv_alias\./);
@@ -256,6 +278,39 @@ test("component and table-body dynamic ASSIGNs resolve in local procedure scope"
   for (const helperSource of result.helperSources) await assertGeneratedParses(helperSource.source, `${helperSource.className}.clas.abap`);
 });
 
+test("bounded dynamic ASSIGN handles concatenation, typed field-symbol roots, FORM arguments and table bodies", async () => {
+  const result = await convertProgram({
+    source: await fixture("regression_dynamic_assign_bounded.prog.abap.txt"),
+    filename: "zreg_dynamic_assign_bounded.prog.abap",
+  });
+  assert.equal(result.supported, true, JSON.stringify(result.diagnostics));
+  assert.deepEqual(errors(result, "GGCONV-E515", "GGCONV-E516", "GGCONV-E202", "GGCONV-E205"), []);
+  const assigns = result.reportIR.statements.filter((item) => item.kind === "Assign");
+  assert.deepEqual(assigns.map((item) => item.resolvedAssignSource ?? item.dynamicAssignTargets?.map((target) => target.name)), [
+    ["GS_ROW-COMPONENT_A", "GS_ROW-COMPONENT_B"],
+    ["GS_ROW-COMPONENT_A", "GS_ROW-COMPONENT_B"],
+    ["GS_ROW-COMPONENT_A", "GS_ROW-COMPONENT_B"],
+    ["GS_ROW-COMPONENT_A", "GS_ROW-COMPONENT_B"],
+    undefined,
+    ["<ROW>-COMPONENT_A", "<ROW>-COMPONENT_B"],
+    "gt_rows[]",
+    "gt_rows[]",
+    ["GS_ROW-COMPONENT_A", "GS_ROW-COMPONENT_B"],
+  ]);
+  const start = method(result.classSource, "zif_gg_report_v1~start_of_selection");
+  assert.match(start, /WHEN 'GS_ROW-COMPONENT_A'\.[\s\S]*ASSIGN gs_row-component_a TO <value>\.[\s\S]*sy-subrc = 0\./);
+  assert.match(start, /WHEN OTHERS\.[\s\S]*sy-subrc = 4\./);
+  assert.match(start, /IF sy-subrc = 4 AND <value> IS ASSIGNED\.[\s\S]*<value> = 'previous-binding'\./);
+  const firstDynamicCase = start.match(/DATA\(lv_ggconv_asgn_\d+\) = to_upper\( lv_name \)\.[\s\S]*?ENDCASE\./)?.[0] ?? "";
+  assert.doesNotMatch(firstDynamicCase, /WHEN OTHERS\.[\s\S]*UNASSIGN <value>/);
+  assert.match(start, /WHEN OTHERS\.[\s\S]*UNASSIGN <value>\.[\s\S]*sy-subrc = 4\./);
+  assert.match(start, /IF <row> IS ASSIGNED\.[\s\S]*ASSIGN <row>-component_a TO <value>\.[\s\S]*sy-subrc = 0\.[\s\S]*ELSE\.[\s\S]*sy-subrc = 4\./);
+  assert.match(start, /ASSIGN gt_rows\[\] TO <table>\.[\s\S]*sy-subrc = 0\./);
+  assert.match(method(result.classSource, "form_bind_by_name"), /FIELD-SYMBOLS <table> TYPE ANY TABLE\.[\s\S]*ASSIGN gt_rows\[\] TO <table>\.[\s\S]*sy-subrc = 0\./);
+  assert.match(method(result.classSource, "form_bind_from_calls"), /WHEN 'GS_ROW-COMPONENT_A'\.[\s\S]*ASSIGN gs_row-component_a TO <value>\.[\s\S]*WHEN 'GS_ROW-COMPONENT_B'\.[\s\S]*ASSIGN gs_row-component_b TO <value>\./);
+  await assertGeneratedParses(result.classSource, "zreg_dynamic_assign_bounded.clas.abap");
+});
+
 test("an unresolved dynamic ASSIGN gets a source location and no misleading binding", async () => {
   const result = await convertProgram({
     source: await fixture("regression_dynamic_assign_unresolved.prog.abap.txt"),
@@ -265,13 +320,16 @@ test("an unresolved dynamic ASSIGN gets a source location and no misleading bind
   assert.equal(result.supported, false);
   const diagnostic = errors(result, "GGCONV-E515").find((item) => item.construct.startsWith("ASSIGN (gv_target)"));
   assert.equal(diagnostic?.filename, "zreg_fs_unresolved.prog.abap");
-  assert.equal(diagnostic?.start.line, 7);
+  assert.equal(diagnostic?.start.line, 8);
   assert.match(diagnostic?.message ?? "", /dynamic ASSIGN source \(gv_target\) is not bounded to a declared data object or component/);
+  const literal = errors(result, "GGCONV-E515").find((item) => item.construct.startsWith("ASSIGN ('GV_NOT_DECLARED')"));
+  assert.equal(literal?.filename, "zreg_fs_unresolved.prog.abap");
   assert.deepEqual(errors(result, "GGCONV-E202", "GGCONV-E205"), []);
   assert.match(result.classSource, /TODO GGCONV-E515: statement omitted, field symbol <item> has no convertible binding: ASSIGN \(gv_target\) TO <item>\./);
   for (const line of result.classSource.split("\n")) {
-    if (line.trimStart().startsWith("*")) continue;
-    assert.doesNotMatch(line, /<item>|ASSIGN \(/);
+    if (line.trimStart().startsWith("*") || /^\s*FIELD-SYMBOLS </.test(line)) continue;
+    assert.doesNotMatch(line, /<item>|<missing>|ASSIGN \(/);
   }
+  assert.equal(errors(result, "GGCONV-E515").some((item) => item.construct.startsWith("FIELD-SYMBOLS")), false);
   await assertGeneratedParses(result.classSource, "zreg_fs_unresolved.clas.abap");
 });

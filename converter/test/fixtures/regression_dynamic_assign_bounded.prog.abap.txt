@@ -1,0 +1,70 @@
+REPORT zreg_dynamic_assign_bounded.
+
+TYPES: BEGIN OF ty_metadata,
+         component_name TYPE string,
+       END OF ty_metadata.
+TYPES: BEGIN OF ty_row,
+         component_a TYPE string,
+         component_b TYPE string,
+       END OF ty_row.
+TYPES ty_rows TYPE STANDARD TABLE OF ty_row WITH DEFAULT KEY.
+
+DATA gs_metadata TYPE ty_metadata.
+DATA gs_row TYPE ty_row.
+DATA gt_rows TYPE ty_rows.
+DATA lv_name TYPE string.
+DATA lv_form_name TYPE string.
+FIELD-SYMBOLS <value> TYPE any.
+FIELD-SYMBOLS <row> TYPE ty_row.
+FIELD-SYMBOLS <table> TYPE ANY TABLE.
+
+START-OF-SELECTION.
+  gs_metadata-component_name = 'COMPONENT_A'.
+  lv_name = 'GS_ROW-' && gs_metadata-component_name.
+  ASSIGN (lv_name) TO <value>.
+  <value> = 'move'.
+
+  gs_metadata-component_name = 'MISSING'.
+  lv_name = 'GS_ROW-' && gs_metadata-component_name.
+  ASSIGN (lv_name) TO <value>.
+  IF sy-subrc = 4 AND <value> IS ASSIGNED.
+    <value> = 'previous-binding'.
+  ENDIF.
+
+  lv_name = 'GS_ROW-' && gs_metadata-component_name.
+  ASSIGN (lv_name) TO <value> ELSE UNASSIGN.
+
+  gs_metadata-component_name = 'COMPONENT_B'.
+  CONCATENATE 'GS_ROW-' gs_metadata-component_name INTO lv_name.
+  ASSIGN (lv_name) TO <value>.
+  <value> = 'concatenate'.
+
+  ASSIGN gs_row TO <row>.
+  lv_name = '<ROW>-' && gs_metadata-component_name.
+  ASSIGN (lv_name) TO <value>.
+  <value> = 'field-symbol'.
+
+  lv_form_name = 'GT_ROWS[]'.
+  PERFORM bind_by_name CHANGING lv_form_name.
+
+  lv_form_name = 'GS_ROW-COMPONENT_A'.
+  PERFORM bind_from_calls CHANGING lv_form_name.
+  lv_form_name = 'GS_ROW-COMPONENT_B'.
+  PERFORM bind_from_calls CHANGING lv_form_name.
+
+  ASSIGN ('GT_ROWS[]') TO <table>.
+  IF sy-subrc = 0 AND <table> IS ASSIGNED.
+    UNASSIGN <table>.
+  ENDIF.
+
+FORM bind_by_name CHANGING target_name TYPE string.
+  FIELD-SYMBOLS <table> TYPE ANY TABLE.
+  ASSIGN (target_name) TO <table>.
+  IF sy-subrc = 0 AND <table> IS ASSIGNED.
+    UNASSIGN <table>.
+  ENDIF.
+ENDFORM.
+
+FORM bind_from_calls CHANGING target_name TYPE string.
+  ASSIGN (target_name) TO <value>.
+ENDFORM.

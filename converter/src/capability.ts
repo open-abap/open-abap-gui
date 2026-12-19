@@ -1,11 +1,11 @@
 import { diagnostic } from "./diagnostics.js";
 import { eventName, normalizedText } from "./passes/classify-program.js";
 import { isLocalClassStructural } from "./passes/collect-local-classes.js";
-import { LOWERING_RULES, classicWriteFormatSupported, dynamicWriteOperand, isMethodSafeLoop, isStaticAssign, writeToTarget } from "./passes/lower-statements.js";
+import { LOWERING_RULES, classicWriteFormatIssue, dynamicWriteOperand, isMethodSafeLoop, isStaticAssign, writeToTarget } from "./passes/lower-statements.js";
 import { isAmbiguousScreenRoutine, unmappedScreenComponents } from "./passes/screen-states.js";
 import { Expressions } from "@abaplint/core";
 import { leadingWords, statementAst } from "./abap/ast.js";
-import { bindsStatically, declaredFieldSymbols, dynamicAssignOperand, fieldSymbolsIn, performedForm } from "./abap/statements.js";
+import { assignTarget, bindsStatically, declaredFieldSymbols, dynamicAssignOperand, dynamicPerformOperand, fieldSymbolsIn, hasDynamicPerform, performedForm } from "./abap/statements.js";
 import type { Diagnostic, ReportIR, Statement } from "./types.js";
 import { LOOP_BLOCKS } from "./passes/blocks.js";
 import { isSuspendingStatement } from "./passes/lower-continuations.js";
@@ -77,6 +77,30 @@ export function scanCapabilities(ir: ReportIR, statements: Statement[], { mode =
   for (const duplicate of ir.duplicateEvents ?? []) {
     addStatementDiagnostic(diagnostics, duplicate.statement, `duplicate singleton event ${duplicate.event} is ambiguous after conversion`, "Merge the event blocks into one ordered handler or provide an explicit event mapping.", "GGCONV-E203");
   }
+  // A generic table field symbol has a valid declaration even when the
+  // program never binds it. Report the unsupported table use at its first
+  // point of use instead of presenting the declaration as the problem.
+  if (!ir.dynamicAlv) {
+    const tableSymbols = (ir.declarations ?? [])
+      .filter((declaration) => declaration.kind === "field-symbol" && declaration.statement?.scope !== "local"
+        && /\bTYPE\s+(?:(?:STANDARD|ANY)\s+)?TABLE\b/i.test(declaration.raw))
+      .flatMap((declaration) => declaration.names ?? [])
+      .map((name) => name.toUpperCase())
+      .filter((name) => !ir.safeFieldSymbols?.includes(name));
+    const hasBinding = (name: string) => statements.some((statement) =>
+      assignTarget(statement.text, statement.resolvedAssignSource) === name
+      || bindsStatically(statement.text, name, statement.resolvedAssignSource, statement.dynamicAssignTargets));
+    for (const routine of ir.routines ?? []) {
+      const local = new Set(declaredFieldSymbols(routine.statements));
+      const unbound = tableSymbols.filter((name) => !local.has(name) && !hasBinding(name));
+      const use = routine.statements.find((statement) => fieldSymbolsIn(statement.text).some((name) => unbound.includes(name)));
+      if (use) {
+        const name = fieldSymbolsIn(use.text).find((candidate) => unbound.includes(candidate))!;
+        addStatementDiagnostic(diagnostics, use, `generic table field symbol <${name.toLowerCase()}> has no convertible binding`,
+          "Bind the field symbol to a visible table or provide an explicit table conversion.", ACTIONABLE_DIAGNOSTIC_CODES.dynamicType);
+      }
+    }
+  }
   // The rest of a FORM after a suspension runs in the resume method, where the
   // FORM's own field symbols are declared again, unbound.
   for (const routine of ir.routines ?? []) {
@@ -104,7 +128,7 @@ export function scanCapabilities(ir: ReportIR, statements: Statement[], { mode =
       continue;
     }
     if (statement.kind === "FieldSymbol") {
-      if (ir.safeFieldSymbols?.includes(fieldSymbolsIn(statement.text)[0])) continue;
+      if ((ir.lowerableFieldSymbols ?? ir.safeFieldSymbols)?.includes(fieldSymbolsIn(statement.text)[0])) continue;
       addStatementDiagnostic(diagnostics, statement, "field-symbol declarations require method-local binding analysis", "Move the field symbol into a generated method or provide an explicit field-symbol lowering rule.", "GGCONV-E501");
       continue;
     }
@@ -120,8 +144,15 @@ export function scanCapabilities(ir: ReportIR, statements: Statement[], { mode =
       && !headerLinesOf(ir, statement)[loopName(statement) ?? ""]) {
       addStatementDiagnostic(diagnostics, statement, "implicit-header-table LOOP cannot be lowered safely into a method", "Add an explicit INTO or ASSIGNING target, or provide a dedicated method-scope loop lowering rule.", "GGCONV-E501");
     }
-    if (statement.kind === "Perform" && statementAst(statement.text)?.findDirect(Expressions.Dynamic)) {
-      addStatementDiagnostic(diagnostics, statement, "dynamic PERFORM names a FORM that became a method", "Call the generated method directly or provide a manual method mapping.", "GGCONV-E401");
+    if (statement.kind === "Perform" && hasDynamicPerform(statement.text) && !statement.resolvedPerformNames?.length) {
+      const ast = statementAst(statement.text);
+      const operand = dynamicPerformOperand(statement.text);
+      const external = Boolean(ast?.hasPhrase("IN PROGRAM"));
+      addStatementDiagnostic(diagnostics, statement,
+        external
+          ? "runtime PERFORM form or program name cannot be mapped safely to a generated class method"
+          : `runtime PERFORM name${operand ? ` (${operand})` : ""} cannot be proven to name a local FORM`,
+        "Make the local FORM target statically enumerable, or provide a host adapter that resolves the original program and FORM names.", "GGCONV-E401");
       continue;
     }
     const performed = statement.kind === "Perform" ? performedForm(statement.text) : undefined;
@@ -135,11 +166,12 @@ export function scanCapabilities(ir: ReportIR, statements: Statement[], { mode =
         ? "WRITE (name) TO names its source at runtime, which the converted class cannot resolve"
         : "WRITE ... TO itab INDEX is obsolete and has no class equivalent", "Name the source statically, or write to a variable and MODIFY the table line.", ACTIONABLE_DIAGNOSTIC_CODES.unsupportedStatement);
     }
-    if (statement.kind === "Write" && !writeTo && !classicWriteFormatSupported(statement.text)) {
-      addStatementDiagnostic(diagnostics, statement, "this WRITE formatting addition is not represented by the scaffold writer", "Move the formatting to FORMAT or provide a typed writer extension.", "GGCONV-E501");
+    const writeFormatIssue = statement.kind === "Write" && !writeTo ? classicWriteFormatIssue(statement.text) : undefined;
+    if (writeFormatIssue) {
+      addStatementDiagnostic(diagnostics, statement, `WRITE ${writeFormatIssue} formatting is not represented by the scaffold writer`, `Use a supported WRITE format, or extend the host list writer to preserve ${writeFormatIssue}.`, "GGCONV-E501");
     }
     if (statement.kind === "CallTransaction" && statementAst(statement.text)?.hasPhrase("USING")) {
-      addStatementDiagnostic(diagnostics, statement, "CALL TRANSACTION ... USING replays batch-input screens, which the host cannot drive", "Pass the values the called transaction reads through SET PARAMETER ID with AND SKIP FIRST SCREEN, or convert the call manually.", ACTIONABLE_DIAGNOSTIC_CODES.unsupportedStatement);
+      addStatementDiagnostic(diagnostics, statement, "CALL TRANSACTION ... USING replays batch-input screens, which the host cannot drive", "Provide a host adapter that replays the batch-input screens, or convert the call manually.", ACTIONABLE_DIAGNOSTIC_CODES.unsupportedStatement);
     }
     const dynamicWrite = dynamicWriteOperand(statement);
     if (dynamicWrite && (!dynamicWrite.supported || !hasDynamicWriteTargets(ir))) {

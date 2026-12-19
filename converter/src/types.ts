@@ -73,6 +73,8 @@ export interface Statement {
   resolvedAssignSource?: string;
   /** Runtime ASSIGN names bounded to this complete set of visible component targets. */
   dynamicAssignTargets?: { name: string; source: string }[];
+  /** Runtime PERFORM names proven to be drawn from this complete set of local FORMs. */
+  resolvedPerformNames?: string[];
   localClassName?: string;
   localClassPart?: string;
   resolvedType?: boolean;
@@ -356,6 +358,7 @@ export interface ReportIR {
   capabilities: Capability[];
   dynamicAlv?: DynamicAlv;
   safeFieldSymbols?: string[];
+  lowerableFieldSymbols?: string[];
   fieldSymbolReferences?: Record<string, FieldSymbolReference>;
   sourceIndex?: SourceIndex;
   statePlan?: StatePlan;

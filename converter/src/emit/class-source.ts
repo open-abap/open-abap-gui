@@ -954,6 +954,7 @@ function methodContext(ir: ReportIR, event: string, {parameters = [], statements
       statements,
     }),
     safeFieldSymbols: ir.safeFieldSymbols ?? [],
+    lowerableFieldSymbols: ir.lowerableFieldSymbols ?? ir.safeFieldSymbols ?? [],
     fieldSymbolReferences: ir.fieldSymbolReferences ?? {},
     dynamicAlv: ir.dynamicAlv,
     rangeDeclarations: Object.fromEntries((ir.declarations ?? [])
@@ -985,7 +986,7 @@ function globalFieldSymbolDeclarations(ir: ReportIR, statements: Statement[] | u
     .filter((declaration) => declaration.kind === "field-symbol"
       && declaration.statement?.scope !== "local"
       && (!ir.dynamicAlv || !declaration.names?.some((name) => String(name).toUpperCase() === ir.dynamicAlv!.tableSymbol))
-      && (declaration.names ?? []).some((name) => ir.safeFieldSymbols?.includes(name.toUpperCase()))
+      && (declaration.names ?? []).some((name) => (ir.lowerableFieldSymbols ?? ir.safeFieldSymbols)?.includes(name.toUpperCase()))
       && (declaration.names ?? []).some(uses))
     .map((declaration) => {
       // Typed like a report global, which may have been renamed or have had

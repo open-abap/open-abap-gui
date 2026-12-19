@@ -4,7 +4,7 @@ import { textLiteral } from "../emit/abap-text.js";
 import { Expressions, Nodes, Statements, Tokens } from "@abaplint/core";
 import { isKeyword, lexedAst, parsesAsStatement, spliceText, statementAst, typeAst } from "../abap/ast.js";
 import type { StatementAst } from "../abap/ast.js";
-import { assignTarget, bindsStatically, declaredFieldSymbols, dynamicAssignOperand, fieldSymbolsIn, inlineFieldSymbolsIn, isStaticAssign, methodFieldSymbolDeclaration } from "../abap/statements.js";
+import { assignTarget, bindsStatically, declaredFieldSymbols, dynamicAssignOperand, dynamicPerformOperand, fieldSymbolsIn, hasDynamicPerform, inlineFieldSymbolsIn, isStaticAssign, methodFieldSymbolDeclaration } from "../abap/statements.js";
 import fs from "node:fs";
 import path from "node:path";
 import {fileURLToPath} from "node:url";
@@ -64,6 +64,7 @@ export interface LoweringContext {
   localClassRenames?: Record<string, string>;
   controlObjectTypes?: Record<string, string>;
   safeFieldSymbols?: string[];
+  lowerableFieldSymbols?: string[];
   fieldSymbolReferences?: Record<string, FieldSymbolReference>;
   dynamicAlv?: DynamicAlv;
   rangeDeclarations?: Record<string, string>;
@@ -463,7 +464,10 @@ export function isMethodSafeLoop(statement: Statement): boolean {
   const target = ast?.findDirect(Expressions.LoopTarget);
   if (!ast || !source || !target) return false;
   const children = ast.node.getChildren();
-  if (children.indexOf(target) !== children.indexOf(source) + 1) return false;
+  // Loop additions such as FROM and TO may stand between the table and its
+  // explicit target. The parser has already classified the target separately;
+  // it only needs to follow the source to keep the loop's row semantics.
+  if (children.indexOf(target) <= children.indexOf(source)) return false;
   // `itab[]` is the table body, for a table without a header line the table
   // itself, so it is a loop source as much as `itab` is.
   const chain = source.findDirectExpression(Expressions.SimpleSource2);
@@ -732,15 +736,42 @@ function lowerDynamicAssign(statement: Statement, context: LoweringContext): str
   counter.count++;
   const name = `lv_ggconv_asgn_${counter.count}`;
   const expression = replaceOutsideStrings(operand, context.replacements);
+  const elseUnassign = statementAst(statement.text)?.hasPhrase("ELSE UNASSIGN") ?? false;
   const lines = [
     `DATA(${name}) = to_upper( ${expression} ).`,
     `CASE ${name}.`,
   ];
   for (const target of targets) {
-    lines.push(`  WHEN '${target.name}'.`, `    ASSIGN ${replaceOutsideStrings(target.source, context.replacements)} TO <${fieldSymbol.toLowerCase()}>.`);
+    const source = replaceOutsideStrings(target.source, context.replacements);
+    const root = /^\s*(<[A-Z][A-Z0-9_]*>)(?:-|$)/i.exec(source)?.[1].toLowerCase();
+    lines.push(`  WHEN '${target.name}'.`);
+    if (root) {
+      lines.push(`    IF ${root} IS ASSIGNED.`, `      ASSIGN ${source} TO <${fieldSymbol.toLowerCase()}>.`, "      sy-subrc = 0.", "    ELSE.",
+        ...(elseUnassign ? [`      UNASSIGN <${fieldSymbol.toLowerCase()}>.`] : []), "      sy-subrc = 4.", "    ENDIF.");
+    } else {
+      lines.push(`    ASSIGN ${source} TO <${fieldSymbol.toLowerCase()}>.`, "    sy-subrc = 0.");
+    }
   }
-  lines.push("  WHEN OTHERS.", "    sy-subrc = 4.", "ENDCASE.");
+  lines.push("  WHEN OTHERS.", ...(elseUnassign ? [`    UNASSIGN <${fieldSymbol.toLowerCase()}>.`] : []), "    sy-subrc = 4.", "ENDCASE.");
   return lines.join("\n");
+}
+
+function lowerResolvedDynamicAssign(statement: Statement, lowered: string): string {
+  const source = statement.resolvedAssignSource;
+  const root = source && /^\s*(<[A-Z][A-Z0-9_]*>)(?:-|$)/i.exec(source)?.[1].toLowerCase();
+  if (!root) return `${lowered}\nsy-subrc = 0.`;
+  const fieldSymbol = assignTarget(statement.text);
+  if (!fieldSymbol) return `${lowered}\nsy-subrc = 0.`;
+  const elseUnassign = statementAst(statement.text)?.hasPhrase("ELSE UNASSIGN") ?? false;
+  return [
+    `IF ${root} IS ASSIGNED.`,
+    ...lowered.split("\n").map((line) => `  ${line}`),
+    "  sy-subrc = 0.",
+    "ELSE.",
+    ...(elseUnassign ? [`  UNASSIGN <${fieldSymbol.toLowerCase()}>.`] : []),
+    "  sy-subrc = 4.",
+    "ENDIF.",
+  ].join("\n");
 }
 
 // Selection events receive the number directly. FORMs and helper methods
@@ -1034,6 +1065,10 @@ function writeValue(ast: StatementAst): Nodes.ExpressionNode | undefined {
   return children[first]?.get() instanceof Expressions.Source ? children[first] as Nodes.ExpressionNode : undefined;
 }
 
+function writeColor(ast: StatementAst): Nodes.ExpressionNode | undefined {
+  return ast.node.getChildren().find((child) => child.get().constructor.name === "Color") as Nodes.ExpressionNode | undefined;
+}
+
 function parseWrite(raw: string, context: LoweringContext): string {
   const ast = statementAst(raw.trim());
   if (!ast) return "* TODO GGCONV-E516: WRITE abaplint cannot parse requires manual lowering.";
@@ -1051,8 +1086,11 @@ function parseWrite(raw: string, context: LoweringContext): string {
   const quickinfoOperand = operand("QUICKINFO");
   const quickinfo = quickinfoOperand === undefined ? undefined : expressionText(quickinfoOperand, context);
   const kind = ["CHECKBOX", "ICON", "SYMBOL"].find((word) => ast.hasPhrase(`AS ${word}`));
-  const color = ast.findDirect(Expressions.Color)?.getChildren()[1];
-  const colorField = color ? LIST_COLOR_FIELDS[ast.source(color).toUpperCase() as keyof typeof LIST_COLOR_FIELDS] : undefined;
+  const colorChildren = writeColor(ast)?.getChildren() ?? [];
+  const colorValue = colorChildren[1];
+  const colorOperand = colorChildren[2];
+  const colorText = colorValue ? ast.source(colorValue).toUpperCase() : "";
+  const colorField = LIST_COLOR_FIELDS[colorText as keyof typeof LIST_COLOR_FIELDS];
   // Field-level switches; OFF and "= flag" are rejected by unsupportedWriteFormat.
   const hotspot = ast.hasPhrase("HOTSPOT");
   const intensified = ast.hasPhrase("INTENSIFIED");
@@ -1092,7 +1130,9 @@ function parseWrite(raw: string, context: LoweringContext): string {
     : `lo_writer->format_value( iv_value = ${value}${additions.dateMask ? ` iv_date_mask = '${additions.dateMask}'` : ""} )`;
   const fields = [`text = ${formatted}`];
   const fieldFormat = [];
-  if (colorField) fieldFormat.push(`color = zif_gg_list_proc_types_v1=>${colorField}`);
+  if (colorText === "=" && colorOperand) fieldFormat.push(`color = ${valueExpression(ast.source(colorOperand), context)}`);
+  else if (/^\d+$/.test(colorText)) fieldFormat.push(`color = ${colorText}`);
+  else if (colorField) fieldFormat.push(`color = zif_gg_list_proc_types_v1=>${colorField}`);
   if (intensified) fieldFormat.push("intensified = abap_true");
   if (inverse) fieldFormat.push("inverse = abap_true");
   if (hotspot) fieldFormat.push("hotspot = abap_true");
@@ -1111,23 +1151,43 @@ function parseWrite(raw: string, context: LoweringContext): string {
   return `lo_writer->${type}( VALUE #( ${typeFields.join(" ")} ) ).`;
 }
 
-// Whether the list writer represents the WRITE's formatting: a color is one of
-// the COL_ constants, and there is no EXPONENT or EDIT MASK.
-export function classicWriteFormatSupported(text: string): boolean {
+// The first WRITE format the host cannot preserve, including a switch that
+// would need to turn off a FORMAT setting inherited from the list.
+export function classicWriteFormatIssue(text: string): string | undefined {
   const ast = statementAst(text.trim());
-  if (!ast) return true;
-  const color = ast.findDirect(Expressions.Color)?.getChildren()[1];
-  if (color && !/^COL_[A-Z_]+$/i.test(ast.source(color))) return false;
-  return !ast.hasPhrase("EXPONENT") && !ast.hasPhrase("EDIT MASK");
+  if (!ast) return undefined;
+  const children = ast.node.getChildren();
+  for (let index = 0; index < children.length; index++) {
+    const option = ast.source(children[index]).toUpperCase();
+    if (!["HOTSPOT", "INTENSIFIED", "INVERSE"].includes(option)) continue;
+    const value = ast.source(children[index + 1] ?? children[index]).toUpperCase();
+    if (value === "OFF" || value === "=") {
+      const operand = value === "=" ? ast.source(children[index + 2] ?? children[index + 1]) : value;
+      return `${option} ${value === "=" ? `= ${operand}` : value}`;
+    }
+  }
+  const colorChildren = writeColor(ast)?.getChildren() ?? [];
+  const colorValue = colorChildren[1];
+  const colorOperand = colorChildren[2];
+  if (colorValue) {
+    const colorText = ast.source(colorValue).toUpperCase();
+    if (colorText !== "=" && !/^\d+$/.test(colorText)
+        && !Object.hasOwn(LIST_COLOR_FIELDS, colorText)) {
+      return `COLOR ${ast.source(colorValue)}`;
+    }
+    if (colorText === "=" && !colorOperand) return "COLOR = <missing value>";
+  }
+  if (ast.hasPhrase("EXPONENT")) return "EXPONENT";
+  if (ast.hasPhrase("EDIT MASK")) return "EDIT MASK";
+  return undefined;
+}
+
+export function classicWriteFormatSupported(text: string): boolean {
+  return classicWriteFormatIssue(text) === undefined;
 }
 
 function unsupportedWriteFormat(text: string): boolean {
-  const ast = statementAst(text.trim());
-  // The writer can only switch these on for a field, not off against FORMAT.
-  const children = ast?.node.getChildren() ?? [];
-  const switchedOff = children.some((child, index) => ["HOTSPOT", "INTENSIFIED", "INVERSE"].includes(ast!.source(child).toUpperCase())
-    && ["OFF", "="].includes(ast!.source(children[index + 1] ?? child).toUpperCase()));
-  return switchedOff || !classicWriteFormatSupported(text);
+  return classicWriteFormatIssue(text) !== undefined;
 }
 
 function parseFormat(raw: string, context: LoweringContext): string {
@@ -1378,6 +1438,7 @@ function bridgeLocalConstructors(statement: Statement, context: LoweringContext)
 
 export function lowerStatement(original: Statement, context: LoweringContext): string | undefined {
   if (original.dynamicAssignTargets?.length) return lowerDynamicAssign(original, context);
+  const dynamicAssign = original.kind === "Assign" && dynamicAssignOperand(original.text) !== undefined;
   const resolved = original.resolvedAssignSource
     ? { ...original, text: resolvedAssignText(original.text, original.resolvedAssignSource) }
     : original;
@@ -1385,7 +1446,9 @@ export function lowerStatement(original: Statement, context: LoweringContext): s
   // SCREEN-LENGTH and the like have no counterpart in the screen states.
   if (unmappedScreenComponents(statement.text).length) return undefined;
   const lowered = lowerSingleStatement(statement, context);
-  if (statement.kind !== "SetHandler" || typeof lowered !== "string") return lowered;
+  if (typeof lowered !== "string") return lowered;
+  if (dynamicAssign) return lowerResolvedDynamicAssign(original, lowered);
+  if (statement.kind !== "SetHandler") return lowered;
   const bindings = staticHandlerBindings(statement.text.trim(), context);
   return bindings.length ? [...bindings, lowered].join("\n") : lowered;
 }
@@ -1405,6 +1468,47 @@ function functionArgument(ast: StatementAst, name: string): string | undefined {
     .find((node) => ast.source(node.findDirectExpression(Expressions.ParameterName)!).toUpperCase() === name);
   const value = parameter?.getChildren().at(-1);
   return value ? ast.source(value) : undefined;
+}
+
+function lowerPerformCall(raw: string, routine: Routine | undefined, context: LoweringContext): string {
+  const receiver = context.ownerPrefix ?? "";
+  const session = context.sessionVariable ?? "io_session";
+  if (!routine) return "* TODO GGCONV-E516: PERFORM of a FORM the program does not define requires manual conversion.";
+  if (!(routine.parameters ?? []).length) return `${receiver}${routine.methodName}( io_session = ${session} ).`;
+  // Arguments pair with parameters per section; TABLES and CHANGING both
+  // become CHANGING, but each keeps its own position count.
+  const argumentsBySection = new Map(Object.entries(performArguments(raw)).map(([section, values]) => [section, [...values]]));
+  const parameterWidth = Math.max("io_session".length, ...(routine.parameters ?? []).map((parameter) => parameter.name.length));
+  const fieldsByDirection: Record<"EXPORTING" | "CHANGING", string[]> = { EXPORTING: [`${"io_session".padEnd(parameterWidth, " ")} = ${session}`], CHANGING: [] };
+  const temporaries = [];
+  for (const parameter of routine.parameters ?? []) {
+    const values = argumentsBySection.get(parameter.section ?? (parameter.direction === "IMPORTING" ? "USING" : "CHANGING")) ?? [];
+    const rawArgument = values.shift();
+    if (!rawArgument) continue;
+    let value = valueExpression(rawArgument, context);
+    const temporary = performTemporary(parameter, value, rawArgument, context);
+    if (temporary) {
+      temporaries.push(...temporary.declaration);
+      value = temporary.name;
+    }
+    fieldsByDirection[parameter.direction === "IMPORTING" ? "EXPORTING" : "CHANGING"]
+      .push(`${parameter.name.padEnd(parameterWidth, " ")} = ${value}`);
+  }
+  const fields = Object.entries(fieldsByDirection).filter(([, values]) => values.length);
+  const lines = [...temporaries, `${receiver}${routine.methodName}(`];
+  // A call with importing parameters only leaves out EXPORTING.
+  if (fields.length === 1 && fields[0][0] === "EXPORTING") {
+    const values = fields[0][1];
+    lines.push(...values.map((value, valueIndex) => `  ${value}${valueIndex === values.length - 1 ? " )." : ""}`));
+    return lines.join("\n");
+  }
+  for (let directionIndex = 0; directionIndex < fields.length; directionIndex++) {
+    const [direction, values] = fields[directionIndex];
+    lines.push(`  ${direction}`);
+    const isLastDirection = directionIndex === fields.length - 1;
+    lines.push(...values.map((value, valueIndex) => `    ${value}${isLastDirection && valueIndex === values.length - 1 ? " )." : ""}`));
+  }
+  return lines.join("\n");
 }
 
 function lowerSingleStatement(statement: Statement, context: LoweringContext): string | undefined {
@@ -1478,7 +1582,8 @@ function lowerSingleStatement(statement: Statement, context: LoweringContext): s
       return [`CASE ${target}.`, ...cases, "WHEN OTHERS.", "RETURN.", "ENDCASE."].join("\n");
     }
     if (unsupportedWriteFormat(raw)) {
-      return "* TODO GGCONV-E501: unsupported WRITE formatting addition requires manual lowering.";
+      const issue = classicWriteFormatIssue(raw);
+      return `* TODO GGCONV-E516: WRITE ${issue ?? "formatting"} is unsupported by the list writer and requires manual lowering.`;
     }
     return parseWrite(raw, context);
   }
@@ -1535,7 +1640,7 @@ function lowerSingleStatement(statement: Statement, context: LoweringContext): s
   if (statement.kind === "FieldSymbol") {
     const name = fieldSymbolsIn(raw)[0];
     // Like DATA, a chain arrives one element per statement with its comma.
-    const declaration = name && context.safeFieldSymbols?.includes(name) ? methodFieldSymbolDeclaration(raw.replace(/,\s*$/, ".")) : undefined;
+    const declaration = name && (context.lowerableFieldSymbols ?? context.safeFieldSymbols)?.includes(name) ? methodFieldSymbolDeclaration(raw.replace(/,\s*$/, ".")) : undefined;
     return declaration === undefined ? undefined : replaceOutsideStrings(declaration, context.replacements);
   }
   if (statement.kind === "Ranges") {
@@ -1840,53 +1945,30 @@ function lowerSingleStatement(statement: Statement, context: LoweringContext): s
     return lines.join("\n");
   }
   if (statement.kind === "Perform") {
-    // A dynamic PERFORM names a FORM that became a method; a FORM in another
-    // program is not converted and is still called as written.
-    if (statementAst(raw)?.findDirect(Expressions.Dynamic)) return "* TODO GGCONV-E401: dynamic PERFORM requires a manual method mapping.";
+    if (hasDynamicPerform(raw)) {
+      const operand = dynamicPerformOperand(raw);
+      const names = statement.resolvedPerformNames ?? [];
+      if (!operand || !names.length || ast?.hasPhrase("IN PROGRAM")) {
+        return "* TODO GGCONV-E401: runtime PERFORM names cannot be mapped safely to a generated method.";
+      }
+      const target = valueExpression(operand, context);
+      const branches = names.flatMap((name) => {
+        const routine = context.routines?.find((item) => item.name.toUpperCase() === name);
+        return [`WHEN '${name}'.`, lowerPerformCall(raw, routine, context)];
+      });
+      return [
+        `CASE to_upper( condense( val = ${target} ) ).`,
+        ...branches,
+        ...(ast?.hasPhrase("IF FOUND") ? ["WHEN OTHERS.", "  sy-subrc = 4."] : []),
+        "ENDCASE.",
+      ].join("\n");
+    }
     if (isExternalPerform(raw)) return rewriteStatementValues(inProgramPerform(raw).replace(/,\s*$/, "."), context);
     // PERFORM: a, b. arrives as PERFORM a, and PERFORM b., each ending in its
     // chain separator.
     const name = performedForm(raw);
     const routine = context.routines?.find((item) => item.name === name);
-    const receiver = context.ownerPrefix ?? "";
-    const session = context.sessionVariable ?? "io_session";
-    // A FORM the program does not define has no method; see capability.ts.
-    if (!routine) return "* TODO GGCONV-E516: PERFORM of a FORM the program does not define requires manual conversion.";
-    // Arguments pair with parameters per section; TABLES and CHANGING both
-    // become CHANGING, but each keeps its own position count.
-    const argumentsBySection = new Map(Object.entries(performArguments(raw)).map(([section, values]) => [section, [...values]]));
-    if (!(routine.parameters ?? []).length) return `${receiver}${routine.methodName}( io_session = ${session} ).`;
-    const parameterWidth = Math.max("io_session".length, ...(routine.parameters ?? []).map((parameter) => parameter.name.length));
-    const fieldsByDirection: Record<"EXPORTING" | "CHANGING", string[]> = { EXPORTING: [`${"io_session".padEnd(parameterWidth, " ")} = ${session}`], CHANGING: [] };
-    const temporaries = [];
-    for (const parameter of routine.parameters ?? []) {
-      const values = argumentsBySection.get(parameter.section ?? (parameter.direction === "IMPORTING" ? "USING" : "CHANGING")) ?? [];
-      const raw = values.shift();
-      if (!raw) continue;
-      let value = valueExpression(raw, context);
-      const temporary = performTemporary(parameter, value, raw, context);
-      if (temporary) {
-        temporaries.push(...temporary.declaration);
-        value = temporary.name;
-      }
-      fieldsByDirection[parameter.direction === "IMPORTING" ? "EXPORTING" : "CHANGING"]
-        .push(`${parameter.name.padEnd(parameterWidth, " ")} = ${value}`);
-    }
-    const fields = Object.entries(fieldsByDirection).filter(([, values]) => values.length);
-    const lines = [...temporaries, `${receiver}${routine.methodName}(`];
-    // A call with importing parameters only leaves out EXPORTING.
-    if (fields.length === 1 && fields[0][0] === "EXPORTING") {
-      const values = fields[0][1];
-      lines.push(...values.map((value, valueIndex) => `  ${value}${valueIndex === values.length - 1 ? " )." : ""}`));
-      return lines.join("\n");
-    }
-    for (let directionIndex = 0; directionIndex < fields.length; directionIndex++) {
-      const [direction, values] = fields[directionIndex];
-      lines.push(`  ${direction}`);
-      const isLastDirection = directionIndex === fields.length - 1;
-      lines.push(...values.map((value, valueIndex) => `    ${value}${isLastDirection && valueIndex === values.length - 1 ? " )." : ""}`));
-    }
-    return lines.join("\n");
+    return lowerPerformCall(raw, routine, context);
   }
   if (statement.kind === "Free" && context.dynamicAlv
       && ast?.tokens().some((entry) => entry.token.getUpperStr() === context.dynamicAlv!.referenceMember.toUpperCase())) {
@@ -2130,11 +2212,11 @@ function inlineFieldSymbols(statements: Statement[] | undefined): string[] {
     .flatMap((statement) => inlineFieldSymbolsIn(statement.text));
 }
 
-// A field symbol whose declaration and binding were both dropped as
-// unconvertible has no declaration in the generated class, so a statement that
-// still reads or writes it cannot compile. The use has to go with the binding.
-function unboundFieldSymbols(statement: Statement, bound: Set<string>): string[] {
+// A field symbol whose binding could not be analyzed cannot safely feed later
+// reads and writes. Keep the valid declaration, but omit those dependent uses.
+function unboundFieldSymbols(statement: Statement, bound: Set<string>, lowerable: Set<string>): string[] {
   if (statement.kind === "Comment") return [];
+  if (statement.kind === "FieldSymbol") return referencedFieldSymbols(statement.text).filter((name) => !lowerable.has(name));
   return [...new Set(referencedFieldSymbols(statement.text))].filter((name) => !bound.has(name));
 }
 
@@ -2178,9 +2260,6 @@ function commentedSource(statement: Statement): string {
 }
 
 export function lowerStatements(statements: Statement[], context: LoweringContext): LoweredStatement[] {
-  statements = statements.map((statement) => statement.resolvedAssignSource
-    ? { ...statement, text: resolvedAssignText(statement.text, statement.resolvedAssignSource) }
-    : statement);
   const output: LoweredStatement[] = [];
   let pendingHidden: string[] = [];
   let lastWriteIndex = -1;
@@ -2203,6 +2282,7 @@ export function lowerStatements(statements: Statement[], context: LoweringContex
   const bound = Array.isArray(context.safeFieldSymbols)
     ? new Set([...context.safeFieldSymbols, ...inlineFieldSymbols(statements)])
     : undefined;
+  const lowerable = new Set(context.lowerableFieldSymbols ?? context.safeFieldSymbols ?? []);
   // A field symbol the FORM declares itself is not the global one kept.
   const local = declaredFieldSymbols(statements);
   const kept = Object.keys(context.fieldSymbolReferences ?? {})
@@ -2256,7 +2336,7 @@ export function lowerStatements(statements: Statement[], context: LoweringContex
     const lowerInput = writeAst && slash?.token.getStr() === "/"
       ? { ...statement, text: `WRITE ${writeAst.text.slice(slash.end).trimStart()}` }
       : statement;
-    const unbound = bound ? unboundFieldSymbols(statement, bound) : [];
+    const unbound = bound ? unboundFieldSymbols(statement, bound, lowerable) : [];
     const lowered = unbound.length
       ? unsupportedAlvTableBoundary(statement, unbound, statementContext)
       : lowerStatement(lowerInput, statementContext);

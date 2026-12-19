@@ -158,7 +158,10 @@ export function collectRoutines(ir: ReportIR): ReportIR {
     .map((statement) => statementAst(statement.text)?.sourceOf(Expressions.NamespaceSimpleName)?.toLowerCase())
     .filter((name): name is string => Boolean(name)));
   for (const routine of ir.routines) {
-    const baseName = `form_${routine.name.toLowerCase()}`;
+    // FORM names may contain hyphens or component separators, neither of
+    // which is valid in a class method name. Keep one encoded name on the
+    // routine so declarations, calls, source maps and the manifest agree.
+    const baseName = `form_${routine.name.toLowerCase().replace(/[^a-z0-9_]/g, "_")}`;
     let methodName = baseName.slice(0, 30);
     let suffix = 2;
     while (usedMethodNames.has(methodName)) {

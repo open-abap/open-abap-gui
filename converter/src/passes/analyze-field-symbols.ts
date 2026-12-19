@@ -112,8 +112,23 @@ function classify(ir: ReportIR): { safe: Set<string>; persistent: Set<string> } 
   return { safe, persistent };
 }
 
+export function analyzeFieldSymbolState(ir: ReportIR): { safe: Set<string>; persistent: Set<string> } {
+  return classify(ir);
+}
+
 export function analyzeFieldSymbols(ir: ReportIR): Set<string> {
-  return classify(ir).safe;
+  return analyzeFieldSymbolState(ir).safe;
+}
+
+// Whether the declaration itself has a class-method equivalent. This is
+// separate from binding analysis: an unsupported ASSIGN should be reported at
+// that ASSIGN, without claiming that the otherwise valid declaration cannot
+// be emitted too.
+export function lowerableFieldSymbols(ir: ReportIR): Set<string> {
+  return new Set((ir.declarations ?? [])
+    .filter((declaration) => declaration.kind === "field-symbol" && methodType(declaration.raw))
+    .flatMap((declaration) => declaration.names ?? [])
+    .map((name) => name.toUpperCase()));
 }
 
 function rebinds(statement: Statement, name: string): boolean {
@@ -147,8 +162,13 @@ function rebinders(ir: ReportIR, name: string): Omit<FieldSymbolReference, "memb
 // The binding of each global field symbol that is bound in one generated
 // method and used in another, by field-symbol name: the class attribute
 // keeping it, and the calls that may change it, see rebindingCall.
-export function fieldSymbolReferences(ir: ReportIR, excluded: string[] = []): Record<string, FieldSymbolReference> {
-  const names = [...classify(ir).persistent].filter((name) => !excluded.includes(name)).sort();
+export function fieldSymbolReferences(
+  ir: ReportIR,
+  excluded: string[] = [],
+  classifiedPersistent?: Set<string>,
+): Record<string, FieldSymbolReference> {
+  const persistent = classifiedPersistent ?? classify(ir).persistent;
+  const names = [...persistent].filter((name) => !excluded.includes(name)).sort();
   return Object.fromEntries(names.map((name, index) => {
     const member = `mr_ggconv_${name.toLowerCase()}`;
     return [name, { member: member.length <= 30 ? member : `mr_ggconv_fs${index + 1}`, ...rebinders(ir, name) }];

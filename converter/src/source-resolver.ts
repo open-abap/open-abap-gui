@@ -33,14 +33,42 @@ export function sourceHash(source: string): string {
   return crypto.createHash("sha256").update(normalizeSource(source).source, "utf8").digest("hex");
 }
 
-function linePosition(source: string, offset: number): Position {
-  const before = source.slice(0, Math.max(0, offset));
-  const lastNewline = before.lastIndexOf("\n");
-  return { line: (before.match(/\n/g) ?? []).length + 1, column: offset - lastNewline };
+export interface SourceLocationIndex {
+  offset(position: { row: number; col: number }): number;
+  position(offset: number): Position;
+}
+
+export function sourceLocationIndex(source: string): SourceLocationIndex {
+  const lineStarts = [0];
+  for (let index = 0; index < source.length; index++) {
+    if (source[index] === "\n") lineStarts.push(index + 1);
+  }
+
+  return {
+    offset({ row, col }) {
+      const line = Math.max(0, row - 1);
+      const start = lineStarts[line];
+      if (start !== undefined) return start + Math.max(0, col - 1);
+      return source.length + line - lineStarts.length + 1 + Math.max(0, col - 1);
+    },
+    position(offset) {
+      const target = Math.max(0, offset);
+      let low = 0;
+      let high = lineStarts.length;
+      while (low < high) {
+        const middle = (low + high) >>> 1;
+        if (lineStarts[middle] <= target) low = middle + 1;
+        else high = middle;
+      }
+      const lineIndex = Math.max(0, low - 1);
+      return { line: lineIndex + 1, column: offset - lineStarts[lineIndex] + 1 };
+    },
+  };
 }
 
 export function rangeFromOffsets(source: string, startOffset: number, endOffset: number): { start: Position; end: Position } {
-  return { start: linePosition(source, startOffset), end: linePosition(source, endOffset) };
+  const locations = sourceLocationIndex(source);
+  return { start: locations.position(startOffset), end: locations.position(endOffset) };
 }
 
 // abapGit-serialised repositories store INCLUDE programs as `<name>.prog.abap`,
@@ -140,12 +168,14 @@ export async function resolveSources({ source, filename, resolveInclude, include
 
   async function visit(unit: { filename: string; source: string; hashKey?: string }, ancestry: string[]): Promise<void> {
     const normalized = normalizeSource(unit.source);
+    let locations: SourceLocationIndex | undefined;
+    const positionAt = (offset: number) => (locations ??= sourceLocationIndex(normalized.source)).position(offset);
     const identity = path.normalize(unit.filename).toUpperCase();
     if (active.includes(identity)) {
       diagnostics.push(diagnostic({
         code: "GGCONV-E104",
         filename: unit.filename,
-        start: linePosition(normalized.source, 0),
+        start: { line: 1, column: 1 },
         construct: "INCLUDE",
         message: `cyclic include detected: ${[...active, identity].join(" -> ")}`,
         suggestion: "Break the include cycle or supply a resolver that returns a flattened source.",
@@ -171,7 +201,7 @@ export async function resolveSources({ source, filename, resolveInclude, include
       const system = /^<([A-Z0-9_]+)>$/i.exec(include.name)?.[1]?.toUpperCase();
       if (system && SYSTEM_INCLUDES[system]) {
         if (!SYSTEM_INCLUDES[system].provided) {
-          systemIncludes.push({ name: system, patterns: SYSTEM_INCLUDES[system].patterns!, filename: unit.filename, start: linePosition(normalized.source, include.offset) });
+          systemIncludes.push({ name: system, patterns: SYSTEM_INCLUDES[system].patterns!, filename: unit.filename, start: positionAt(include.offset) });
         }
         continue;
       }
@@ -184,7 +214,7 @@ export async function resolveSources({ source, filename, resolveInclude, include
         diagnostics.push(diagnostic({
           code: "GGCONV-E102",
           filename: unit.filename,
-          start: linePosition(normalized.source, include.offset),
+          start: positionAt(include.offset),
           construct: `INCLUDE ${include.name}`,
           message: `unable to resolve include ${include.name}`,
           suggestion: "Pass resolveInclude or make the include available beside the source file.",

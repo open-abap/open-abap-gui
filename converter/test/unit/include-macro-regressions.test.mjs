@@ -62,7 +62,7 @@ FIELD-SYMBOLS <gv_any> TYPE any.
 START-OF-SELECTION.
   ASSIGN gv_raw TO <gv_any> CASTING TYPE ('TY_X').
   WRITE / <gs_struct>.`, filename: "zfoo.prog.abap"});
-  assert.deepEqual(result.diagnostics.filter((item) => item.code === "GGCONV-E515").map((item) => item.start.line), [3, 4, 6]);
+  assert.deepEqual(result.diagnostics.filter((item) => item.code === "GGCONV-E515").map((item) => item.start.line), [3, 6]);
 });
 
 test("GGCONV-REG-047: components of structured constants and a FORM named like data do not collide", async () => {

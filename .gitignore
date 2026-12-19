@@ -14,3 +14,4 @@ converter/behavior-abaplint.jsonc
 converter/gg-gui-validation/
 # expected converter output for the test examples is checked in
 !/converter/test/examples/*/output/
+.opencode

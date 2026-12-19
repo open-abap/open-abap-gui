@@ -175,6 +175,10 @@ test("reports CALL TRANSACTION ... USING instead of dropping the batch-input tab
   assert.match(result.classSource, /TODO GGCONV-E516: CALL TRANSACTION \.\.\. USING/);
   assert.doesNotMatch(result.classSource, /call_transaction\(/);
   assert.equal(result.supported, false);
+  const diagnostic = result.diagnostics.find((item) => item.code === "GGCONV-E516");
+  assert.match(diagnostic?.message ?? "", /replays batch-input screens/);
+  assert.match(diagnostic?.suggestion ?? "", /host adapter that replays the batch-input screens/);
+  assert.doesNotMatch(diagnostic?.suggestion ?? "", /SET PARAMETER ID/);
 });
 
 test("keeps helper method bodies that write, using the helper's stored session", async () => {

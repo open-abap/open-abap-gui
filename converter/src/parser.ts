@@ -2,7 +2,8 @@ import fs from "node:fs/promises";
 import { Config, Expressions, MemoryFile, Nodes, Registry, Version, VirtualPosition } from "@abaplint/core";
 import { ABAPParser } from "@abaplint/core/build/src/abap/abap_parser.js";
 import { diagnostic, parserIssueToDiagnostic } from "./diagnostics.js";
-import { rangeFromOffsets } from "./source-resolver.js";
+import { sourceLocationIndex } from "./source-resolver.js";
+import type { SourceLocationIndex } from "./source-resolver.js";
 import type { Diagnostic, SourceUnit, Span, Statement } from "./types.js";
 
 export interface ParsedStatement extends Statement {
@@ -48,19 +49,17 @@ function withoutIgnoredLength(statement: Nodes.StatementNode, text: string): str
   return text.replace(`${name}${length.concatTokens()}`, name);
 }
 
-function offsetForPosition(source: string, position: { row: number; col: number }): number {
-  const lines = source.split("\n");
-  let offset = 0;
-  for (let index = 0; index < Math.max(0, (position.row ?? 1) - 1); index++) offset += (lines[index]?.length ?? 0) + 1;
-  return offset + Math.max(0, (position.col ?? 1) - 1);
-}
-
-function sourceSpan(source: string, statement: Nodes.StatementNode): Span {
+function sourceSpan(locations: SourceLocationIndex, statement: Nodes.StatementNode): Span {
   const start = statement.getStart();
   const end = statement.getEnd();
-  const startOffset = offsetForPosition(source, { row: start.getRow(), col: start.getCol() });
-  const endOffset = offsetForPosition(source, { row: end.getRow(), col: end.getCol() });
-  return { ...rangeFromOffsets(source, startOffset, endOffset), startOffset, endOffset };
+  const startOffset = locations.offset({ row: start.getRow(), col: start.getCol() });
+  const endOffset = locations.offset({ row: end.getRow(), col: end.getCol() });
+  return {
+    start: locations.position(startOffset),
+    end: locations.position(endOffset),
+    startOffset,
+    endOffset,
+  };
 }
 
 function configuredParser(config: Config): ABAPParser {
@@ -108,9 +107,10 @@ export function parseUnits(units: SourceUnit[], config: Config = Config.getDefau
   diagnostics.push(...result.issues.map((issue) => parserIssueToDiagnostic(issue, issue.getFilename())));
   for (const [unitIndex, unit] of units.entries()) {
     const file = result.output[unitIndex];
+    const locations = sourceLocationIndex(unit.source);
     const statements: ParsedStatement[] = [];
     for (const statement of file?.getStatements() ?? []) {
-      const span = sourceSpan(unit.source, statement);
+      const span = sourceSpan(locations, statement);
       const kind = statement.get?.()?.constructor?.name ?? statement.constructor.name;
       const text = statementText(statement);
       if (kind === "Unknown") {
