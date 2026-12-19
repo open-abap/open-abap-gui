@@ -83,7 +83,10 @@ with `git clone --depth 1`. `files` selects its sources (default `/src/**`) and
 the url — a fixed name, so the include paths and the source hash they feed stay
 the same from run to run — and deletes it when the run ends. Library callers
 do the same with `loadLibraries(config)`: set `config.libraryFolders` to the
-returned `folders`, convert, then call `cleanup()`.
+returned `folders` and `config.libraryFiles` to the returned `files`, convert,
+then call `cleanup()`. The folders are searched for INCLUDEs; the files supply
+the dictionary objects, type pools, classes and interfaces that type a report's
+data, so a dynamic `ASSIGN` can be resolved against them.
 
 Everything else in the file belongs to the transpiler and is ignored, including
 `output_folder`, `input_filter` and `exclude_filter` and keys a newer
@@ -319,6 +322,19 @@ titlebars, subscreens, next-screen relationships, and text-pool entries;
 source code is never used to invent dynpro controls. For REPORT sources the
 same automatic load is retained as `reportIR.screenMetadata` for the screen
 provider layer.
+
+A flow-logic `MODULE` call needs a module of the program with that name and
+direction: `OUTPUT` in `PROCESS BEFORE OUTPUT`, `INPUT` in the other phases.
+SAP cannot process a screen whose flow logic calls a module the program lacks,
+so for a screen the program shows that is `GGCONV-E518`. A report shows the
+screens a `CALL SCREEN`, `SET SCREEN` or `LEAVE TO SCREEN` names, the
+subscreens their flow logic calls and their next screens, in turn; a screen
+number computed at runtime makes that every screen, as does a module pool,
+which any dialog transaction may start at any screen. A screen the report
+never shows, typically left over from a template, is dead: `GGCONV-W112`
+names the missing module, and the call is left out of the generated flow
+logic. `GGCONV-E517` is reserved for a module the program does define whose
+generated method came out empty.
 
 Development commands:
 

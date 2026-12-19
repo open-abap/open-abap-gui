@@ -731,12 +731,15 @@ function lowerDynamicAssign(statement: Statement, context: LoweringContext): str
   const operand = dynamicAssignOperand(statement.text);
   const fieldSymbol = assignTarget(statement.text);
   const targets = statement.dynamicAssignTargets;
-  if (!operand || !fieldSymbol || !targets?.length) return undefined;
+  if (!operand || !fieldSymbol || !targets) return undefined;
+  const elseUnassign = statementAst(statement.text)?.hasPhrase("ELSE UNASSIGN") ?? false;
+  const failed = [...(elseUnassign ? [`UNASSIGN <${fieldSymbol.toLowerCase()}>.`] : []), "sy-subrc = 4."];
+  // No data object visible here has the name.
+  if (!targets.length) return failed.join("\n");
   const counter = context.temporaries ?? { count: 0 };
   counter.count++;
   const name = `lv_ggconv_asgn_${counter.count}`;
   const expression = replaceOutsideStrings(operand, context.replacements);
-  const elseUnassign = statementAst(statement.text)?.hasPhrase("ELSE UNASSIGN") ?? false;
   const lines = [
     `DATA(${name}) = to_upper( ${expression} ).`,
     `CASE ${name}.`,
@@ -752,7 +755,7 @@ function lowerDynamicAssign(statement: Statement, context: LoweringContext): str
       lines.push(`    ASSIGN ${source} TO <${fieldSymbol.toLowerCase()}>.`, "    sy-subrc = 0.");
     }
   }
-  lines.push("  WHEN OTHERS.", ...(elseUnassign ? [`    UNASSIGN <${fieldSymbol.toLowerCase()}>.`] : []), "    sy-subrc = 4.", "ENDCASE.");
+  lines.push("  WHEN OTHERS.", ...failed.map((line) => `    ${line}`), "ENDCASE.");
   return lines.join("\n");
 }
 
@@ -1437,7 +1440,7 @@ function bridgeLocalConstructors(statement: Statement, context: LoweringContext)
 }
 
 export function lowerStatement(original: Statement, context: LoweringContext): string | undefined {
-  if (original.dynamicAssignTargets?.length) return lowerDynamicAssign(original, context);
+  if (original.dynamicAssignTargets) return lowerDynamicAssign(original, context);
   const dynamicAssign = original.kind === "Assign" && dynamicAssignOperand(original.text) !== undefined;
   const resolved = original.resolvedAssignSource
     ? { ...original, text: resolvedAssignText(original.text, original.resolvedAssignSource) }

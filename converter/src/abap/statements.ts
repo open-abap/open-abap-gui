@@ -88,7 +88,7 @@ export function isStaticAssign(text: string, resolvedSource?: string, dynamicTar
       || /^ASSIGN LOCAL COPY /.test(ast.words())) return false;
   if (ast.hasPhrase("CASTING") ? ast.findDirect(Expressions.Dynamic) : ast.hasPhrase("TYPE") || ast.hasPhrase("DECIMALS")) return false;
   const dynamicSource = ast.findDirect(Expressions.AssignSource)?.findDirectExpression(Expressions.Dynamic);
-  return dynamicTargets?.length ? Boolean(dynamicSource) : !dynamicSource;
+  return dynamicTargets ? Boolean(dynamicSource) : !dynamicSource;
 }
 
 /**

@@ -29,6 +29,12 @@ export interface TranspileConfig {
   valid: boolean;
   /** The include folders of the libs, set by the caller after loadLibraries. */
   libraryFolders?: string[];
+  /**
+   * Every file the libs' `files` patterns select, set by the caller after
+   * loadLibraries. A lib of dictionary objects, classes or type pools holds no
+   * include, so its folders are not among libraryFolders.
+   */
+  libraryFiles?: string[];
 }
 
 /** A program found in the converter input folders. */
@@ -563,6 +569,7 @@ export async function discoverGlobalObjects(config: TranspileConfig, skipFolders
   for (const folder of [...(config.converterInputFolders ?? []), ...(config.inputFolders ?? []), ...(config.libraryFolders ?? [])]) {
     await collectProgramFiles(folder, skipped, found, visited, GLOBAL_OBJECT_SUFFIXES);
   }
+  for (const filename of libraryFilesWith(config, GLOBAL_OBJECT_SUFFIXES)) found.set(filename, true);
   const objects = new Map<string, string>();
   for (const filename of [...found.keys()].sort((left, right) => left.localeCompare(right))) {
     const basename = path.basename(filename);
@@ -574,13 +581,23 @@ export async function discoverGlobalObjects(config: TranspileConfig, skipFolders
   return objects;
 }
 
-const DICTIONARY_SUFFIXES = [".dtel.xml", ".doma.xml", ".tabl.xml", ".ttyp.xml"];
+const DICTIONARY_SUFFIXES = [".dtel.xml", ".doma.xml", ".tabl.xml", ".ttyp.xml",
+  ".type.abap", ".type.xml", ".clas.abap", ".clas.xml", ".intf.abap", ".intf.xml"];
+
+// The lib files with one of the suffixes, in a deterministic order.
+function libraryFilesWith(config: TranspileConfig, suffixes: string[]): string[] {
+  return (config.libraryFiles ?? [])
+    .filter((filename) => suffixes.some((suffix) => filename.toLowerCase().endsWith(suffix)))
+    .map((filename) => path.resolve(filename))
+    .sort((left, right) => left.localeCompare(right));
+}
 
 /**
- * The abapGit-serialized dictionary objects in the converter input, the
- * transpiler input and the libraries, in that order. The converter reads one
- * only when a report refers to it, to resolve e.g. the built-in type behind a
- * data element a PARAMETERS statement names.
+ * The abapGit-serialized objects in the converter input, the transpiler input
+ * and the libraries, in that order, that give a report's data its types:
+ * dictionary objects, type pools, classes and interfaces. The converter reads
+ * one only when a report refers to it, to resolve e.g. the built-in type
+ * behind a data element a PARAMETERS statement names.
  */
 export async function discoverDictionaryFiles(config: TranspileConfig): Promise<string[]> {
   const found = new Map<string, boolean>();
@@ -590,6 +607,7 @@ export async function discoverDictionaryFiles(config: TranspileConfig): Promise<
     await collectProgramFiles(folder, config.generatedFolder, files, visited, DICTIONARY_SUFFIXES);
     for (const filename of [...files.keys()].sort((left, right) => left.localeCompare(right))) found.set(filename, true);
   }
+  for (const filename of libraryFilesWith(config, DICTIONARY_SUFFIXES)) found.set(filename, true);
   return [...found.keys()];
 }
 

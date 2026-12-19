@@ -134,9 +134,14 @@ export function scanCapabilities(ir: ReportIR, statements: Statement[], { mode =
     }
     if (statement.kind === "Assign" && !isStaticAssign(statement.text, statement.resolvedAssignSource, statement.dynamicAssignTargets)) {
       const source = dynamicAssignOperand(statement.text);
+      // The scope may lack the object only because the check stopped early.
+      const issue = ir.typeAnalysisIssue;
+      const stopped = issue ? `; the type analysis of the program stopped at ${issue.filename}:${issue.line}: ${issue.message}` : "";
       addStatementDiagnostic(diagnostics, statement,
-        `dynamic ASSIGN source${source ? ` (${source})` : ""} is not bounded to a declared data object or component in this ABAP scope`,
-        "Use a known object name, or build the name from a visible structure and a runtime component name.", "GGCONV-E501");
+        `dynamic ASSIGN source${source ? ` (${source})` : ""} is not bounded to a declared data object or component in this ABAP scope${stopped}`,
+        issue
+          ? "Supply what the type analysis is missing, e.g. the superclass, as a lib or converter input; or use a known object name, or build the name from a visible structure and a runtime component name."
+          : "Use a known object name, or build the name from a visible structure and a runtime component name.", "GGCONV-E501");
       continue;
     }
     // A header-line table's loop is given its work area, see header-lines.ts.

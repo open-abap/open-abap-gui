@@ -313,22 +313,24 @@ test("bounded dynamic ASSIGN handles concatenation, typed field-symbol roots, FO
   await assertGeneratedParses(result.classSource, "zreg_dynamic_assign_bounded.clas.abap");
 });
 
-test("runtime dynamic ASSIGN dispatches visible objects and undeclared literal names stay unsupported", async () => {
+// ABAP's ASSIGN of a name no data object visible there has fails with
+// sy-subrc 4 and leaves the field symbol as it was; it is no runtime error.
+test("runtime dynamic ASSIGN dispatches visible objects and an undeclared literal name fails as in ABAP", async () => {
   const result = await convertProgram({
     source: await fixture("regression_dynamic_assign_unresolved.prog.abap.txt"),
     filename: "zreg_fs_unresolved.prog.abap",
-    mode: "partial",
+    mode: "strict",
   });
-  assert.equal(result.supported, false);
-  const literal = errors(result, "GGCONV-E515").find((item) => item.construct.startsWith("ASSIGN ('GV_NOT_DECLARED')"));
-  assert.equal(literal?.filename, "zreg_fs_unresolved.prog.abap");
-  assert.equal(errors(result, "GGCONV-E515").some((item) => item.construct.startsWith("ASSIGN (gv_target)")), false);
+  assert.deepEqual(result.diagnostics.filter((item) => item.severity === "error"), []);
+  assert.equal(result.supported, true);
   const runtime = result.reportIR.statements.find((item) => item.text.trim().startsWith("ASSIGN (gv_target)"));
   assert.ok(runtime?.dynamicAssignTargets?.some((target) => target.name === "GV_TARGET"));
-  assert.deepEqual(errors(result, "GGCONV-E202", "GGCONV-E205"), []);
-  assert.match(result.classSource, /DATA\(lv_ggconv_asgn_\d+\) = to_upper\( gv_target \)\.[\s\S]*?WHEN 'GV_TARGET'\.[\s\S]*?ASSIGN gv_target TO <item>\.[\s\S]*?WHEN OTHERS\.[\s\S]*?sy-subrc = 4\./);
-  assert.match(result.classSource, /TODO GGCONV-E515: statement omitted, field symbol <missing> has no convertible binding: ASSIGN \('GV_NOT_DECLARED'\) TO <missing>\./);
-  assert.equal(errors(result, "GGCONV-E515").some((item) => item.construct.startsWith("FIELD-SYMBOLS")), false);
+  const literal = result.reportIR.statements.find((item) => item.text.trim().startsWith("ASSIGN ('GV_NOT_DECLARED')"));
+  assert.deepEqual(literal?.dynamicAssignTargets, []);
+  const start = method(result.classSource, "zif_gg_report_v1~start_of_selection");
+  assert.match(start, /DATA\(lv_ggconv_asgn_\d+\) = to_upper\( gv_target \)\.[\s\S]*?WHEN 'GV_TARGET'\.[\s\S]*?ASSIGN gv_target TO <item>\.[\s\S]*?WHEN OTHERS\.[\s\S]*?sy-subrc = 4\./);
+  assert.match(start, /ENDCASE\.\n(\s*)IF <item> IS ASSIGNED\.[\s\S]*?ENDIF\.\n\1sy-subrc = 4\.\n\1IF <missing> IS ASSIGNED\./);
+  assert.doesNotMatch(result.classSource, /GV_NOT_DECLARED|to_upper\( 'GV_NOT/i);
   await assertGeneratedParses(result.classSource, "zreg_fs_unresolved.clas.abap");
 });
 
@@ -397,4 +399,82 @@ test("dynamic ASSIGN handles component paths, runtime object names, selection ta
   assert.doesNotMatch(start, /WHEN 'GS_SELECTION-SCALAR'\.[\s\S]*?ASSIGN gs_selection-scalar TO <table>\./);
   assert.match(start, /WHEN '<ROW>-LABEL_A'\.[\s\S]*?ASSIGN <row>-label_a TO <value>\./);
   await assertGeneratedParses(result.classSource, "zreg_dynamic_assign_runtime.clas.abap");
+});
+
+// GGCONV-REG-056: valid dynamic ASSIGNs reported as GGCONV-E515.
+const strictErrors = (result) => result.diagnostics.filter((item) => item.severity === "error");
+
+test("a runtime name dispatches over the tables a table field symbol accepts, however many components are visible", async () => {
+  const result = await convertProgram({
+    source: await fixture("regression_dynamic_assign_table_candidates.prog.abap.txt"),
+    filename: "zreg_assign_tables.prog.abap",
+    mode: "strict",
+  });
+  assert.deepEqual(strictErrors(result), []);
+  const display = method(result.classSource, "form_display");
+  assert.match(display, /DATA\(lv_ggconv_asgn_1\) = to_upper\( iv_table \)\.[\s\S]*WHEN 'GT_ITEMS'\.\s*ASSIGN gt_items TO <lt_any>\.\s*sy-subrc = 0\.[\s\S]*WHEN OTHERS\.\s*sy-subrc = 4\.\s*ENDCASE\./);
+  // The 576 components of the work areas cannot be assigned to a table.
+  assert.doesNotMatch(display, /GS_AREA/i);
+  await assertGeneratedParses(result.classSource, "zreg_assign_tables.clas.abap");
+});
+
+test("a literal name no data object visible there has fails the ASSIGN as in ABAP", async () => {
+  const result = await convertProgram({
+    source: await fixture("regression_dynamic_assign_undeclared_name.prog.abap.txt"),
+    filename: "zreg_assign_undeclared.prog.abap",
+    mode: "strict",
+  });
+  assert.deepEqual(strictErrors(result), []);
+  const apply = method(result.classSource, "form_apply_profile");
+  assert.match(apply, /WHEN 'S_CUST'\.[\s\S]*?UNASSIGN <lt_option>\.\s*sy-subrc = 4\.\s*CHECK <lt_option> IS ASSIGNED\./);
+  assert.doesNotMatch(apply, /S_CUST\[\]/);
+  await assertGeneratedParses(result.classSource, "zreg_assign_undeclared.clas.abap");
+});
+
+test("an undeclared literal name stays a diagnostic where the type analysis stopped early", async () => {
+  const source = (await fixture("regression_dynamic_assign_undeclared_name.prog.abap.txt"))
+    .replace(/^REPORT zreg_assign_undeclared\./m, "REPORT zreg_assign_undeclared.\n\nCLASS lcx_error DEFINITION INHERITING FROM zcl_gg_missing_base.\nENDCLASS.");
+  const result = await convertProgram({ source, filename: "zreg_assign_undeclared.prog.abap", mode: "strict" });
+  const unresolved = errors(result, "GGCONV-E515").find((item) => item.construct.startsWith("ASSIGN ('S_CUST[]')"));
+  assert.ok(unresolved, "the scope after the broken class is missing, so S_CUST may be declared");
+  assert.match(unresolved.message, /type analysis of the program stopped at zreg_assign_undeclared\.prog\.abap:3: Super class "zcl_gg_missing_base" not found/);
+  assert.equal(result.reportIR.statements.find((item) => item.text.trim().startsWith("ASSIGN ('S_CUST[]')"))?.dynamicAssignTargets, undefined);
+  assert.doesNotMatch(method(result.classSource ?? "", "form_apply_profile"), /sy-subrc = 4\.\s*CHECK/);
+});
+
+test("a declaration between building the name and the ASSIGN keeps the name's structure", async () => {
+  const result = await convertProgram({
+    source: await fixture("regression_dynamic_assign_declaration_between.prog.abap.txt"),
+    filename: "zreg_assign_decl_between.prog.abap",
+    mode: "strict",
+  });
+  assert.deepEqual(strictErrors(result), []);
+  const icons = method(result.classSource, "form_set_icons");
+  assert.match(icons, /WHEN '<LS_ROW>-ROUTINE'\.\s*IF <ls_row> IS ASSIGNED\.\s*ASSIGN <ls_row>-routine TO <lv_icon>\.\s*sy-subrc = 0\.\s*ELSE\.\s*sy-subrc = 4\.\s*ENDIF\./);
+  assert.match(icons, /WHEN '<LS_ROW>-CHK_B'\.\s*IF <ls_row> IS ASSIGNED\.\s*ASSIGN <ls_row>-chk_b TO <lv_icon>\./);
+  assert.doesNotMatch(icons, /GS_AREA/i);
+  await assertGeneratedParses(result.classSource, "zreg_assign_decl_between.clas.abap");
+});
+
+test("a component of a data object typed by an object the converter was not given is assigned statically", async () => {
+  const result = await convertProgram({
+    source: [
+      "REPORT zreg_assign_void.",
+      "TYPE-POOLS zgg01.",
+      "START-OF-SELECTION.",
+      "  PERFORM header_text.",
+      "FORM header_text.",
+      "  STATICS ls_col TYPE zgg01_column.",
+      "  DATA lv_name TYPE c LENGTH 40.",
+      "  FIELD-SYMBOLS <lv_text>.",
+      "  lv_name = 'LS_COL-TEXT_LONG'.",
+      "  ASSIGN (lv_name) TO <lv_text>.",
+      "  WRITE / <lv_text>.",
+      "ENDFORM.",
+    ].join("\n"),
+    filename: "zreg_assign_void.prog.abap",
+    mode: "strict",
+  });
+  assert.deepEqual(strictErrors(result), []);
+  assert.match(method(result.classSource, "form_header_text"), /ASSIGN ls_col-text_long TO <lv_text>\.\s*sy-subrc = 0\./);
 });

@@ -335,3 +335,119 @@ test("every fixed-length built-in type loses its length, whatever declares it", 
   assert.match(form, /DATA sv_count TYPE i\./);
   assert.match(form, /DATA lv_text TYPE string\./);
 });
+
+// GGCONV-REG-058: in a hoisted local class, a comment between BEGIN OF and
+// END OF, a commented-out component or one at the end of a line, closed the
+// structure early: the components after it became standalone members and the
+// END OF a stray `TYPES END OF x.` (GGCONV-E202).
+function commentedStructure(name, declaration, use) {
+  return [
+    `REPORT ${name}.`,
+    "CLASS lcl_app DEFINITION.",
+    "  PUBLIC SECTION.",
+    ...declaration,
+    "    METHODS run.",
+    "  PRIVATE SECTION.",
+    "    DATA mt_rows TYPE STANDARD TABLE OF i WITH DEFAULT KEY.",
+    "ENDCLASS.",
+    "CLASS lcl_app IMPLEMENTATION.",
+    "  METHOD run.",
+    `    ${use}`,
+    "    WRITE / lines( mt_rows ).",
+    "  ENDMETHOD.",
+    "ENDCLASS.",
+    "START-OF-SELECTION.",
+    "  NEW lcl_app( )->run( ).",
+  ];
+}
+
+const COMMENTED_STRUCTURES = [
+  ["zgg_c1", "a full-line comment in a chained TYPES", [
+    "    TYPES: BEGIN OF ty_row,",
+    "             id     TYPE i,",
+    "             name   TYPE c LENGTH 20,",
+    "*             old_field TYPE c LENGTH 10,",
+    "             amount TYPE p LENGTH 8 DECIMALS 2,",
+    "           END OF ty_row.",
+  ], "DATA(ls_row) = VALUE ty_row( id = 1 amount = 10 ). APPEND ls_row-id TO mt_rows.",
+  "TYPES: BEGIN OF ty_row, id TYPE i, name TYPE c LENGTH 20, amount TYPE p LENGTH 8 DECIMALS 2, END OF ty_row."],
+  ["zgg_c2", "a commented-out component statement in unchained TYPES", [
+    "    TYPES: BEGIN OF ty_row.",
+    "    TYPES:  id     TYPE i.",
+    "*    TYPES:  old_field TYPE c LENGTH 10.",
+    "    TYPES:  amount TYPE p LENGTH 8 DECIMALS 2.",
+    "    TYPES: END OF ty_row.",
+  ], "DATA(ls_row) = VALUE ty_row( id = 1 amount = 10 ). APPEND ls_row-id TO mt_rows.",
+  "TYPES: BEGIN OF ty_row, id TYPE i, amount TYPE p LENGTH 8 DECIMALS 2, END OF ty_row."],
+  ["zgg_c3", "a full-line comment in a DATA structure", [
+    "    DATA: BEGIN OF ms_row,",
+    "             id     TYPE i,",
+    "             name   TYPE c LENGTH 20,",
+    "*             old_field TYPE c LENGTH 10,",
+    "             amount TYPE p LENGTH 8 DECIMALS 2,",
+    "           END OF ms_row.",
+  ], "ms_row-id = 1. APPEND ms_row-id TO mt_rows.",
+  "DATA: BEGIN OF ms_row, id TYPE i, name TYPE c LENGTH 20, amount TYPE p LENGTH 8 DECIMALS 2, END OF ms_row."],
+  ["zgg_c4", "a comment at the end of a component line", [
+    "    TYPES: BEGIN OF ty_row,",
+    "             id     TYPE i,",
+    "             name   TYPE c LENGTH 20, \" was old_field",
+    "             amount TYPE p LENGTH 8 DECIMALS 2,",
+    "           END OF ty_row.",
+  ], "DATA(ls_row) = VALUE ty_row( id = 1 amount = 10 ). APPEND ls_row-id TO mt_rows.",
+  "TYPES: BEGIN OF ty_row, id TYPE i, name TYPE c LENGTH 20, amount TYPE p LENGTH 8 DECIMALS 2, END OF ty_row."],
+  ["zgg_c6", "comments right after BEGIN OF and right before END OF", [
+    "    TYPES: BEGIN OF ty_row,",
+    "*             first_field TYPE i,",
+    "             id     TYPE i,",
+    "             amount TYPE p LENGTH 8 DECIMALS 2,",
+    "*             last_field TYPE i,",
+    "           END OF ty_row.",
+  ], "DATA(ls_row) = VALUE ty_row( id = 1 amount = 10 ). APPEND ls_row-id TO mt_rows.",
+  "TYPES: BEGIN OF ty_row, id TYPE i, amount TYPE p LENGTH 8 DECIMALS 2, END OF ty_row."],
+  ["zgg_c7", "a comment in a CONSTANTS structure", [
+    "    CONSTANTS: BEGIN OF gc_mode,",
+    "                 display TYPE c LENGTH 1 VALUE 'D',",
+    "*                 delete  TYPE c LENGTH 1 VALUE 'X',",
+    "                 change  TYPE c LENGTH 1 VALUE 'C',",
+    "               END OF gc_mode.",
+  ], "IF gc_mode-change = 'C'. APPEND 1 TO mt_rows. ENDIF.",
+  "CONSTANTS: BEGIN OF gc_mode, display TYPE c LENGTH 1 VALUE 'D', change TYPE c LENGTH 1 VALUE 'C', END OF gc_mode."],
+];
+
+for (const [name, what, declaration, use, expected] of COMMENTED_STRUCTURES) {
+  test(`a hoisted class keeps its structure whole across ${what}`, async () => {
+    const result = await convertProgram({ source: commentedStructure(name, declaration, use).join("\n"), filename: `${name}.prog.abap`, mode: "strict" });
+    assert.deepEqual(result.diagnostics.filter((item) => item.severity === "error"), []);
+    const helper = result.helperSources.map((item) => item.source).join("\n");
+    const lines = helper.split("\n").map((line) => line.trim());
+    assert.ok(lines.includes(expected), `${expected}\nin\n${helper}`);
+    assert.doesNotMatch(helper, /^\s*(?:TYPES|DATA|CONSTANTS) END OF/im);
+    // The comments come right before the structure.
+    const comments = declaration.flatMap((line) => /^\*/.test(line) ? [line.trim()] : /"(.*)$/.test(line) ? [`"${/"(.*)$/.exec(line)[1]}`] : []);
+    const at = lines.indexOf(expected);
+    assert.deepEqual(lines.slice(at - comments.length, at), comments);
+    for (const source of result.helperSources) await assertGeneratedParses(source.source, `${source.className}.clas.abap`);
+  });
+}
+
+test("a comment in a program-level structure leaves it whole, as before", async () => {
+  const result = await convertProgram({
+    source: [
+      "REPORT zgg_c5.",
+      "TYPES: BEGIN OF ty_row,",
+      "         id     TYPE i,",
+      "*         old_field TYPE c LENGTH 10,",
+      "         amount TYPE p LENGTH 8 DECIMALS 2,",
+      "       END OF ty_row.",
+      "DATA gt_rows TYPE STANDARD TABLE OF ty_row WITH DEFAULT KEY.",
+      "START-OF-SELECTION.",
+      "  APPEND VALUE #( id = 1 amount = 10 ) TO gt_rows.",
+      "  WRITE / lines( gt_rows ).",
+    ].join("\n"),
+    filename: "zgg_c5.prog.abap",
+    mode: "strict",
+  });
+  assert.deepEqual(result.diagnostics.filter((item) => item.severity === "error"), []);
+  assert.match(result.classSource, /TYPES: BEGIN OF ty_row, id TYPE i, amount TYPE p LENGTH 8 DECIMALS 2, END OF ty_row\./);
+});

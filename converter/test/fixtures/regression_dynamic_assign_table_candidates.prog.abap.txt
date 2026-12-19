@@ -1,0 +1,33 @@
+REPORT zreg_assign_tables.
+
+TYPES: BEGIN OF ty_leaf,
+         f1 TYPE c LENGTH 1, f2 TYPE c LENGTH 1, f3 TYPE c LENGTH 1, f4 TYPE c LENGTH 1,
+         f5 TYPE c LENGTH 1, f6 TYPE c LENGTH 1, f7 TYPE c LENGTH 1, f8 TYPE c LENGTH 1,
+       END OF ty_leaf.
+TYPES: BEGIN OF ty_area,
+         l1 TYPE ty_leaf, l2 TYPE ty_leaf, l3 TYPE ty_leaf, l4 TYPE ty_leaf,
+         l5 TYPE ty_leaf, l6 TYPE ty_leaf, l7 TYPE ty_leaf, l8 TYPE ty_leaf,
+       END OF ty_area.
+* 8 structures x 72 component paths = 576 dynamic ASSIGN candidates (> 512)
+DATA: gs_area1 TYPE ty_area, gs_area2 TYPE ty_area, gs_area3 TYPE ty_area, gs_area4 TYPE ty_area,
+      gs_area5 TYPE ty_area, gs_area6 TYPE ty_area, gs_area7 TYPE ty_area, gs_area8 TYPE ty_area.
+
+TYPES: BEGIN OF ty_item,
+         id   TYPE i,
+         text TYPE c LENGTH 20,
+       END OF ty_item.
+DATA gt_items TYPE STANDARD TABLE OF ty_item WITH DEFAULT KEY.
+DATA gv_table_name TYPE string.
+
+START-OF-SELECTION.
+  APPEND VALUE #( id = 1 text = 'one' ) TO gt_items.
+  gv_table_name = to_upper( 'gt_items' ).
+  PERFORM display USING gv_table_name.
+
+FORM display USING iv_table TYPE string.
+  FIELD-SYMBOLS <lt_any> TYPE ANY TABLE.
+  ASSIGN (iv_table) TO <lt_any>.
+  IF sy-subrc = 0.
+    WRITE / lines( <lt_any> ).
+  ENDIF.
+ENDFORM.

@@ -1910,8 +1910,10 @@ test("discovers each screen's OK-code field in the screen XML and binds it in th
     filename: path.join(repositoryRoot, "converter", "test", "fixtures", "dynpro_metadata.prog.abap"),
   });
   assert.deepEqual(withoutOkCode.screens.map((screen) => screen.okCode), [undefined, undefined]);
+  // Every module the fixture's flow logic calls, see GGCONV-E518.
+  const modules = [["status_0100", "OUTPUT"], ...["exit_0100", "validate_input", "user_command_0100", "f4_input", "dialog_command_0200", "f1_input"].map((name) => [name, "INPUT"])];
   const plain = await convertProgram({
-    source: "PROGRAM zdynpro_metadata.\nMODULE user_command_0100 INPUT.\nENDMODULE.\n",
+    source: `PROGRAM zdynpro_metadata.\n${modules.map(([name, direction]) => `MODULE ${name} ${direction}.\nENDMODULE.\n`).join("")}`,
     filename: path.join(repositoryRoot, "converter", "test", "fixtures", "dynpro_metadata.prog.abap"),
   });
   assert.doesNotMatch(plain.classSource, /ok_code =/);
@@ -3497,4 +3499,83 @@ test("skips the kernel's system includes unless the generated class uses their c
 
   const unknown = await convert(["INCLUDE <cntain>.", "START-OF-SELECTION."]);
   assert.deepEqual(codesOf(unknown), ["GGCONV-E102"]);
+});
+
+// GGCONV-REG-057: which screens a report shows decides whether a flow-logic
+// call of a module it lacks is an error (GGCONV-E518) or a dropped call of a
+// dead screen (GGCONV-W112).
+function flowScreen(number, { nextScreen, pbo = [], pai = [], subscreen } = {}) {
+  return {
+    screen: { number, ...(nextScreen ? { nextScreen } : {}) },
+    flow: {
+      screen: number,
+      pbo: pbo.map((name) => ({ name })),
+      pai: pai.map((name) => ({ name })),
+      steps: [
+        { kind: "process", phase: "pbo" },
+        ...pbo.map((name) => ({ kind: "module", phase: "pbo", name })),
+        ...(subscreen ? [{ kind: "subscreen", phase: "pbo", area: "AREA", ...subscreen }] : []),
+        { kind: "process", phase: "pai" },
+        ...pai.map((name) => ({ kind: "module", phase: "pai", name })),
+      ],
+    },
+  };
+}
+
+async function undefinedModuleCodes(lines, screens, options = {}) {
+  const result = await convertProgram({
+    source: lines.join("\n"),
+    filename: `${lines[0].split(/\s+/)[1].replace(".", "").toLowerCase()}.prog.abap`,
+    mode: "partial",
+    [options.modulePool ? "dynproMetadata" : "screenMetadata"]: {
+      initialScreen: screens[0].screen.number,
+      screens: screens.map((item) => item.screen),
+      flowLogic: screens.map((item) => item.flow),
+    },
+  });
+  return Object.fromEntries(result.diagnostics
+    .filter((item) => ["GGCONV-E517", "GGCONV-E518", "GGCONV-W112"].includes(item.code))
+    .map((item) => [item.construct, item.code]));
+}
+
+test("a flow-logic module the program lacks is an error on the screens the program shows and their next screens", async () => {
+  const codes = await undefinedModuleCodes([
+    "REPORT zreach_chain.",
+    "START-OF-SELECTION.",
+    "  CALL SCREEN 100.",
+    "MODULE leave INPUT.",
+    "  SET SCREEN 300.",
+    "ENDMODULE.",
+  ], [
+    flowScreen("0100", { nextScreen: "0200", pai: ["LEAVE"] }),
+    flowScreen("0200", { pbo: ["MISSING_200"] }),
+    flowScreen("0300", { pbo: ["MISSING_300"], subscreen: { screen: "0310" } }),
+    flowScreen("0310", { pbo: ["MISSING_310"] }),
+    flowScreen("0400", { pbo: ["MISSING_400"] }),
+  ]);
+  assert.deepEqual(codes, {
+    "screen 0200 MODULE missing_200": "GGCONV-E518",
+    "screen 0300 MODULE missing_300": "GGCONV-E518",
+    "screen 0310 MODULE missing_310": "GGCONV-E518",
+    "screen 0400 MODULE missing_400": "GGCONV-W112",
+  });
+});
+
+test("a screen number computed at runtime, or a module pool, makes every screen one the program shows", async () => {
+  const runtime = await undefinedModuleCodes([
+    "REPORT zreach_runtime.",
+    "DATA gv_screen TYPE sy-dynnr VALUE '0100'.",
+    "START-OF-SELECTION.",
+    "  CALL SCREEN gv_screen.",
+  ], [flowScreen("0100"), flowScreen("0400", { pbo: ["MISSING_400"] })]);
+  assert.deepEqual(runtime, { "screen 0400 MODULE missing_400": "GGCONV-E518" });
+
+  // Any dialog transaction may start a module pool at any of its screens.
+  const pool = await undefinedModuleCodes([
+    "PROGRAM zreach_pool.",
+    "MODULE pbo OUTPUT.",
+    "  SET PF-STATUS 'MAIN'.",
+    "ENDMODULE.",
+  ], [flowScreen("0100", { pbo: ["PBO"] }), flowScreen("0400", { pbo: ["MISSING_400"] })], { modulePool: true });
+  assert.deepEqual(pool, { "screen 0400 MODULE missing_400": "GGCONV-E518" });
 });

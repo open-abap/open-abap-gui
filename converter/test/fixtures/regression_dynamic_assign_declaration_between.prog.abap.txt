@@ -1,0 +1,36 @@
+REPORT zreg_assign_decl_between.
+
+TYPES: BEGIN OF ty_leaf,
+         f1 TYPE c LENGTH 1, f2 TYPE c LENGTH 1, f3 TYPE c LENGTH 1, f4 TYPE c LENGTH 1,
+         f5 TYPE c LENGTH 1, f6 TYPE c LENGTH 1, f7 TYPE c LENGTH 1, f8 TYPE c LENGTH 1,
+       END OF ty_leaf.
+TYPES: BEGIN OF ty_area,
+         l1 TYPE ty_leaf, l2 TYPE ty_leaf, l3 TYPE ty_leaf, l4 TYPE ty_leaf,
+         l5 TYPE ty_leaf, l6 TYPE ty_leaf, l7 TYPE ty_leaf, l8 TYPE ty_leaf,
+       END OF ty_area.
+* 8 structures x 72 component paths = 576 dynamic ASSIGN candidates (> 512)
+DATA: gs_area1 TYPE ty_area, gs_area2 TYPE ty_area, gs_area3 TYPE ty_area, gs_area4 TYPE ty_area,
+      gs_area5 TYPE ty_area, gs_area6 TYPE ty_area, gs_area7 TYPE ty_area, gs_area8 TYPE ty_area.
+
+TYPES: BEGIN OF ty_row,
+         routine TYPE c LENGTH 30,
+         chk_a   TYPE c LENGTH 4,
+         chk_b   TYPE c LENGTH 4,
+       END OF ty_row.
+DATA gt_rows TYPE STANDARD TABLE OF ty_row WITH DEFAULT KEY.
+
+START-OF-SELECTION.
+  APPEND VALUE #( routine = 'CHK_B' ) TO gt_rows.
+  PERFORM set_icons.
+
+FORM set_icons.
+  DATA lv_field TYPE string.
+  LOOP AT gt_rows ASSIGNING FIELD-SYMBOL(<ls_row>).
+    lv_field = '<ls_row>-' && <ls_row>-routine.
+    FIELD-SYMBOLS <lv_icon> TYPE c.
+    ASSIGN (lv_field) TO <lv_icon>.
+    IF sy-subrc = 0.
+      <lv_icon> = '@08@'.
+    ENDIF.
+  ENDLOOP.
+ENDFORM.

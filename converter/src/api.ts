@@ -8,6 +8,7 @@ import { emptyReportIR } from "./ir/report-ir.js";
 import { classifyProgram } from "./passes/classify-program.js";
 import { collectDeclarations, renameStarWorkAreas } from "./passes/collect-declarations.js";
 import { liftInlineDeclarations } from "./passes/lift-inline-declarations.js";
+import { screenMetadataOf, undefinedFlowModules } from "./passes/flow-modules.js";
 import { dictionaryIndex, lazyProgramScope } from "./passes/program-scope.js";
 import { resolveSelectionTypes } from "./passes/resolve-selection-types.js";
 import { collectSelectionScreens, selectionOptions } from "./passes/collect-selection-screens.js";
@@ -150,21 +151,48 @@ function generatedMethodBody(source: string, methodName: string): string[] | und
     .filter((line) => line && !line.startsWith("*"));
 }
 
+const PHASE_LABELS = { pbo: "PBO", pai: "PAI", pov: "POV", poh: "POH" } as const;
+
+// A flow-logic MODULE call the program has no module for. SAP cannot process
+// that screen either, so it is an error where the program shows the screen;
+// a screen it never shows is dead, and only the call is dropped.
+function undefinedModuleDiagnostics(ir: ReportIR, filename: string): Diagnostic[] {
+  return undefinedFlowModules(ir).map(({ screen, phase, name, direction, reachable }) => {
+    const module = `MODULE ${name.toLowerCase()} ${direction}`;
+    const calls = `the flow logic of screen ${screen} calls ${PHASE_LABELS[phase]} MODULE ${name.toLowerCase()}, but the program has no ${module}`;
+    return diagnostic({
+      code: reachable ? "GGCONV-E518" : "GGCONV-W112",
+      severity: reachable ? "error" : "warning",
+      filename,
+      construct: `screen ${screen} MODULE ${name.toLowerCase()}`,
+      message: reachable ? calls : `${calls}; the program never shows the screen, so the call is dropped`,
+      suggestion: reachable
+        ? `Define ${module}, or remove the call from the flow logic of screen ${screen}.`
+        : `Delete screen ${screen} if it is unused, or define ${module}.`,
+      phase: "validate-generated",
+    });
+  });
+}
+
 function conversionCompletenessDiagnostics(ir: ReportIR, classSource: string, filename: string): Diagnostic[] {
-  const metadata = ir.programKind === "module-pool" ? ir.dynproMetadata : ir.screenMetadata;
+  const metadata = screenMetadataOf(ir);
   if (!metadata || !classSource) return [];
   const interfaceName = ir.programKind === "module-pool" ? "zif_gg_dynpro_v1" : "zif_gg_screen_provider_v1";
   const phases = [
-    {key: "pbo", method: "process_output_module", label: "PBO"},
-    {key: "pai", method: "process_input_module", label: "PAI"},
+    {key: "pbo", method: "process_output_module", label: "PBO", direction: "OUTPUT"},
+    {key: "pai", method: "process_input_module", label: "PAI", direction: "INPUT"},
   ];
-  return phases.flatMap(({key, method, label}) => {
-    const screens = (metadata.flowLogic ?? []).filter((flow: Metadata) => (flow[key] ?? []).length > 0);
-    if (!screens.length) return [];
+  const completeness = phases.flatMap(({key, method, label, direction}) => {
+    // Only modules the program defines can have been lost in lowering; the
+    // others are reported by undefinedModuleDiagnostics.
+    const defined = new Set((ir.modules ?? []).filter((module) => module.direction === direction).map((module) => module.name.toUpperCase()));
+    const declared = [...new Set<string>((metadata.flowLogic ?? []).flatMap((flow: Metadata) => (flow[key] ?? [])
+      .map((entry: Metadata) => String(entry.name ?? entry).toUpperCase())))]
+      .filter((name) => defined.has(name));
+    if (!declared.length) return [];
     const body = generatedMethodBody(classSource, `${interfaceName}~${method}`);
     const executable = body?.some((line) => !/^RETURN\.$/i.test(line)) ?? false;
     if (executable) return [];
-    const declared = screens.flatMap((flow: Metadata) => (flow[key] ?? []).map((entry: Metadata) => String(entry.name ?? entry).toUpperCase()));
     return [diagnostic({
       code: "GGCONV-E517",
       filename,
@@ -174,6 +202,7 @@ function conversionCompletenessDiagnostics(ir: ReportIR, classSource: string, fi
       phase: "validate-generated",
     })];
   });
+  return [...undefinedModuleDiagnostics(ir, filename), ...completeness];
 }
 
 // The list settings of REPORT or PROGRAM: LINE-SIZE n, LINE-COUNT n(f),

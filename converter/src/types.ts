@@ -71,7 +71,11 @@ export interface Statement {
   scope?: "local";
   /** A dynamic ASSIGN source proven to name this report data object. */
   resolvedAssignSource?: string;
-  /** Runtime ASSIGN names bounded to this complete set of visible component targets. */
+  /**
+   * Runtime ASSIGN names bounded to this complete set of visible component
+   * targets. Empty when the name is known and no data object visible here
+   * has it, so the ASSIGN always fails.
+   */
   dynamicAssignTargets?: { name: string; source: string }[];
   /** Runtime PERFORM names proven to be drawn from this complete set of local FORMs. */
   resolvedPerformNames?: string[];
@@ -326,6 +330,8 @@ export type Metadata = Record<string, any>;
 
 export interface ReportIR {
   kind: "report";
+  /** Where abaplint's syntax check of the program stopped, see ProgramScope. */
+  typeAnalysisIssue?: { filename: string; line: number; message: string };
   programName: string | undefined;
   programKind: string;
   reportTitle: string | undefined;
