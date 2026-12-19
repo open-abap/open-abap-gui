@@ -56,7 +56,7 @@ The keys it reads are:
 
 | key | converter use |
 | --- | --- |
-| `converter.input_folder` | folders scanned for `*.prog.abap` and `*.tran.xml`; searched first for INCLUDEs |
+| `converter.input_folder` | folders scanned for `*.prog.abap` and `*.tran.xml`; searched first for INCLUDEs. An empty array defaults to the top-level `input_folder` (excluding `converter.output_folder`). |
 | `converter.exclude_filter` | optional case-insensitive regular expressions; programs whose path matches are not converted |
 | `converter.output_folder` | where the generated classes are written; owned by the converter |
 | `converter.language` | optional one-character language key, such as `D`, for the texts to take; see below |
@@ -89,7 +89,9 @@ Everything else in the file belongs to the transpiler and is ignored, including
 `output_folder`, `input_filter` and `exclude_filter` and keys a newer
 transpiler adds: the converter reads that file, it never writes it and never
 validates it beyond the keys above. The filters select what abap_transpile
-compiles; they do not narrow the converter input, which is a folder of its own.
+compiles; they do not narrow the converter input. The converter reads
+`converter.input_folder`, or all top-level `input_folder` entries when the
+converter array is empty.
 To leave programs in `converter.input_folder` unconverted, list them in
 `converter.exclude_filter`. Like the transpiler's filter, each pattern is
 matched against the path relative to the working directory

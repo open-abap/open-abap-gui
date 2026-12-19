@@ -1,13 +1,14 @@
 import fs from "node:fs";
 import path from "node:path";
 import { Config, MemoryFile, Registry } from "@abaplint/core";
-import type { ISpaghettiScopeNode } from "@abaplint/core";
+import type { ISpaghettiScope, ISpaghettiScopeNode } from "@abaplint/core";
 import { SyntaxLogic } from "@abaplint/core/build/src/abap/5_syntax/syntax.js";
 import type { SourceUnit } from "../types.js";
 
 export interface ProgramScope {
   registry: Registry;
   scope: ISpaghettiScopeNode;
+  spaghetti: ISpaghettiScope;
 }
 
 export type ProgramScopeGetter = () => ProgramScope | undefined;
@@ -113,9 +114,10 @@ function buildProgramScope(units: SourceUnit[], config: Config, dictionary: Dict
   registry.parse();
   const program = registry.getObject("PROG", path.basename(root.filename).replace(/\.prog\.abap$/i, "").toUpperCase()) as ConstructorParameters<typeof SyntaxLogic>[1] | undefined;
   if (!program) return undefined;
-  const scope = new SyntaxLogic(registry, program).run().spaghetti.getTop().getFirstChild()?.getFirstChild();
+  const spaghetti = new SyntaxLogic(registry, program).run().spaghetti;
+  const scope = spaghetti.getTop().getFirstChild()?.getFirstChild();
   if (scope?.getIdentifier().stype !== "_program") return undefined;
-  return { registry, scope };
+  return { registry, scope, spaghetti };
 }
 
 /**

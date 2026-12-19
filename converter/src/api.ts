@@ -256,7 +256,7 @@ function buildReportIR(parsed: ParseResult, resolved: ResolvedSources, options: 
   ir.declarations.push(...liftInlineDeclarations(programScope, ir.eventBlocks
     .flatMap((block) => block.statements)
     .filter((statement) => !statement.localClassName && !moduleStatements.has(statement))));
-  resolveDynamicAssigns(ir);
+  resolveDynamicAssigns(ir, programScope);
   ir.safeFieldSymbols = [...new Set([
     ...analyzeFieldSymbols(ir),
     ...(ir.dynamicAlv?.fieldSymbols ?? []),

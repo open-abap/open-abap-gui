@@ -86,7 +86,7 @@ export function scanCapabilities(ir: ReportIR, statements: Statement[], { mode =
       if (!isSuspendingStatement(statement)) return;
       const after = routine.statements.slice(index + 1);
       const lost = own.filter((name) => after.some((item) => fieldSymbolsIn(item.text).includes(name))
-        && !after.some((item) => bindsStatically(item.text, name, item.resolvedAssignSource)));
+        && !after.some((item) => bindsStatically(item.text, name, item.resolvedAssignSource, item.dynamicAssignTargets)));
       if (lost.length) addStatementDiagnostic(diagnostics, statement, `the binding of ${lost.map((name) => `<${name.toLowerCase()}>`).join(" ")} in FORM ${routine.name} does not survive this suspension; the statements after it that use ${lost.length > 1 ? "them" : "it"} are omitted`, "Bind the field symbol again after the suspension, or keep the row in a variable.", ACTIONABLE_DIAGNOSTIC_CODES.dynamicType);
     });
   }
@@ -108,11 +108,11 @@ export function scanCapabilities(ir: ReportIR, statements: Statement[], { mode =
       addStatementDiagnostic(diagnostics, statement, "field-symbol declarations require method-local binding analysis", "Move the field symbol into a generated method or provide an explicit field-symbol lowering rule.", "GGCONV-E501");
       continue;
     }
-    if (statement.kind === "Assign" && !isStaticAssign(statement.text, statement.resolvedAssignSource)) {
+    if (statement.kind === "Assign" && !isStaticAssign(statement.text, statement.resolvedAssignSource, statement.dynamicAssignTargets)) {
       const source = dynamicAssignOperand(statement.text);
       addStatementDiagnostic(diagnostics, statement,
-        `dynamic ASSIGN source${source ? ` (${source})` : ""} cannot be resolved to a visible report data object`,
-        "Use a statically named source or a string whose value is a known report data object.", "GGCONV-E501");
+        `dynamic ASSIGN source${source ? ` (${source})` : ""} is not bounded to a declared data object or component in this ABAP scope`,
+        "Use a known object name, or build the name from a visible structure and a runtime component name.", "GGCONV-E501");
       continue;
     }
     // A header-line table's loop is given its work area, see header-lines.ts.

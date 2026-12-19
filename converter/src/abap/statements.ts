@@ -81,13 +81,14 @@ export function dynamicAssignOperand(text: string): string | undefined {
   return ast && dynamic ? ast.source(dynamic).slice(1, -1).trim() : undefined;
 }
 
-export function isStaticAssign(text: string, resolvedSource?: string): boolean {
+export function isStaticAssign(text: string, resolvedSource?: string, dynamicTargets?: { name: string; source: string }[]): boolean {
   const effective = resolvedAssignText(text, resolvedSource);
   const ast = statementAst(String(effective ?? ""));
   if (!ast?.is(Statements.Assign) || hasKeyword(ast, ["INCREMENTING", "RANGE", "ELSEWHERE"])
       || /^ASSIGN LOCAL COPY /.test(ast.words())) return false;
   if (ast.hasPhrase("CASTING") ? ast.findDirect(Expressions.Dynamic) : ast.hasPhrase("TYPE") || ast.hasPhrase("DECIMALS")) return false;
-  return !ast.findDirect(Expressions.AssignSource)?.findDirectExpression(Expressions.Dynamic);
+  const dynamicSource = ast.findDirect(Expressions.AssignSource)?.findDirectExpression(Expressions.Dynamic);
+  return dynamicTargets?.length ? Boolean(dynamicSource) : !dynamicSource;
 }
 
 /**
@@ -129,11 +130,11 @@ export function assigningTarget(text: string): string | undefined {
 // COLLECT ... ASSIGNING, to the row they just added. All are lowered and
 // emitted, so all have to count as bindings or the emitted use loses its
 // declaration.
-export function bindsStatically(text: string, name: string, resolvedSource?: string): boolean {
+export function bindsStatically(text: string, name: string, resolvedSource?: string, dynamicTargets?: { name: string; source: string }[]): boolean {
   const effective = resolvedAssignText(text, resolvedSource);
   const ast = statementAst(String(effective ?? ""));
   if (!ast) return false;
-  if (ast.is(Statements.Assign)) return isStaticAssign(effective) && assignTarget(effective) === name;
+  if (ast.is(Statements.Assign)) return isStaticAssign(effective, undefined, dynamicTargets) && assignTarget(effective) === name;
   if (hasKeyword(ast, ["CASTING", "INCREMENTING", "DECIMALS", "RANGE", "ELSEWHERE"])) return false;
   const table = ast.is(Statements.Loop) ? ast.findDirect(Expressions.LoopSource)
     : ast.is(Statements.ReadTable) ? ast.findDirect(Expressions.SimpleSource2) : undefined;

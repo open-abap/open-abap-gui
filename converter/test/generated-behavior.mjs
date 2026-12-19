@@ -334,6 +334,21 @@ export async function prepareBehaviorFixtures({inputFolder}) {
   for (const helper of fieldSymbolsResult.helperSources) {
     await fs.writeFile(path.join(inputFolder, `${helper.className}.clas.abap`), helper.source, "utf8");
   }
+
+  // GGCONV-REG-055: dynamic ASSIGN resolves a component path and a selection
+  // table body, and dispatches a computed component name with ABAP binding and
+  // sy-subrc behavior.
+  const dynamicAssignResult = await convertProgram({
+    source: await fs.readFile(path.join(repository, "converter", "test", "fixtures", "regression_dynamic_assign_targets.prog.abap.txt"), "utf8"),
+    filename: "zreg_dynamic_assign_targets.prog.abap",
+    className: "ZCL_BV_DASSIGN",
+    transactionCode: "ZBVDA",
+  });
+  assert.equal(dynamicAssignResult.supported, true, JSON.stringify(dynamicAssignResult.diagnostics));
+  await fs.writeFile(path.join(inputFolder, "ZCL_BV_DASSIGN.clas.abap"), dynamicAssignResult.classSource, "utf8");
+  for (const helper of dynamicAssignResult.helperSources) {
+    await fs.writeFile(path.join(inputFolder, `${helper.className}.clas.abap`), helper.source, "utf8");
+  }
 }
 
 function plain(value) {
@@ -616,6 +631,14 @@ export async function checkBehavior(outputFolder) {
     "70", "71", "2",
     // UNASSIGN in a FORM unassigns it for the event too.
     "unassigned",
+  ]);
+
+  const dynamicAssign = normalize(await zcl_gg_host.run({
+    io_report: new abap.Classes.ZCL_BV_DASSIGN(),
+    rs_result: 1,
+  }));
+  assert.deepEqual(dynamicAssign.lines.map((line) => line.trim()), [
+    "method", "component", "bound", "computed", "failed", "computed", "unassigned", "table",
   ]);
 
   console.log("converter behavior passed");

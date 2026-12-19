@@ -71,6 +71,8 @@ export interface Statement {
   scope?: "local";
   /** A dynamic ASSIGN source proven to name this report data object. */
   resolvedAssignSource?: string;
+  /** Runtime ASSIGN names bounded to this complete set of visible component targets. */
+  dynamicAssignTargets?: { name: string; source: string }[];
   localClassName?: string;
   localClassPart?: string;
   resolvedType?: boolean;
