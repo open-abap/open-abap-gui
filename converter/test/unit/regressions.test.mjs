@@ -53,26 +53,23 @@ test("regression fixture keeps row-typed field symbols bound by LOOP and READ TA
   assert.doesNotMatch(result.classSource, /TODO GGCONV/);
 });
 
-test("regression fixture omits uses of a field symbol whose binding cannot be lowered", async () => {
+test("regression fixture lowers runtime ASSIGN over visible names and retains field-symbol uses", async () => {
   const result = await convertProgram({
     source: await fixture("regression_field_symbol_dynamic.abap.txt"),
     filename: "regression_field_symbol_dynamic.prog.abap",
     mode: "partial",
   });
-  assert.equal(result.supported, false);
-  assert.ok(result.diagnostics.some((item) => item.code === "GGCONV-E515"));
-  // The declaration itself is valid; the unsupported binding and every use
-  // that depends on it are omitted.
+  assert.equal(result.supported, true);
+  assert.equal(result.diagnostics.some((item) => item.code === "GGCONV-E515"), false);
+  assert.deepEqual(result.reportIR.safeFieldSymbols, ["LV_PARAMETERS"]);
+  // The runtime name dispatches only to objects visible in this scope. The
+  // undeclared GS_CONTEXT name takes the failed-ASSIGN branch at runtime.
   assert.ok(!result.diagnostics.some((item) => item.code === "GGCONV-E205"));
   assert.match(result.classSource, /FIELD-SYMBOLS <lv_parameters> TYPE string\./);
-  assert.match(result.classSource, /TODO GGCONV-E515: statement omitted, field symbol <lv_parameters> has no convertible binding: gv_text = <lv_parameters>\./);
-  assert.match(result.classSource, /TODO GGCONV-E515: statement omitted, field symbol <lv_parameters> has no convertible binding: CLEAR <lv_parameters>\./);
-  for (const line of result.classSource.split("\n")) {
-    if (line.trimStart().startsWith("*") || /^\s*FIELD-SYMBOLS </.test(line)) continue;
-    assert.doesNotMatch(line, /<lv_parameters>/);
-  }
-  // Statements that do not depend on the field symbol still convert.
-  assert.match(result.classSource, /write_field\(.*gv_text/);
+  assert.match(result.classSource, /CASE lv_ggconv_asgn_\d+\.[\s\S]*?WHEN OTHERS\.[\s\S]*?sy-subrc = 4\.[\s\S]*?ENDCASE\./);
+  assert.match(result.classSource, /gv_text = <lv_parameters>\./);
+  assert.match(result.classSource, /CLEAR <lv_parameters>\./);
+  assert.doesNotMatch(result.classSource, /TODO GGCONV-E515/);
 });
 
 test("the post-emit gate reports field symbols used without a declaration", () => {
