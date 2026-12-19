@@ -206,15 +206,17 @@ test("field symbols and loops with no class equivalent are still reported", asyn
     });
     assert.equal(errors(result, "GGCONV-E515").some((item) => item.message === "field-symbol declarations require method-local binding analysis"), rejected, declaration);
   }
-  // A global bound in a FORM through a dynamic ASSIGN only, which is omitted.
+  // An unknown runtime name is dispatched over the data objects visible in
+  // the FORM, and its global field-symbol binding survives the call.
   const dynamic = await convertProgram({
     source: "REPORT zfs_dynamic.\nDATA gv_name TYPE string.\nFIELD-SYMBOLS <gv_any> TYPE any.\nSTART-OF-SELECTION.\n  PERFORM bind.\n  WRITE <gv_any>.\nFORM bind.\n  ASSIGN (gv_name) TO <gv_any>.\nENDFORM.",
     filename: "zfs_dynamic.prog.abap",
     mode: "partial",
   });
-  assert.ok(errors(dynamic, "GGCONV-E515").some((item) => item.construct.startsWith("ASSIGN (gv_name)")));
+  assert.equal(errors(dynamic, "GGCONV-E515").some((item) => item.construct.startsWith("ASSIGN (gv_name)")), false);
+  assert.ok(dynamic.reportIR.statements.find((item) => item.text.trim().startsWith("ASSIGN (gv_name)"))?.dynamicAssignTargets?.length);
   assert.equal(errors(dynamic, "GGCONV-E515").some((item) => item.construct.startsWith("FIELD-SYMBOLS <gv_any>")), false);
-  assert.deepEqual(dynamic.reportIR.fieldSymbolReferences, {});
+  assert.ok(dynamic.reportIR.fieldSymbolReferences.GV_ANY);
   // A loop over a table without a header line, and without a target.
   const implicit = await convertProgram({
     source: "REPORT zfs_implicit.\nDATA lt_rows TYPE STANDARD TABLE OF i WITH DEFAULT KEY.\nSTART-OF-SELECTION.\n  LOOP AT lt_rows[].\n  ENDLOOP.",
@@ -311,25 +313,88 @@ test("bounded dynamic ASSIGN handles concatenation, typed field-symbol roots, FO
   await assertGeneratedParses(result.classSource, "zreg_dynamic_assign_bounded.clas.abap");
 });
 
-test("an unresolved dynamic ASSIGN gets a source location and no misleading binding", async () => {
+test("runtime dynamic ASSIGN dispatches visible objects and undeclared literal names stay unsupported", async () => {
   const result = await convertProgram({
     source: await fixture("regression_dynamic_assign_unresolved.prog.abap.txt"),
     filename: "zreg_fs_unresolved.prog.abap",
     mode: "partial",
   });
   assert.equal(result.supported, false);
-  const diagnostic = errors(result, "GGCONV-E515").find((item) => item.construct.startsWith("ASSIGN (gv_target)"));
-  assert.equal(diagnostic?.filename, "zreg_fs_unresolved.prog.abap");
-  assert.equal(diagnostic?.start.line, 8);
-  assert.match(diagnostic?.message ?? "", /dynamic ASSIGN source \(gv_target\) is not bounded to a declared data object or component/);
   const literal = errors(result, "GGCONV-E515").find((item) => item.construct.startsWith("ASSIGN ('GV_NOT_DECLARED')"));
   assert.equal(literal?.filename, "zreg_fs_unresolved.prog.abap");
+  assert.equal(errors(result, "GGCONV-E515").some((item) => item.construct.startsWith("ASSIGN (gv_target)")), false);
+  const runtime = result.reportIR.statements.find((item) => item.text.trim().startsWith("ASSIGN (gv_target)"));
+  assert.ok(runtime?.dynamicAssignTargets?.some((target) => target.name === "GV_TARGET"));
   assert.deepEqual(errors(result, "GGCONV-E202", "GGCONV-E205"), []);
-  assert.match(result.classSource, /TODO GGCONV-E515: statement omitted, field symbol <item> has no convertible binding: ASSIGN \(gv_target\) TO <item>\./);
-  for (const line of result.classSource.split("\n")) {
-    if (line.trimStart().startsWith("*") || /^\s*FIELD-SYMBOLS </.test(line)) continue;
-    assert.doesNotMatch(line, /<item>|<missing>|ASSIGN \(/);
-  }
+  assert.match(result.classSource, /DATA\(lv_ggconv_asgn_\d+\) = to_upper\( gv_target \)\.[\s\S]*?WHEN 'GV_TARGET'\.[\s\S]*?ASSIGN gv_target TO <item>\.[\s\S]*?WHEN OTHERS\.[\s\S]*?sy-subrc = 4\./);
+  assert.match(result.classSource, /TODO GGCONV-E515: statement omitted, field symbol <missing> has no convertible binding: ASSIGN \('GV_NOT_DECLARED'\) TO <missing>\./);
   assert.equal(errors(result, "GGCONV-E515").some((item) => item.construct.startsWith("FIELD-SYMBOLS")), false);
   await assertGeneratedParses(result.classSource, "zreg_fs_unresolved.clas.abap");
+});
+
+test("dynamic ASSIGN handles component paths, runtime object names, selection tables, and field-symbol rows", async () => {
+  const result = await convertProgram({
+    source: [
+      "REPORT zreg_dynamic_assign_runtime.",
+      "TYPES: BEGIN OF ty_column, long_label TYPE string, short_label TYPE string, END OF ty_column.",
+      "TYPES ty_string_table TYPE STANDARD TABLE OF string WITH DEFAULT KEY.",
+      "TYPES: BEGIN OF ty_selection, scalar TYPE string, rows TYPE ty_string_table, END OF ty_selection.",
+      "TYPES: BEGIN OF ty_item, name TYPE string, END OF ty_item.",
+      "TYPES: BEGIN OF ty_row, component_name TYPE string, label_a TYPE string, label_b TYPE string, END OF ty_row.",
+      "DATA ls_column TYPE ty_column.",
+      "DATA gs_selection TYPE ty_selection.",
+      "DATA item TYPE ty_item.",
+      "DATA row_data TYPE ty_row.",
+      "DATA lv_data TYPE string.",
+      "DATA gt_data TYPE ty_string_table.",
+      "DATA lv_name TYPE string.",
+      "PARAMETERS object_name TYPE string.",
+      "SELECT-OPTIONS s_first FOR lv_data.",
+      "SELECT-OPTIONS s_second FOR lv_data.",
+      "FIELD-SYMBOLS <value> TYPE any.",
+      "FIELD-SYMBOLS <table> TYPE any table.",
+      "FIELD-SYMBOLS <range> TYPE any table.",
+      "FIELD-SYMBOLS <row> TYPE ty_row.",
+      "START-OF-SELECTION.",
+      "  lv_name = 'LS_COLUMN-LONG_LABEL'.",
+      "  ASSIGN (lv_name) TO <value>.",
+      "  IF <value> IS INITIAL.",
+      "    lv_name = 'LS_COLUMN-SHORT_LABEL'.",
+      "    ASSIGN (lv_name) TO <value>.",
+      "  ENDIF.",
+      "  ASSIGN (object_name) TO <table>.",
+      "  ASSIGN ('S_FIRST[]') TO <range>.",
+      "  ASSIGN ('S_SECOND[]') TO <range>.",
+      "  item-name = 'SCALAR'.",
+      "  lv_name = 'GS_SELECTION-' && item-name.",
+      "  ASSIGN (lv_name) TO <value>.",
+      "  item-name = 'ROWS'.",
+      "  lv_name = 'GS_SELECTION-' && item-name.",
+      "  ASSIGN (lv_name) TO <table>.",
+      "  ASSIGN row_data TO <row>.",
+      "  <row>-component_name = 'LABEL_A'.",
+      "  lv_name = '<ROW>-' && <row>-component_name.",
+      "  ASSIGN (lv_name) TO <value>.",
+    ].join("\n"),
+    filename: "zreg_dynamic_assign_runtime.prog.abap",
+  });
+
+  assert.equal(result.supported, true, JSON.stringify(result.diagnostics));
+  assert.deepEqual(errors(result, "GGCONV-E515", "GGCONV-E516", "GGCONV-E202", "GGCONV-E205"), []);
+  const assigns = result.reportIR.statements.filter((item) => item.kind === "Assign");
+  assert.deepEqual(assigns.slice(0, 2).map((item) => item.resolvedAssignSource), ["ls_column-long_label", "ls_column-short_label"]);
+  const runtimeTargets = new Set(assigns[2].dynamicAssignTargets?.map((target) => target.name));
+  assert.ok(runtimeTargets.has("GT_DATA[]"));
+  assert.ok(runtimeTargets.has("S_FIRST[]"));
+  assert.ok(runtimeTargets.has("GS_SELECTION-ROWS"));
+  assert.deepEqual(assigns.slice(3, 5).map((item) => item.resolvedAssignSource), ["s_first[]", "s_second[]"]);
+  assert.deepEqual(assigns[5].dynamicAssignTargets?.map((target) => target.name), ["GS_SELECTION-SCALAR", "GS_SELECTION-ROWS", "GS_SELECTION-ROWS[]"]);
+  assert.deepEqual(assigns[6].dynamicAssignTargets?.map((target) => target.name), ["GS_SELECTION-ROWS", "GS_SELECTION-ROWS[]"]);
+  assert.deepEqual(assigns[8].dynamicAssignTargets?.map((target) => target.name), ["<ROW>-COMPONENT_NAME", "<ROW>-LABEL_A", "<ROW>-LABEL_B"]);
+  const start = method(result.classSource, "zif_gg_report_v1~start_of_selection");
+  assert.match(start, /DATA\(lv_ggconv_asgn_\d+\) = to_upper\( mv_object_name \)\.[\s\S]*?WHEN 'GT_DATA\[\]'\.[\s\S]*?ASSIGN gt_data\[\] TO <table>\./);
+  assert.match(start, /WHEN 'GS_SELECTION-ROWS'\.[\s\S]*?ASSIGN gs_selection-rows TO <table>\./);
+  assert.doesNotMatch(start, /WHEN 'GS_SELECTION-SCALAR'\.[\s\S]*?ASSIGN gs_selection-scalar TO <table>\./);
+  assert.match(start, /WHEN '<ROW>-LABEL_A'\.[\s\S]*?ASSIGN <row>-label_a TO <value>\./);
+  await assertGeneratedParses(result.classSource, "zreg_dynamic_assign_runtime.clas.abap");
 });

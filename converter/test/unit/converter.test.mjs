@@ -2068,17 +2068,18 @@ test("lowers method-local field symbols only when static binding is provable", a
   assert.match(safe.classSource, /ASSIGN gv_value TO <value>/);
   assert.doesNotMatch(safe.classSource, /TODO GGCONV/);
 
-  // The only binding names its source at runtime and is omitted, so nothing
-  // binds what the uses read.
+  // An unknown runtime value is dispatched over the data objects in scope,
+  // including the variable named by its own initial value.
   const unsafe = await convertProgram({
     source: "REPORT zfields.\nDATA gv_name TYPE string VALUE 'GV_NAME'.\nFIELD-SYMBOLS <value> TYPE any.\nSTART-OF-SELECTION.\n  ASSIGN (gv_name) TO <value>.\n  WRITE <value>.\n",
     filename: "zfields.prog.abap",
     mode: "partial",
   });
-  assert.equal(unsafe.supported, false);
-  assert.ok(unsafe.diagnostics.some((item) => item.code === "GGCONV-E515" && item.construct.startsWith("ASSIGN (gv_name)")));
+  assert.equal(unsafe.supported, true);
+  assert.ok(!unsafe.diagnostics.some((item) => item.code === "GGCONV-E515" && item.construct.startsWith("ASSIGN (gv_name)")));
   assert.ok(!unsafe.diagnostics.some((item) => item.code === "GGCONV-E515" && item.construct.startsWith("FIELD-SYMBOLS")));
-  assert.deepEqual(unsafe.reportIR.safeFieldSymbols, []);
+  assert.deepEqual(unsafe.reportIR.safeFieldSymbols, ["VALUE"]);
+  assert.match(unsafe.classSource, /WHEN 'GV_NAME'\.\n\s+ASSIGN gv_name TO <value>\./);
 
   const dereferenced = await convertProgram({
     source: [
@@ -2160,8 +2161,8 @@ test("carries over a static ASSIGN of a table expression like any other statemen
   assert.match(result.classSource, /ASSIGN lt_legag_cms\[ 1 \] TO <declared>\./);
   assert.doesNotMatch(result.classSource, /TODO GGCONV/);
 
-  // A source named at runtime is the one ASSIGN that cannot keep its meaning,
-  // and the field symbol it declares inline goes with it.
+  // The runtime dispatch currently requires a declared field-symbol target;
+  // an inline target stays an explicit diagnostic.
   const dynamic = await convertProgram({
     source: [
       "REPORT zassign_dynamic.",
