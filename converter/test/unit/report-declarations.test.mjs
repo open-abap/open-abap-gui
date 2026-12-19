@@ -272,6 +272,38 @@ test("component-shaped FORM names map to legal method parameters by position", a
   await assertGeneratedParses(result.classSource, "zreg_form_component.clas.abap");
 });
 
+test("hyphenated FORM names map consistently to valid collision-safe methods", async () => {
+  const result = await convertProgram({
+    source: [
+      "REPORT zform_method_names.",
+      "START-OF-SELECTION.",
+      "  PERFORM top-of-page.",
+      "  PERFORM top_of_page.",
+      "FORM top-of-page.",
+      "  WRITE / 'hyphenated'.",
+      "ENDFORM.",
+      "FORM top_of_page.",
+      "  WRITE / 'underscored'.",
+      "ENDFORM.",
+    ].join("\n"),
+    filename: "zform_method_names.prog.abap",
+    className: "ZCL_FORM_METHOD_NAMES",
+  });
+  assert.equal(result.supported, true, JSON.stringify(result.diagnostics));
+  assert.deepEqual(errors(result, "GGCONV-E202", "GGCONV-E401"), []);
+  assert.deepEqual(result.reportIR.routines.map((routine) => routine.methodName), ["form_top_of_page", "form_top_of_page_2"]);
+  const start = method(result.classSource, "zif_gg_report_v1~start_of_selection");
+  assert.match(start, /form_top_of_page\( io_session = io_session \)\./);
+  assert.match(start, /form_top_of_page_2\( io_session = io_session \)\./);
+  assert.match(result.classSource, /METHOD form_top_of_page\./);
+  assert.match(result.classSource, /METHOD form_top_of_page_2\./);
+  assert.equal(result.manifest.sourceToOutput["TOP-OF-PAGE"], "ZCL_FORM_METHOD_NAMES~form_top_of_page");
+  assert.equal(result.manifest.sourceToOutput.TOP_OF_PAGE, "ZCL_FORM_METHOD_NAMES~form_top_of_page_2");
+  assert.ok(result.sourceMap.some((segment) => segment.source === "TOP-OF-PAGE"
+    && segment.output === "ZCL_FORM_METHOD_NAMES~form_top_of_page"));
+  await assertGeneratedParses(result.classSource, "zform_method_names.clas.abap");
+});
+
 test("every fixed-length built-in type loses its length, whatever declares it", async () => {
   const fixed = ["i", "int8", "b", "s", "f", "d", "t", "decfloat16", "decfloat34", "string", "xstring", "utclong"];
   const result = await convert([

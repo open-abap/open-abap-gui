@@ -1,11 +1,11 @@
 import { diagnostic } from "./diagnostics.js";
 import { eventName, normalizedText } from "./passes/classify-program.js";
 import { isLocalClassStructural } from "./passes/collect-local-classes.js";
-import { LOWERING_RULES, classicWriteFormatSupported, dynamicWriteOperand, isMethodSafeLoop, isStaticAssign, writeToTarget } from "./passes/lower-statements.js";
+import { LOWERING_RULES, classicWriteFormatIssue, dynamicWriteOperand, isMethodSafeLoop, isStaticAssign, writeToTarget } from "./passes/lower-statements.js";
 import { isAmbiguousScreenRoutine, unmappedScreenComponents } from "./passes/screen-states.js";
 import { Expressions } from "@abaplint/core";
 import { leadingWords, statementAst } from "./abap/ast.js";
-import { assignTarget, bindsStatically, declaredFieldSymbols, dynamicAssignOperand, fieldSymbolsIn, performedForm } from "./abap/statements.js";
+import { assignTarget, bindsStatically, declaredFieldSymbols, dynamicAssignOperand, dynamicPerformOperand, fieldSymbolsIn, hasDynamicPerform, performedForm } from "./abap/statements.js";
 import type { Diagnostic, ReportIR, Statement } from "./types.js";
 import { LOOP_BLOCKS } from "./passes/blocks.js";
 import { isSuspendingStatement } from "./passes/lower-continuations.js";
@@ -144,8 +144,15 @@ export function scanCapabilities(ir: ReportIR, statements: Statement[], { mode =
       && !headerLinesOf(ir, statement)[loopName(statement) ?? ""]) {
       addStatementDiagnostic(diagnostics, statement, "implicit-header-table LOOP cannot be lowered safely into a method", "Add an explicit INTO or ASSIGNING target, or provide a dedicated method-scope loop lowering rule.", "GGCONV-E501");
     }
-    if (statement.kind === "Perform" && statementAst(statement.text)?.findDirect(Expressions.Dynamic)) {
-      addStatementDiagnostic(diagnostics, statement, "dynamic PERFORM names a FORM that became a method", "Call the generated method directly or provide a manual method mapping.", "GGCONV-E401");
+    if (statement.kind === "Perform" && hasDynamicPerform(statement.text) && !statement.resolvedPerformNames?.length) {
+      const ast = statementAst(statement.text);
+      const operand = dynamicPerformOperand(statement.text);
+      const external = Boolean(ast?.hasPhrase("IN PROGRAM"));
+      addStatementDiagnostic(diagnostics, statement,
+        external
+          ? "runtime PERFORM form or program name cannot be mapped safely to a generated class method"
+          : `runtime PERFORM name${operand ? ` (${operand})` : ""} cannot be proven to name a local FORM`,
+        "Make the local FORM target statically enumerable, or provide a host adapter that resolves the original program and FORM names.", "GGCONV-E401");
       continue;
     }
     const performed = statement.kind === "Perform" ? performedForm(statement.text) : undefined;
@@ -159,11 +166,12 @@ export function scanCapabilities(ir: ReportIR, statements: Statement[], { mode =
         ? "WRITE (name) TO names its source at runtime, which the converted class cannot resolve"
         : "WRITE ... TO itab INDEX is obsolete and has no class equivalent", "Name the source statically, or write to a variable and MODIFY the table line.", ACTIONABLE_DIAGNOSTIC_CODES.unsupportedStatement);
     }
-    if (statement.kind === "Write" && !writeTo && !classicWriteFormatSupported(statement.text)) {
-      addStatementDiagnostic(diagnostics, statement, "this WRITE formatting addition is not represented by the scaffold writer", "Move the formatting to FORMAT or provide a typed writer extension.", "GGCONV-E501");
+    const writeFormatIssue = statement.kind === "Write" && !writeTo ? classicWriteFormatIssue(statement.text) : undefined;
+    if (writeFormatIssue) {
+      addStatementDiagnostic(diagnostics, statement, `WRITE ${writeFormatIssue} formatting is not represented by the scaffold writer`, `Use a supported WRITE format, or extend the host list writer to preserve ${writeFormatIssue}.`, "GGCONV-E501");
     }
     if (statement.kind === "CallTransaction" && statementAst(statement.text)?.hasPhrase("USING")) {
-      addStatementDiagnostic(diagnostics, statement, "CALL TRANSACTION ... USING replays batch-input screens, which the host cannot drive", "Pass the values the called transaction reads through SET PARAMETER ID with AND SKIP FIRST SCREEN, or convert the call manually.", ACTIONABLE_DIAGNOSTIC_CODES.unsupportedStatement);
+      addStatementDiagnostic(diagnostics, statement, "CALL TRANSACTION ... USING replays batch-input screens, which the host cannot drive", "Provide a host adapter that replays the batch-input screens, or convert the call manually.", ACTIONABLE_DIAGNOSTIC_CODES.unsupportedStatement);
     }
     const dynamicWrite = dynamicWriteOperand(statement);
     if (dynamicWrite && (!dynamicWrite.supported || !hasDynamicWriteTargets(ir))) {

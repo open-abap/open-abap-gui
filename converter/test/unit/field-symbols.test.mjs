@@ -155,6 +155,7 @@ test("a LOOP is method-safe when it names a target, whatever its table operand",
   const loop = (text) => isMethodSafeLoop({ kind: "Loop", text });
   for (const text of [
     "LOOP AT lt_prod_ord_pick_list[] ASSIGNING <ls_prod_ord_pick_list>.",
+    "LOOP AT lt_rows FROM gv_from ASSIGNING <ls_row>.",
     "LOOP AT lt_rows[] ASSIGNING <ls_row> WHERE id = 1.",
     "LOOP AT lt_rows[] INTO ls_row.",
     "LOOP AT lt_rows[] INTO DATA(ls_row).",
@@ -172,6 +173,26 @@ test("a LOOP is method-safe when it names a target, whatever its table operand",
     "LOOP AT <lt_table>.",
     "LOOP AT SCREEN INTO screen.",
   ]) assert.equal(loop(text), false, text);
+});
+
+test("an explicit LOOP target after FROM keeps the starting index and row binding", async () => {
+  const result = await convertProgram({
+    source: [
+      "REPORT zfs_loop_from.",
+      "DATA gt_rows TYPE STANDARD TABLE OF i WITH DEFAULT KEY.",
+      "DATA gv_from TYPE i VALUE 2.",
+      "FIELD-SYMBOLS <row> TYPE i.",
+      "START-OF-SELECTION.",
+      "  LOOP AT gt_rows FROM gv_from ASSIGNING <row>.",
+      "    <row> = <row> + 1.",
+      "  ENDLOOP.",
+    ].join("\n"),
+    filename: "zfs_loop_from.prog.abap",
+  });
+  assert.equal(result.supported, true, JSON.stringify(result.diagnostics));
+  assert.deepEqual(errors(result, "GGCONV-E515", "GGCONV-E516", "GGCONV-E202"), []);
+  assert.match(method(result.classSource, "zif_gg_report_v1~start_of_selection"),
+    /LOOP AT gt_rows FROM gv_from ASSIGNING <row>\.[\s\S]*<row> = <row> \+ 1\.[\s\S]*ENDLOOP\./);
 });
 
 test("field symbols and loops with no class equivalent are still reported", async () => {

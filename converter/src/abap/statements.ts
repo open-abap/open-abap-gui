@@ -155,6 +155,23 @@ export function performedForm(text: string): string | undefined {
   return ast.source(form).toUpperCase();
 }
 
+/** The runtime FORM operand in `PERFORM (name)`, without its parentheses. */
+export function dynamicPerformOperand(text: string): string | undefined {
+  const ast = statementAst(text);
+  const children = ast?.node.getChildren() ?? [];
+  const perform = children.findIndex((child) => child.getFirstToken().getUpperStr() === "PERFORM");
+  const target = children[perform + 1];
+  if (!ast || target?.get().constructor.name !== "Dynamic") return undefined;
+  const raw = ast.source(target);
+  return /^\([\s\S]*\)$/.test(raw) ? raw.slice(1, -1).trim() : undefined;
+}
+
+/** Whether a PERFORM contains a runtime routine or program operand. */
+export function hasDynamicPerform(text: string): boolean {
+  const ast = statementAst(text);
+  return Boolean(ast?.node.getChildren().some((child) => child.get().constructor.name === "Dynamic"));
+}
+
 /**
  * The data objects a statement refers to, upper case, a structure component
  * as struct-comp, optionally only within a part of the statement.

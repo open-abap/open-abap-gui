@@ -318,10 +318,10 @@ test("partial conversion rejects empty generated dynpro module bodies", async ()
 });
 
 test("reports unsupported WRITE additions individually", async () => {
-  const result = await convertProgram({ source: "REPORT zwrite.\nWRITE 'x' COLOR 4.\n", filename: "zwrite.prog.abap", mode: "partial" });
+  const result = await convertProgram({ source: "REPORT zwrite.\nWRITE 'x' EXPONENT 2.\n", filename: "zwrite.prog.abap", mode: "partial" });
   assert.equal(result.supported, false);
   assert.ok(result.diagnostics.some((item) => item.code === "GGCONV-E516"));
-  assert.match(result.classSource, /TODO GGCONV-E501: unsupported WRITE formatting/);
+  assert.match(result.classSource, /TODO GGCONV-E516: WRITE EXPONENT is unsupported/);
 });
 
 test("reports all seven DATASET statements as method safe", async () => {
@@ -356,6 +356,23 @@ test("lowers classic named WRITE hotspot and color formatting", async () => {
   assert.equal(result.supported, true);
   assert.doesNotMatch(result.classSource, /GGCONV-E516/);
   assert.match(result.classSource, /format = VALUE #\( color = zif_gg_list_proc_types_v1=>color_key hotspot = abap_true \)/);
+});
+
+test("lowers dynamic WRITE color with spacing and intensity additions", async () => {
+  const result = await convertProgram({
+    source: [
+      "REPORT zwrite_dynamic_color.",
+      "DATA item_text TYPE string VALUE 'row'.",
+      "DATA line_color TYPE i VALUE 5.",
+      "START-OF-SELECTION.",
+      "  WRITE: / item_text NO-GAP COLOR = line_color INTENSIFIED ON.",
+    ].join("\n"),
+    filename: "zwrite_dynamic_color.prog.abap",
+  });
+  assert.equal(result.supported, true, JSON.stringify(result.diagnostics));
+  assert.deepEqual(result.diagnostics.filter((item) => item.code === "GGCONV-E516"), []);
+  assert.match(flat(result.classSource),
+    /text = lo_writer->format_value\( iv_value = item_text \) format = VALUE #\( color = line_color intensified = abap_true \) placement = VALUE #\( new_line = abap_true no_gap = abap_true \)/);
 });
 
 test("lowers classic list color constants through the scaffold interface", async () => {
@@ -475,7 +492,9 @@ test("rejects WRITE format switches the writer cannot turn off", async () => {
       filename: "zwrite_off.prog.abap",
       mode: "partial",
     });
-    assert.match(result.classSource, /TODO GGCONV-E501: unsupported WRITE formatting/, addition);
+    assert.match(result.classSource, new RegExp(`TODO GGCONV-E516: WRITE ${addition.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} is unsupported`), addition);
+    const diagnostic = result.diagnostics.find((item) => item.code === "GGCONV-E516");
+    assert.match(diagnostic?.message ?? "", new RegExp(`WRITE ${addition.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`), addition);
   }
 });
 
@@ -750,7 +769,40 @@ test("diagnoses dynamic PERFORM instead of emitting a guessed call", async () =>
   assert.equal(result.supported, false);
   assert.ok(result.diagnostics.some((item) => item.code === "GGCONV-E401"));
   assert.match(result.classSource, /TODO GGCONV-E401/);
+  const diagnostic = result.diagnostics.find((item) => item.code === "GGCONV-E401");
+  assert.match(diagnostic?.message ?? "", /runtime PERFORM name \(lv_form\) cannot be proven/);
+  assert.match(diagnostic?.suggestion ?? "", /host adapter/);
 
+});
+
+test("dispatches a dynamic PERFORM when a by-value FORM parameter has a closed set of local targets", async () => {
+  const result = await convertProgram({
+    source: [
+      "REPORT zdynamic_perform_dispatch.",
+      "DATA gv_result TYPE i.",
+      "START-OF-SELECTION.",
+      "  PERFORM route USING 'top-of-page'.",
+      "  PERFORM route USING 'display-count'.",
+      "FORM route USING VALUE(iv_form) TYPE string.",
+      "  PERFORM (iv_form) IF FOUND CHANGING gv_result.",
+      "ENDFORM.",
+      "FORM top-of-page CHANGING cv_result TYPE i.",
+      "  cv_result = cv_result + 1.",
+      "ENDFORM.",
+      "FORM display-count CHANGING cv_result TYPE i.",
+      "  cv_result = cv_result + 2.",
+      "ENDFORM.",
+    ].join("\n"),
+    filename: "zdynamic_perform_dispatch.prog.abap",
+  });
+  assert.equal(result.supported, true, JSON.stringify(result.diagnostics));
+  assert.deepEqual(result.diagnostics.filter((item) => item.code === "GGCONV-E401" || item.code === "GGCONV-E202"), []);
+  const route = flat(result.classSource).match(/METHOD form_route\.[\s\S]*?ENDMETHOD\./)?.[0] ?? "";
+  assert.match(route, /CASE to_upper\( condense\( val = iv_form \) \)\./);
+  assert.match(route, /WHEN 'TOP-OF-PAGE'\.[\s\S]*form_top_of_page\([\s\S]*cv_result = gv_result/);
+  assert.match(route, /WHEN 'DISPLAY-COUNT'\.[\s\S]*form_display_count\([\s\S]*cv_result = gv_result/);
+  assert.match(route, /WHEN OTHERS\.\s+sy-subrc = 4\./);
+  assert.deepEqual(result.reportIR.routines.map((routine) => routine.methodName), ["form_route", "form_top_of_page", "form_display_count"]);
 });
 
 test("carries object creation and method calls over as written", async () => {

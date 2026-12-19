@@ -1,6 +1,6 @@
 import { BasicTypes, Position, Expressions, Nodes } from "@abaplint/core";
 import type { AbstractType, ISpaghettiScopeNode } from "@abaplint/core";
-import { dynamicAssignOperand, performArguments, performedForm } from "../abap/statements.js";
+import { dynamicAssignOperand, dynamicPerformOperand, hasDynamicPerform, performArguments, performedForm } from "../abap/statements.js";
 import { statementAst } from "../abap/ast.js";
 import type { Declaration, ReportIR, Routine, Statement } from "../types.js";
 import { BLOCK_BRANCHES, BLOCK_CLOSERS, BLOCK_ENDS } from "./blocks.js";
@@ -280,11 +280,12 @@ function boundedCallValues(
   parameter: NonNullable<Routine["parameters"]>[number],
   valueAt: (statement: Statement, operand: string, seen: Set<string>) => string | undefined,
   seen: Set<string>,
+  resolvingDynamicPerform?: Statement,
 ): string[] | undefined {
   const calls = (ir.statements ?? []).filter((statement) => statement.kind === "Perform" && performedForm(statement.text) === routine.name);
   if (!calls.length || seen.has(routine.name)) return undefined;
-  if ((ir.statements ?? []).some((statement) => statement.kind === "Perform" && !performedForm(statement.text)
-      && statementAst(statement.text)?.findDirect(Expressions.Dynamic))) return undefined;
+  if ((ir.statements ?? []).some((statement) => statement !== resolvingDynamicPerform
+      && statement.kind === "Perform" && hasDynamicPerform(statement.text))) return undefined;
   const section = parameter.section;
   const parameterIndex = routine.parameters?.filter((item) => item.section === section).indexOf(parameter) ?? -1;
   if (parameterIndex < 0) return undefined;
@@ -360,5 +361,37 @@ export function resolveDynamicAssigns(ir: ReportIR, programScope: ProgramScopeGe
         }
       }
     }
+  }
+}
+
+/** Resolve only local dynamic PERFORM names that have a complete static value set. */
+export function resolveDynamicPerforms(ir: ReportIR, programScope: ProgramScopeGetter): void {
+  const routines = new Map((ir.routines ?? []).map((routine) => [routine.name.toUpperCase(), routine]));
+  for (const statement of ir.statements ?? []) {
+    if (statement.kind !== "Perform") continue;
+    const operand = dynamicPerformOperand(statement.text);
+    if (!operand) continue;
+    const ast = statementAst(statement.text);
+    if (!ast || ast.hasPhrase("IN PROGRAM")) continue;
+    const scope = visibleScope(programScope, statement);
+    if (!scope) continue;
+    const current = owner(ir, statement);
+    let values: string[] | undefined;
+    const known = stringValue(ir, programScope, scope, current.statements, current.routine, statement, operand);
+    if (known !== undefined) values = [known];
+    else {
+      const name = operand.trim().toUpperCase();
+      const parameter = current.routine?.parameters?.find((item) => (item.sourceName ?? item.name).toUpperCase() === name);
+      if (!current.routine || !parameter?.byValue || parameterChangedBefore(current.routine, statement, name)) continue;
+      values = boundedCallValues(ir, current.routine, parameter, (call, actual, seen) => {
+        const callOwner = owner(ir, call);
+        const callScope = visibleScope(programScope, call);
+        return callScope ? stringValue(ir, programScope, callScope, callOwner.statements, callOwner.routine, call, actual, seen) : undefined;
+      }, new Set(), statement);
+    }
+    if (!values?.length || values.length > 128) continue;
+    const names = [...new Set(values.map((value) => value.toUpperCase()))];
+    if (!names.every((name) => routines.has(name))) continue;
+    statement.resolvedPerformNames = names;
   }
 }
