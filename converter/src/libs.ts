@@ -62,22 +62,27 @@ function cloneLibrary(url: string): string {
 }
 
 /**
- * Make the libs an abap_transpile.json lists available as include search
- * paths, the way abap_transpile does: a lib whose `folder` exists (relative to
- * the working directory) is read from there, otherwise `url` is shallow-cloned
- * into a temporary folder. `files` selects the lib's sources (default
- * "/src/**") and `exclude_filter` drops some of them.
+ * Make the libs an abap_transpile.json lists available, the way abap_transpile
+ * does: a lib whose `folder` exists (relative to the working directory) is
+ * read from there, otherwise `url` is shallow-cloned into a temporary folder.
+ * `files` selects the lib's sources (default "/src/**") and `exclude_filter`
+ * drops some of them.
  *
  * Libs are dependencies, never conversion input: their programs are not
- * converted, only searched for INCLUDEs. Clones have to outlive the conversion
- * that reads them, so the caller removes them with the returned cleanup().
+ * converted, only searched for INCLUDEs, and their dictionary objects, type
+ * pools, classes and interfaces type the report's data. The caller sets
+ * `config.libraryFolders` to the returned `folders`, the include search paths,
+ * and `config.libraryFiles` to `files`, every selected file. Clones have to
+ * outlive the conversion that reads them, so the caller removes them with the
+ * returned cleanup().
  */
-export function loadLibraries(config: TranspileConfig, { log = () => {} }: { log?: (message: string) => void } = {}): { folders: string[]; cleanup: () => void } {
+export function loadLibraries(config: TranspileConfig, { log = () => {} }: { log?: (message: string) => void } = {}): { folders: string[]; files: string[]; cleanup: () => void } {
   const clones: string[] = [];
   const cleanup = () => {
     for (const directory of clones.splice(0)) fs.rmSync(directory, { recursive: true, force: true, maxRetries: 3 });
   };
   const folders: string[] = [];
+  const files: string[] = [];
   try {
     for (const lib of config.libs ?? []) {
       const folder = lib.folder === undefined ? undefined : path.join(config.root, lib.folder);
@@ -100,6 +105,7 @@ export function loadLibraries(config: TranspileConfig, { log = () => {} }: { log
         if (!patterns.some((pattern) => pattern.test(relative))) continue;
         if (lib.excludeFilters.some((filter) => filter.test(posix(filename)))) continue;
         count++;
+        files.push(filename);
         const lower = filename.toLowerCase();
         const parent = path.dirname(filename);
         if (INCLUDE_SUFFIXES.some((suffix) => lower.endsWith(suffix)) && !folders.includes(parent)) folders.push(parent);
@@ -110,5 +116,5 @@ export function loadLibraries(config: TranspileConfig, { log = () => {} }: { log
     cleanup();
     throw error;
   }
-  return { folders: folders.sort(), cleanup };
+  return { folders: folders.sort(), files, cleanup };
 }

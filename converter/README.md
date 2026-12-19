@@ -83,7 +83,10 @@ with `git clone --depth 1`. `files` selects its sources (default `/src/**`) and
 the url — a fixed name, so the include paths and the source hash they feed stay
 the same from run to run — and deletes it when the run ends. Library callers
 do the same with `loadLibraries(config)`: set `config.libraryFolders` to the
-returned `folders`, convert, then call `cleanup()`.
+returned `folders` and `config.libraryFiles` to the returned `files`, convert,
+then call `cleanup()`. The folders are searched for INCLUDEs; the files supply
+the dictionary objects, type pools, classes and interfaces that type a report's
+data, so a dynamic `ASSIGN` can be resolved against them.
 
 Everything else in the file belongs to the transpiler and is ignored, including
 `output_folder`, `input_filter` and `exclude_filter` and keys a newer

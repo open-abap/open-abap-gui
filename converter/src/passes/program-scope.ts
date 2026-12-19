@@ -9,6 +9,12 @@ export interface ProgramScope {
   registry: Registry;
   scope: ISpaghettiScopeNode;
   spaghetti: ISpaghettiScope;
+  /**
+   * The first issue of the syntax check, which stops there: the scopes after
+   * it are missing, so a name absent from the spaghetti scope may still be
+   * declared. Undefined when the check ran through the whole program.
+   */
+  issue?: { filename: string; line: number; message: string };
 }
 
 export type ProgramScopeGetter = () => ProgramScope | undefined;
@@ -22,13 +28,18 @@ interface DictionaryEntry {
 export type DictionaryIndex = Map<string, DictionaryEntry[]>;
 
 // The abaplint syntax check of the report, run once per conversion and shared
-// by the passes that need resolved types. Dictionary objects serialized by
-// abapGit (data elements, domains, structures, table types) are added when the
-// report refers to them, so a data element resolves to its built-in type.
+// by the passes that need resolved types. Objects serialized by abapGit are
+// added when the report refers to them: dictionary objects (data elements,
+// domains, structures, table types), so a data element resolves to its
+// built-in type, and type pools, global classes and interfaces, so a variable
+// typed by one of them is not void, and a local class inheriting from a global
+// one does not stop the check.
 
-const DICTIONARY_FILE = /^(.+)\.(dtel|doma|tabl|ttyp)\.xml$/i;
+const DICTIONARY_FILE = /^(.+)\.(?:(?:dtel|doma|tabl|ttyp)\.xml|(?:type|clas|intf)\.(?:abap|xml))$/i;
 // The XML elements through which one dictionary object names another.
 const DICTIONARY_REFERENCE = /<(?:ROLLNAME|DOMNAME|ROWTYPE|PRECFIELD|REFNAME)>([^<]+)</g;
+const ABAP_WORD = /[A-Z0-9_/]+/g;
+const SUPERCLASS = /\bINHERITING\s+FROM\s+([A-Z0-9_/]+)/i;
 
 const indexes = new WeakMap<object, DictionaryIndex>();
 
@@ -62,7 +73,11 @@ export function dictionaryIndex(files: (string | { filename: string; source?: st
     // abapGit writes a namespace /ABC/ as #abc#.
     const name = match[1].replaceAll("#", "/").toUpperCase();
     if (!index.has(name)) index.set(name, []);
-    index.get(name)!.push({ ...entry, basename: basename.toLowerCase() });
+    // The first file of a kind wins, as the converter input comes first; a
+    // lib folder that holds includes is also listed file by file.
+    const entries = index.get(name)!;
+    if (entries.some((item) => item.basename === basename.toLowerCase())) continue;
+    entries.push({ ...entry, basename: basename.toLowerCase() });
   }
   indexes.set(files, index);
   return index;
@@ -79,13 +94,23 @@ function entrySource(entry: DictionaryEntry): string | undefined {
   return typeof entry.source === "string" ? entry.source.replace(/^\uFEFF/, "") : undefined;
 }
 
-// The dictionary objects named in the sources, and the objects those name in
-// turn: a data element brings its domain, a structure its components' types.
-function dictionaryClosure(index: DictionaryIndex, sources: string[]): { basename: string; source: string }[] {
+function classDefinition(source: string): string {
+  return source.split(/^\s*CLASS\s+\S+\s+IMPLEMENTATION\b/im)[0];
+}
+
+// The objects named in the sources, and the objects those name in turn: a
+// data element brings its domain, a structure its components' types, a class
+// or interface what its definition names (superclass, interfaces, the types
+// of its attributes). Only the definition is followed, so the closure stays
+// small.
+function dictionaryClosure(index: DictionaryIndex, sources: string[]): { name: string; basename: string; source: string }[] {
   if (!index.size) return [];
-  const pending = [...new Set(sources.flatMap((source) => source.toUpperCase().match(/[A-Z0-9_/]+/g) ?? []))];
+  const words = sources.flatMap((source) => source.toUpperCase().match(ABAP_WORD) ?? []);
+  // A type pool's types are found without TYPE-POOLS: SLIS_T_FIELDCAT_ALV
+  // loads the type pool SLIS.
+  const pending = [...new Set([...words, ...words.map((word) => word.split("_")[0])])];
   const seen = new Set<string>();
-  const files: { basename: string; source: string }[] = [];
+  const files: { name: string; basename: string; source: string }[] = [];
   while (pending.length) {
     const name = pending.pop()!;
     if (seen.has(name)) continue;
@@ -93,11 +118,32 @@ function dictionaryClosure(index: DictionaryIndex, sources: string[]): { basenam
     for (const entry of index.get(name) ?? []) {
       const source = entrySource(entry);
       if (source === undefined) continue;
-      files.push({ basename: entry.basename, source });
+      files.push({ name, basename: entry.basename, source });
       for (const match of source.matchAll(DICTIONARY_REFERENCE)) pending.push(match[1].trim().toUpperCase());
+      if (!/\.abap$/i.test(entry.basename)) continue;
+      for (const word of classDefinition(source).toUpperCase().match(ABAP_WORD) ?? []) pending.push(word);
     }
   }
-  return files;
+  return withoutBrokenClasses(files);
+}
+
+// abaplint stops the whole check at a class whose superclass it cannot find,
+// when the report inherits from it or looks up a component through it. A class
+// left out is void instead, as it was before classes were loaded, so loading
+// one never breaks a program that checked without it.
+function withoutBrokenClasses(files: { name: string; basename: string; source: string }[]): { name: string; basename: string; source: string }[] {
+  const isClass = (file: { basename: string }) => /\.clas\.abap$/i.test(file.basename);
+  const superclass = new Map(files.filter(isClass).map((file) => [file.name, SUPERCLASS.exec(classDefinition(file.source))?.[1].toUpperCase()]));
+  const broken = new Set<string>();
+  for (let changed = true; changed;) {
+    changed = false;
+    for (const [name, parent] of superclass) {
+      if (broken.has(name) || parent === undefined || (superclass.has(parent) && !broken.has(parent))) continue;
+      broken.add(name);
+      changed = true;
+    }
+  }
+  return files.filter((file) => !broken.has(file.name) || !/\.clas\.(?:abap|xml)$/i.test(file.basename));
 }
 
 function buildProgramScope(units: SourceUnit[], config: Config, dictionary: DictionaryIndex): ProgramScope | undefined {
@@ -114,10 +160,16 @@ function buildProgramScope(units: SourceUnit[], config: Config, dictionary: Dict
   registry.parse();
   const program = registry.getObject("PROG", path.basename(root.filename).replace(/\.prog\.abap$/i, "").toUpperCase()) as ConstructorParameters<typeof SyntaxLogic>[1] | undefined;
   if (!program) return undefined;
-  const spaghetti = new SyntaxLogic(registry, program).run().spaghetti;
+  const { issues, spaghetti } = new SyntaxLogic(registry, program).run();
   const scope = spaghetti.getTop().getFirstChild()?.getFirstChild();
   if (scope?.getIdentifier().stype !== "_program") return undefined;
-  return { registry, scope, spaghetti };
+  const first = issues[0];
+  const issue = first && {
+    filename: first.getFilename(),
+    line: first.getStart().getRow(),
+    message: first.getMessage(),
+  };
+  return { registry, scope, spaghetti, ...(issue ? { issue } : {}) };
 }
 
 /**

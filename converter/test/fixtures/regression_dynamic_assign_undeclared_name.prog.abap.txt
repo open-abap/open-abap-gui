@@ -1,0 +1,38 @@
+REPORT zreg_assign_undeclared.
+
+* Generic routine copied between reports: it names selection fields that
+* exist in some reports but not in this one.
+TYPES: BEGIN OF ty_selpar,
+         name TYPE c LENGTH 8,
+       END OF ty_selpar.
+TYPES ty_selpars TYPE STANDARD TABLE OF ty_selpar WITH DEFAULT KEY.
+
+TABLES sscrfields.
+SELECT-OPTIONS s_plant FOR sscrfields-ucomm.
+
+START-OF-SELECTION.
+  DATA lt_selpars TYPE ty_selpars.
+  APPEND VALUE #( name = 'S_PLANT' ) TO lt_selpars.
+  APPEND VALUE #( name = 'S_CUST' ) TO lt_selpars.
+  PERFORM apply_profile USING lt_selpars.
+
+FORM apply_profile USING it_selpars TYPE ty_selpars.
+  FIELD-SYMBOLS <lt_option> TYPE STANDARD TABLE.
+  DATA ls_selpar TYPE ty_selpar.
+  LOOP AT it_selpars INTO ls_selpar.
+    CASE ls_selpar-name.
+      WHEN 'S_PLANT'.
+        UNASSIGN <lt_option>.
+        ASSIGN ('S_PLANT[]') TO <lt_option>.
+        CHECK <lt_option> IS ASSIGNED.
+        WRITE / |S_PLANT has { lines( <lt_option> ) } rows|.
+      WHEN 'S_CUST'.
+        " S_CUST is not declared in this report: in ABAP the ASSIGN sets
+        " sy-subrc = 4 and the CHECK below skips the rest of the iteration.
+        UNASSIGN <lt_option>.
+        ASSIGN ('S_CUST[]') TO <lt_option>.
+        CHECK <lt_option> IS ASSIGNED.
+        WRITE / |S_CUST has { lines( <lt_option> ) } rows|.
+    ENDCASE.
+  ENDLOOP.
+ENDFORM.

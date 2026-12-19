@@ -92,6 +92,11 @@ function targetType(scope: ISpaghettiScopeNode, text: string, ir?: ReportIR): { 
   if (!type) return undefined;
   const components = target[2].match(new RegExp(`-${SIMPLE_NAME}`, "g")) ?? [];
   for (const component of components) {
+    // Declared, but typed by an object the converter was not given: the
+    // component cannot be checked here. The generated ASSIGN names it
+    // statically, so the class's own syntax check does, where the original
+    // looked it up at runtime.
+    if (type instanceof BasicTypes.VoidType || type instanceof BasicTypes.UnknownType) return { type, table: false };
     if (!(type instanceof BasicTypes.StructureType)) return undefined;
     type = type.getComponentByName(component.slice(1));
     if (!type) return undefined;
@@ -117,11 +122,18 @@ function visibleVariableNames(scope: ISpaghettiScopeNode): string[] {
 // For an unconstrained runtime name, the spaghetti scope is the complete set
 // of ABAP data objects visible here. Lower it as a dispatch over that set so
 // valid names keep working and invalid names still take the ASSIGN failure
-// path. The limit avoids generating an unreasonably large CASE statement.
-function visibleTargets(scope: ISpaghettiScopeNode, ir: ReportIR): { name: string; source: string }[] | undefined {
+// path. Only the names the field symbol accepts become branches, the rest
+// fail as they would in ABAP, and the limit, which applies to the branches,
+// avoids generating an unreasonably large CASE statement.
+function visibleTargets(
+  scope: ISpaghettiScopeNode,
+  ir: ReportIR,
+  accepts: (target: { name: string; source: string }) => boolean,
+): { name: string; source: string }[] | undefined {
   const targets = new Map<string, { name: string; source: string }>();
   const add = (name: string, source: string): boolean => {
-    targets.set(name.toUpperCase(), { name: name.toUpperCase(), source: source.toLowerCase() });
+    const target = { name: name.toUpperCase(), source: source.toLowerCase() };
+    if (accepts(target)) targets.set(target.name, target);
     return targets.size <= 512;
   };
 
@@ -130,7 +142,7 @@ function visibleTargets(scope: ISpaghettiScopeNode, ir: ReportIR): { name: strin
     const direct = resolveTarget(scope, name, ir);
     if (direct && !add(direct, direct)) return undefined;
     if (type instanceof BasicTypes.StructureType) {
-      const components = componentTargets(name, type);
+      const components = componentTargets(name, type, Infinity);
       if (components) {
         for (const component of components) if (!add(component.name, component.source)) return undefined;
       }
@@ -152,22 +164,22 @@ function genericTableAccess(ir: ReportIR, statement: Statement, name: string): s
   return /\bTYPE\s+(ANY|STANDARD|SORTED|HASHED|INDEX)\s+TABLE\b/i.exec(declaration.raw)?.[1].toUpperCase();
 }
 
-function targetsForFieldSymbol(
+// Which targets the ASSIGN's field symbol accepts. A table-typed field symbol
+// cannot statically accept scalar branches. Keep those names out of the
+// generated ASSIGN statements; they take WHEN OTHERS and therefore retain
+// ABAP's failed-ASSIGN behavior.
+function fieldSymbolAccepts(
   scope: ISpaghettiScopeNode,
   statement: Statement,
   ir: ReportIR,
-  targets: { name: string; source: string }[],
-): { name: string; source: string }[] {
+): (target: { name: string; source: string }) => boolean {
   const fieldSymbol = assignTarget(statement.text);
-  if (fieldSymbol && inlineFieldSymbolsIn(statement.text).includes(fieldSymbol)) return [];
+  if (fieldSymbol && inlineFieldSymbolsIn(statement.text).includes(fieldSymbol)) return () => false;
   const type = fieldSymbol ? variableType(scope, `<${fieldSymbol}>`) : undefined;
-  if (!fieldSymbol || !type) return [];
+  if (!fieldSymbol || !type) return () => false;
+  if (!(type instanceof BasicTypes.TableType)) return () => true;
   const genericAccess = genericTableAccess(ir, statement, fieldSymbol);
-  // A table-typed field symbol cannot statically accept scalar branches. Keep
-  // those names out of the generated ASSIGN statements; they take WHEN OTHERS
-  // and therefore retain ABAP's failed-ASSIGN behavior.
-  if (!(type instanceof BasicTypes.TableType)) return targets;
-  return targets.filter((target) => {
+  return (target) => {
     const selectionBody = new RegExp(`^(${SIMPLE_NAME})\\[\\]$`).exec(target.source.toUpperCase());
     if (selectionBody && isSelectionTable(ir, selectionBody[1])) {
       return genericAccess === "ANY" || genericAccess === "STANDARD";
@@ -180,10 +192,19 @@ function targetsForFieldSymbol(
       return expectedAccess === "ANY" || Boolean(expectedAccess && expectedAccess === actualAccess);
     }
     return candidate.type instanceof BasicTypes.TableType && candidate.type.toABAP() === type.toABAP();
-  });
+  };
 }
 
-function componentTargets(root: string, type: AbstractType): { name: string; source: string }[] | undefined {
+function targetsForFieldSymbol(
+  scope: ISpaghettiScopeNode,
+  statement: Statement,
+  ir: ReportIR,
+  targets: { name: string; source: string }[],
+): { name: string; source: string }[] {
+  return targets.filter(fieldSymbolAccepts(scope, statement, ir));
+}
+
+function componentTargets(root: string, type: AbstractType, limit = 512): { name: string; source: string }[] | undefined {
   const targets: { name: string; source: string }[] = [];
   const active = new Set<AbstractType>();
   let overflow = false;
@@ -197,7 +218,7 @@ function componentTargets(root: string, type: AbstractType): { name: string; sou
         targets.push({ name: `${path}[]`, source: `${path.toLowerCase()}[]` });
       }
       if (component.type instanceof BasicTypes.StructureType) visit(path, component.type, depth + 1);
-      if (targets.length > 512) overflow = true;
+      if (targets.length > limit) overflow = true;
     }
     active.delete(current);
   };
@@ -258,9 +279,16 @@ function expressionValue(
   return value;
 }
 
+// Declarations are not executed: a FORM's or method's data, VALUE included,
+// is created when it is called, not where the declaration stands. They do
+// not end the straight line of statements that ends in the ASSIGN.
+const TRANSPARENT_KINDS = new Set(["Comment", "FieldSymbol",
+  "Data", "DataBegin", "DataEnd", "Static", "StaticBegin", "StaticEnd",
+  "Constant", "ConstantBegin", "ConstantEnd", "Type", "TypeBegin", "TypeEnd", "IncludeType"]);
+
 function previousMeaningful(statements: Statement[], statement: Statement): Statement | undefined {
   const index = statements.indexOf(statement);
-  return index < 0 ? undefined : statements.slice(0, index).reverse().find((item) => item.kind !== "Comment");
+  return index < 0 ? undefined : statements.slice(0, index).reverse().find((item) => !TRANSPARENT_KINDS.has(item.kind));
 }
 
 function crossesControlFlow(statements: Statement[], from: Statement, to: Statement): boolean {
@@ -408,6 +436,10 @@ function stringValue(
   return values?.length === 1 ? values[0] : undefined;
 }
 
+// A name of a data object, not of one in another program, a class attribute
+// or the like, whose visibility the program scope cannot decide.
+const DATA_OBJECT_NAME = new RegExp(`^(${DYNAMIC_ROOT})(?:-${SIMPLE_NAME})*(?:\\[\\])?$`);
+
 /** Resolve only dynamic ASSIGN sources whose names and target scope are provable. */
 export function resolveDynamicAssigns(ir: ReportIR, programScope: ProgramScopeGetter): void {
   for (const statement of ir.statements ?? []) {
@@ -416,6 +448,10 @@ export function resolveDynamicAssigns(ir: ReportIR, programScope: ProgramScopeGe
     if (operand === undefined) continue;
     const scope = visibleScope(programScope, statement);
     if (!scope) continue;
+    // Where the check stopped, the scope lacks what follows; an ASSIGN that
+    // stays unresolved names it in its diagnostic.
+    const issue = programScope()?.issue;
+    if (issue) ir.typeAnalysisIssue = issue;
     const current = owner(ir, statement);
     const resolved = stringValue(ir, programScope, scope, current.statements, current.routine, statement, operand);
     const target = resolved === undefined ? undefined : resolveTarget(scope, resolved, ir);
@@ -455,12 +491,20 @@ export function resolveDynamicAssigns(ir: ReportIR, programScope: ProgramScopeGe
       }
     }
     // A name that is not statically bounded can still be translated safely
-    // when the ABAP scope provides a complete, manageable target set. A
-    // statically known but undeclared name must remain a diagnostic.
+    // when the ABAP scope provides a complete, manageable target set.
     if (!staticallyBound && !statement.dynamicAssignTargets) {
-      const candidates = visibleTargets(scope, ir);
-      const targets = candidates ? targetsForFieldSymbol(scope, statement, ir, candidates) : undefined;
+      const targets = visibleTargets(scope, ir, fieldSymbolAccepts(scope, statement, ir));
       if (targets?.length) statement.dynamicAssignTargets = targets;
+    }
+    // A statically known name of no data object visible here, such as a
+    // selection field of another report or a local of another FORM: ABAP's
+    // ASSIGN fails, sy-subrc 4, the field symbol keeps its binding. Only
+    // where the syntax check ran through the whole program, as a scope it cut
+    // short lacks names that are declared.
+    const name = resolved?.trim().toUpperCase();
+    const root = name === undefined ? undefined : DATA_OBJECT_NAME.exec(name)?.[1];
+    if (!issue && root && !target && !statement.dynamicAssignTargets && !variableType(scope, root)) {
+      statement.dynamicAssignTargets = [];
     }
   }
 }

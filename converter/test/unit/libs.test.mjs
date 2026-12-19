@@ -5,7 +5,7 @@ import fs from "node:fs/promises";
 import { existsSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { discoverPrograms, loadTranspileConfig } from "../../build/src/config.js";
 import { convertConfiguredPrograms } from "../../build/src/batch.js";
 import { loadLibraries } from "../../build/src/libs.js";
@@ -41,6 +41,7 @@ async function project(libs, extraFiles = {}) {
 async function convertWithLibraries(config) {
   const libraries = loadLibraries(config);
   config.libraryFolders = libraries.folders;
+  config.libraryFiles = libraries.files;
   try {
     return { libraries, summary: await convertConfiguredPrograms({ config, write: false }) };
   } finally {
@@ -134,4 +135,136 @@ test("clones a lib url, resolves its includes, and removes the clone afterwards"
 test("discovery ignores lib folders", async () => {
   const { config } = await project([{ folder: "deps/lib" }], { "deps/lib/src/zlib_report.prog.abap": "REPORT zlib_report.\n" });
   assert.deepEqual((await discoverPrograms(config)).map((item) => item.programName), ["ZMAIN"]);
+});
+
+// GGCONV-REG-056: a lib of type pools, classes or dictionary objects holds no
+// include, so none of its files reached the type analysis, and a dynamic
+// ASSIGN through data typed by them was reported as GGCONV-E515.
+const TYPE_POOL = [
+  "TYPE-POOL zgg01.",
+  "TYPES: BEGIN OF zgg01_column,",
+  "         fieldname  TYPE c LENGTH 30,",
+  "         text_short TYPE c LENGTH 10,",
+  "         text_long  TYPE c LENGTH 40,",
+  "       END OF zgg01_column.",
+].join("\n");
+const TYPE_POOL_REPORT = [
+  "REPORT zgg_r1.",
+  "TYPE-POOLS zgg01.",
+  "START-OF-SELECTION.",
+  "  PERFORM header_text.",
+  "FORM header_text.",
+  "  STATICS ls_col TYPE zgg01_column.",
+  "  DATA lv_name TYPE c LENGTH 40.",
+  "  DATA lv_component TYPE string.",
+  "  FIELD-SYMBOLS <lv_text>.",
+  "  ls_col-text_short = 'Qty'.",
+  "  lv_name = 'LS_COL-TEXT_LONG'.",
+  "  ASSIGN (lv_name) TO <lv_text>.",
+  "  IF <lv_text> IS INITIAL.",
+  "    lv_name = 'LS_COL-TEXT_SHORT'.",
+  "    ASSIGN (lv_name) TO <lv_text>.",
+  "  ENDIF.",
+  "  WRITE / <lv_text>.",
+  "  lv_component = to_upper( 'fieldname' ).",
+  "  lv_name = 'LS_COL-' && lv_component.",
+  "  ASSIGN (lv_name) TO <lv_text>.",
+  "ENDFORM.",
+].join("\n");
+
+test("the CLI types a report's data by a type pool from a lib without includes", async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "ggconv-libs-cli-"));
+  await writeFiles(root, {
+    "abap_transpile.json": JSON.stringify({ ...BASE, converter: { input_folder: ["src"], output_folder: "generated" }, libs: [{ folder: "/lib" }] }),
+    "lib/src/zgg01.type.abap": TYPE_POOL,
+    "src/zgg_r1.prog.abap": TYPE_POOL_REPORT,
+  });
+  const cli = fileURLToPath(new URL("../../build/bin/convert.js", import.meta.url));
+  execFileSync(process.execPath, [cli, "--config", "abap_transpile.json"], { cwd: root, stdio: ["ignore", "pipe", "pipe"] });
+  const generated = await fs.readFile(path.join(root, "generated", "zcl_gg_r1.clas.abap"), "utf8");
+  // Only the type pool's structure gives the components to dispatch over.
+  assert.match(generated, /WHEN 'LS_COL-FIELDNAME'\.\s*ASSIGN ls_col-fieldname TO <lv_text>\.[\s\S]*WHEN 'LS_COL-TEXT_LONG'\.[\s\S]*WHEN OTHERS\./);
+  assert.match(generated, /lv_name = 'LS_COL-TEXT_LONG'\.\s*ASSIGN ls_col-text_long TO <lv_text>\.\s*sy-subrc = 0\.\s*IF <lv_text> IS INITIAL\.\s*lv_name = 'LS_COL-TEXT_SHORT'\.\s*ASSIGN ls_col-text_short TO <lv_text>\.\s*sy-subrc = 0\.\s*ENDIF\./);
+});
+
+const INHERITING_REPORT = [
+  "REPORT zgg_r2.",
+  "CLASS lcx_error DEFINITION INHERITING FROM zcl_gg_base.",
+  "ENDCLASS.",
+  "CLASS lcl_app DEFINITION.",
+  "  PUBLIC SECTION.",
+  "    TYPES: BEGIN OF ty_sel,",
+  "             p_flag TYPE c LENGTH 1,",
+  "             p_name TYPE c LENGTH 20,",
+  "           END OF ty_sel.",
+  "    TYPES: BEGIN OF ty_param,",
+  "             selname TYPE c LENGTH 8,",
+  "             low     TYPE c LENGTH 45,",
+  "           END OF ty_param.",
+  "    METHODS run.",
+  "  PROTECTED SECTION.",
+  "    DATA gs_sel TYPE ty_sel.",
+  "ENDCLASS.",
+  "CLASS lcl_app IMPLEMENTATION.",
+  "  METHOD run.",
+  "    DATA lt_params TYPE STANDARD TABLE OF ty_param WITH DEFAULT KEY.",
+  "    APPEND VALUE #( selname = 'P_FLAG' low = 'X' ) TO lt_params.",
+  "    LOOP AT lt_params INTO DATA(ls_param).",
+  "      DATA lv_field TYPE string.",
+  "      FIELD-SYMBOLS <lv_field> TYPE any.",
+  "      lv_field = 'gs_sel-' && ls_param-selname.",
+  "      ASSIGN (lv_field) TO <lv_field>.",
+  "      IF sy-subrc = 0.",
+  "        <lv_field> = ls_param-low.",
+  "      ENDIF.",
+  "    ENDLOOP.",
+  "    WRITE / gs_sel-p_flag.",
+  "  ENDMETHOD.",
+  "ENDCLASS.",
+  "START-OF-SELECTION.",
+  "  NEW lcl_app( )->run( ).",
+].join("\n");
+const globalClass = (name, superclass) => [
+  `CLASS ${name} DEFINITION PUBLIC${superclass ? ` INHERITING FROM ${superclass}` : ""} CREATE PUBLIC.`,
+  "  PUBLIC SECTION.",
+  "ENDCLASS.",
+  `CLASS ${name} IMPLEMENTATION.`,
+  "ENDCLASS.",
+].join("\n");
+
+test("a local class inheriting from a global one, whose superclass is in a lib, keeps the rest of the program typed", async () => {
+  const files = {
+    "src/zgg_r2.prog.abap": INHERITING_REPORT,
+    "src/zcl_gg_base.clas.abap": globalClass("zcl_gg_base", "zcl_gg_root"),
+  };
+  const { config } = await project([{ folder: "deps/lib" }], {
+    ...files,
+    "src/zmain.prog.abap": MAIN.replace("INCLUDE zlib_inc.\n", ""),
+    "deps/lib/src/zcl_gg_root.clas.abap": globalClass("zcl_gg_root"),
+  });
+  const { libraries, summary } = await convertWithLibraries(config);
+  assert.deepEqual(libraries.folders, [], "the lib holds no include");
+  const program = summary.programs.find((item) => item.programName === "ZGG_R2");
+  assert.deepEqual(program.diagnostics.filter((item) => item.severity === "error"), []);
+  const { result } = summary.results.find((item) => item.program.programName === "ZGG_R2");
+  const sources = [result.classSource, ...(result.helperSources ?? []).map((item) => item.source)].join("\n");
+  assert.match(sources, /DATA\(lv_ggconv_asgn_1\) = to_upper\( lv_field \)\.\s*CASE lv_ggconv_asgn_1\.\s*WHEN 'GS_SEL-P_FLAG'\.\s*ASSIGN gs_sel-p_flag TO <lv_field>\.\s*sy-subrc = 0\.\s*WHEN 'GS_SEL-P_NAME'\.\s*ASSIGN gs_sel-p_name TO <lv_field>\.\s*sy-subrc = 0\.\s*WHEN OTHERS\.\s*sy-subrc = 4\.\s*ENDCASE\./);
+
+  // Without the lib, the superclass chain is incomplete: the diagnostic names
+  // where the type analysis stopped.
+  const alone = await project([], { ...files, "src/zmain.prog.abap": MAIN.replace("INCLUDE zlib_inc.\n", "") });
+  const unresolved = (await convertConfiguredPrograms({ config: alone.config, write: false })).programs
+    .find((item) => item.programName === "ZGG_R2").diagnostics.find((item) => item.code === "GGCONV-E515");
+  assert.match(unresolved?.message ?? "", /type analysis of the program stopped at .*zgg_r2\.prog\.abap:2: Super class "zcl_gg_base" not found/);
+});
+
+test("a class in a lib without includes takes its name from a converted report", async () => {
+  const { config } = await project([{ folder: "deps/lib" }], {
+    "src/zmain.prog.abap": MAIN.replace("INCLUDE zlib_inc.\n", ""),
+    "deps/lib/src/zcl_main.clas.abap": "CLASS zcl_main DEFINITION PUBLIC CREATE PUBLIC.\nENDCLASS.\nCLASS zcl_main IMPLEMENTATION.\nENDCLASS.\n",
+  });
+  const { summary } = await convertWithLibraries(config);
+  const program = summary.programs.find((item) => item.programName === "ZMAIN");
+  assert.notEqual(program.targetClass, "ZCL_MAIN");
+  assert.ok(program.diagnostics.some((item) => item.code === "GGCONV-W106" && /deps\/lib\/src\/zcl_main\.clas\.abap/.test(item.message)));
 });

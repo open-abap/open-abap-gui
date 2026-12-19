@@ -161,6 +161,7 @@ try {
   process.exit(2);
 }
 config.libraryFolders = libraries.folders;
+config.libraryFiles = libraries.files;
 
 // One line on stderr, rewritten per program. Only on a terminal: piped or
 // captured stderr (CI logs, tests) would get every frame as a separate line.
