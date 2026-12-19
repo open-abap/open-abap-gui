@@ -945,6 +945,7 @@ function methodContext(ir: ReportIR, event: string, {parameters = [], statements
         .find((definition) => !definition?.isStatic && definition?.name.toUpperCase() === "CONSTRUCTOR");
       return constructor?.importing.length ? [[String(localClass.name ?? "").toUpperCase(), constructor.importing[0].toUpperCase()]] : [];
     })),
+    localClassUnbridged: localExceptionClasses(ir),
     localClassRenames: Object.fromEntries(Object.entries(ir.localClassRenames ?? {})
       .map(([name, value]) => [String(name).toUpperCase(), String(value).toLowerCase()])),
     controlObjectTypes: controlObjectTypes(ir.declarations ?? [], ir.localClasses ?? [], {
@@ -2425,6 +2426,32 @@ function contextMenuMethod(ir: ReportIR): GeneratedMethod | undefined {
   return method("zif_gg_context_menu_v1~get_context_menu", body);
 }
 
+// The class a local class inherits from, as written in its definition.
+function localSuperClass(localClass: LocalClass): string | undefined {
+  const ast = statementAst((localClass.definitionHeader ?? "").trim());
+  const parent = ast?.find(Expressions.SuperClassName);
+  return parent ? ast!.source(parent).toUpperCase() : undefined;
+}
+
+// The local exception classes: those inheriting from an exception class, by
+// the naming convention CX_, ZCX_, LCX_ or /NS/CX_, or from another local
+// exception class. They keep their own constructor, which RAISE EXCEPTION
+// and the superclass's constructor need, so they get no owner and session.
+export function localExceptionClasses(ir: ReportIR): Set<string> {
+  const classes = new Map((ir.localClasses ?? []).map((localClass) => [String(localClass.name ?? "").toUpperCase(), localClass]));
+  const result = new Set<string>();
+  const isException = (name: string, visited: Set<string>): boolean => {
+    if (visited.has(name)) return false;
+    visited.add(name);
+    const local = classes.get(name);
+    if (!local) return /^(\/[^/]+\/)?[A-Z]?CX_/.test(name);
+    const parent = localSuperClass(local);
+    return parent !== undefined && isException(parent, visited);
+  };
+  for (const name of classes.keys()) if (isException(name, new Set())) result.add(name);
+  return result;
+}
+
 function helperDefinitionHeader(localClass: LocalClass, generatedName: string, ir: ReportIR): string {
   const raw = localClass.definitionHeader ?? `CLASS ${localClass.name} DEFINITION.`;
   // The additions after DEFINITION; the helper class is PUBLIC itself.
@@ -2447,7 +2474,10 @@ function helperDefinitionHeader(localClass: LocalClass, generatedName: string, i
   const friends = (friendsNode?.findDirectExpressions(Expressions.ClassName) ?? [])
     .map((node) => renames[node.concatTokens().toUpperCase()] ?? node.concatTokens().toLowerCase());
   const friendAddition = friends.length ? ` GLOBAL FRIENDS ${friends.join(" ")}` : "";
-  return `CLASS ${generatedName.toLowerCase()} DEFINITION PUBLIC${rest ? ` ${renameIdentifiers(rest, allRenames(ir))}` : ""}${friendAddition}.`;
+  // The additions alone do not parse, so a superclass that is a local class
+  // is renamed within a whole statement.
+  const renamed = rest ? renameIdentifiers(`CLASS ggconv DEFINITION ${rest}.`, allRenames(ir)).replace(/^CLASS ggconv DEFINITION /, "").replace(/\.$/, "") : "";
+  return `CLASS ${generatedName.toLowerCase()} DEFINITION PUBLIC${renamed ? ` ${renamed}` : ""}${friendAddition}.`;
 }
 
 // A static event handler is called by the event, which passes only the event's
@@ -2712,14 +2742,19 @@ function helperSource(ir: ReportIR, options: ClassOptions, localClass: LocalClas
   // One parameter per line with aligned types, as the lint rules ask.
   const ownerSessionParameters = `io_owner   TYPE REF TO ${ir.targetClassName!.toLowerCase()}\n        io_session TYPE REF TO zif_gg_session_v1`;
   const originalConstructor = (localClass.methods ?? []).find((localMethod) => localMethod.name?.toUpperCase() === "CONSTRUCTOR");
+  // An exception class keeps its own constructor, or inherits its
+  // superclass's, unchanged: no owner or session is passed to it.
+  const bridged = !localExceptionClasses(ir).has(String(localClass.name ?? "").toUpperCase());
   const constructorSignature = originalConstructor?.definition?.text
     ? withImportingParameters(rename(originalConstructor.definition.text), ownerSessionParameters)
     : `METHODS constructor\n      IMPORTING\n        ${ownerSessionParameters}.`;
   const eventHandlers = staticEventHandlerNames(localClass);
   const bridge = [
-    `    ${constructorSignature}`,
-    `    DATA mo_owner TYPE REF TO ${ir.targetClassName!.toLowerCase()}.`,
-    "    DATA mo_session TYPE REF TO zif_gg_session_v1.",
+    ...(bridged ? [
+      `    ${constructorSignature}`,
+      `    DATA mo_owner TYPE REF TO ${ir.targetClassName!.toLowerCase()}.`,
+      "    DATA mo_session TYPE REF TO zif_gg_session_v1.",
+    ] : []),
     ...(eventHandlers.size ? [
       `    CLASS-DATA go_owner TYPE REF TO ${ir.targetClassName!.toLowerCase()}.`,
       "    CLASS-DATA go_session TYPE REF TO zif_gg_session_v1.",
@@ -2732,40 +2767,38 @@ function helperSource(ir: ReportIR, options: ClassOptions, localClass: LocalClas
     (localClass.definition ?? [])
       .filter((statement) => {
         const definition = statement.kind === "MethodDef" ? methodDefinition(statement.text) : undefined;
-        return !(definition && !definition.isStatic && definition.name.toUpperCase() === "CONSTRUCTOR");
+        return !(bridged && definition && !definition.isStatic && definition.name.toUpperCase() === "CONSTRUCTOR");
       })
       .map((statement) => {
         const text = rename(statement.text);
         const definition = methodDefinition(text);
-        const bridged = Boolean(definition?.isStatic && !definition.isEventHandler && !mentions(text, "IO_OWNER"));
-        return { ...statement, text: bridged ? withImportingParameters(text, ownerSessionParameters) : text };
+        const staticBridge = Boolean(definition?.isStatic && !definition.isEventHandler && !mentions(text, "IO_OWNER"));
+        return { ...statement, text: staticBridge ? withImportingParameters(text, ownerSessionParameters) : text };
       }),
     (text) => text,
   // PUBLIC SECTION . is the same statement; it is written PUBLIC SECTION., so
   // the bridge goes into the program's own public section.
   ).map((line) => line.replace(/^(\s*)(PUBLIC|PROTECTED|PRIVATE)\s+SECTION\s*\.\s*$/i, (_, space, visibility) => `${space}${visibility.toUpperCase()} SECTION.`));
   const publicSection = definitionWithStaticBridges.findIndex((line) => /^\s*PUBLIC SECTION\.$/i.test(line));
-  const definitionBody = publicSection >= 0
+  const definitionBody = !bridge.length ? definitionWithStaticBridges : publicSection >= 0
     ? [...definitionWithStaticBridges.slice(0, publicSection + 1), ...bridge, ...definitionWithStaticBridges.slice(publicSection + 1)]
     : ["  PUBLIC SECTION.", ...bridge, ...definitionWithStaticBridges];
   const definition = [
     helperDefinitionHeader(localClass, generatedName, ir),
-    "",
-    ...definitionBody,
-    "",
+    ...(definitionBody.length ? ["", ...definitionBody, ""] : []),
     "ENDCLASS.",
     "",
     `CLASS ${generatedName.toLowerCase()} IMPLEMENTATION.`,
     "",
   ];
   const implementations = [
-    method("constructor", [
+    ...(bridged ? [method("constructor", [
       "mo_owner = io_owner.",
       "mo_session = io_session.",
       ...(originalConstructor ? helperMethodBody(ir, localClass, originalConstructor) : []),
-    ]),
+    ])] : []),
     ...(localClass.methods ?? [])
-    .filter((localMethod) => localMethod.statement && localMethod.name?.toUpperCase() !== "CONSTRUCTOR")
+    .filter((localMethod) => localMethod.statement && (!bridged || localMethod.name?.toUpperCase() !== "CONSTRUCTOR"))
     .map((localMethod) => method(localMethod.name.toLowerCase(), helperMethodBody(ir, localClass, localMethod))),
   ];
   return `${header({ className: generatedName, ir })}${definition.join("\n")}${implementations.join("\n")}ENDCLASS.\n`.replace(/\r?\n/g, "\n");

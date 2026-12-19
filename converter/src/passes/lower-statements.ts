@@ -61,6 +61,9 @@ export interface LoweringContext {
   localClassStaticParameters?: Record<string, Record<string, string>>;
   // The first IMPORTING parameter of each local class's constructor.
   localClassConstructorParameters?: Record<string, string>;
+  // Local classes whose constructor takes no owner and session: exception
+  // classes, see localExceptionClasses in emit/class-source.ts.
+  localClassUnbridged?: Set<string>;
   localClassRenames?: Record<string, string>;
   controlObjectTypes?: Record<string, string>;
   safeFieldSymbols?: string[];
@@ -1403,7 +1406,8 @@ function bridgeLocalStaticCalls(statement: Statement, context: LoweringContext):
 // unnamed argument gets the name of the constructor's first IMPORTING
 // parameter, as it is no longer the only one.
 function bridgeLocalConstructors(statement: Statement, context: LoweringContext): Statement {
-  const localClasses = new Set(Object.keys(context.localClassRenames ?? {}).map((name) => name.toUpperCase()));
+  const localClasses = new Set(Object.keys(context.localClassRenames ?? {}).map((name) => name.toUpperCase())
+    .filter((name) => !context.localClassUnbridged?.has(name)));
   const ast = localClasses.size ? statementAst(statement.text) : undefined;
   if (!ast) return statement;
   const owner = context.localClassOwner ?? "me";
@@ -1546,7 +1550,8 @@ function lowerSingleStatement(statement: Statement, context: LoweringContext): s
         const end = ast.end(created.targetToken!);
         lowered = `${lowered.slice(0, end)} TYPE ${resolvedTargetType.toLowerCase()}${lowered.slice(end)}`;
       }
-      if (objectType?.startsWith("LOCAL:") && context.localClassOwner) {
+      if (objectType?.startsWith("LOCAL:") && context.localClassOwner
+          && !context.localClassUnbridged?.has(objectType.slice("LOCAL:".length))) {
         const owner = context.localClassOwner;
         const session = context.sessionVariable ?? "io_session";
         const constructor = `io_owner = ${owner} io_session = ${session}`;

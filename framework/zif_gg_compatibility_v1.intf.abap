@@ -162,8 +162,8 @@ INTERFACE zif_gg_compatibility_v1 PUBLIC.
 
   METHODS popup_to_select_month
     IMPORTING is_request        TYPE ty_month_request
-    CHANGING  cv_return_code    TYPE any
-              cv_selected_month TYPE any.
+    CHANGING  cv_return_code    TYPE any OPTIONAL
+              cv_selected_month TYPE any OPTIONAL.
 
   METHODS f4_table_value_request
     IMPORTING is_request    TYPE ty_f4_request
@@ -190,11 +190,11 @@ INTERFACE zif_gg_compatibility_v1 PUBLIC.
 
   METHODS alv_fieldcatalog_merge
     IMPORTING is_request  TYPE ty_alv_request
-    CHANGING  ct_fieldcat TYPE STANDARD TABLE.
+    CHANGING  ct_fieldcat TYPE STANDARD TABLE OPTIONAL.
 
   METHODS alv_display
     IMPORTING is_request TYPE ty_alv_request
-    CHANGING  ct_outtab  TYPE STANDARD TABLE.
+    CHANGING  ct_outtab  TYPE STANDARD TABLE OPTIONAL.
 
   METHODS alv_display_hierseq
     IMPORTING is_request TYPE ty_alv_request
@@ -206,28 +206,28 @@ INTERFACE zif_gg_compatibility_v1 PUBLIC.
 
   METHODS alv_block_append
     IMPORTING is_request TYPE ty_alv_request
-    CHANGING  ct_outtab  TYPE STANDARD TABLE.
+    CHANGING  ct_outtab  TYPE STANDARD TABLE OPTIONAL.
 
   METHODS alv_block_display
     IMPORTING is_request TYPE ty_alv_request.
 
   METHODS alv_popup_to_select
     IMPORTING is_request  TYPE ty_alv_request
-    CHANGING  ct_outtab   TYPE STANDARD TABLE
-              cs_selfield TYPE any
-              cv_exit     TYPE any.
+    CHANGING  ct_outtab   TYPE STANDARD TABLE OPTIONAL
+              cs_selfield TYPE any OPTIONAL
+              cv_exit     TYPE any OPTIONAL.
 
   METHODS alv_events_get
     IMPORTING is_request TYPE ty_alv_request
-    CHANGING  ct_events  TYPE STANDARD TABLE.
+    CHANGING  ct_events  TYPE STANDARD TABLE OPTIONAL.
 
   METHODS alv_variant_f4
     IMPORTING is_request TYPE ty_variant_request
-    CHANGING  cs_variant TYPE disvariant
-              cv_exit    TYPE any.
+    CHANGING  cs_variant TYPE disvariant OPTIONAL
+              cv_exit    TYPE any OPTIONAL.
 
   METHODS alv_commentary_write
-    CHANGING ct_list_commentary TYPE STANDARD TABLE.
+    CHANGING ct_list_commentary TYPE STANDARD TABLE OPTIONAL.
 
   METHODS select_options_restrict
     IMPORTING is_restriction TYPE sscr_restrict.

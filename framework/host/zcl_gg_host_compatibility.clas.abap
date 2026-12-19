@@ -288,18 +288,28 @@ CLASS zcl_gg_host_compatibility IMPLEMENTATION.
     DATA lv_month TYPE string.
 
     IF mv_popup_interactive = abap_false.
-      CLEAR cv_return_code.
-      cv_selected_month = is_request-actual_month.
+      IF cv_return_code IS SUPPLIED.
+        CLEAR cv_return_code.
+      ENDIF.
+      IF cv_selected_month IS SUPPLIED.
+        cv_selected_month = is_request-actual_month.
+      ENDIF.
       RETURN.
     ENDIF.
     SPLIT mv_popup_action AT ':' INTO lv_action lv_month.
     IF lv_action = 'MONTH'.
       IF lv_month = 'CANCEL'.
-        cv_return_code = 1.
+        IF cv_return_code IS SUPPLIED.
+          cv_return_code = 1.
+        ENDIF.
         sy-subrc = 1.
       ELSE.
-        CLEAR cv_return_code.
-        cv_selected_month = is_request-actual_month.
+        IF cv_return_code IS SUPPLIED.
+          CLEAR cv_return_code.
+        ENDIF.
+        IF cv_selected_month IS SUPPLIED.
+          cv_selected_month = is_request-actual_month.
+        ENDIF.
         sy-subrc = 0.
       ENDIF.
       RETURN.
@@ -501,7 +511,7 @@ CLASS zcl_gg_host_compatibility IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD zif_gg_compatibility_v1~alv_fieldcatalog_merge.
-    IF ct_fieldcat IS INITIAL.
+    IF ct_fieldcat IS SUPPLIED AND ct_fieldcat IS INITIAL.
       APPEND INITIAL LINE TO ct_fieldcat ASSIGNING FIELD-SYMBOL(<ls_fieldcat>).
       ASSIGN COMPONENT 'FIELDNAME' OF STRUCTURE <ls_fieldcat> TO FIELD-SYMBOL(<lv_fieldname>).
       IF sy-subrc = 0.
@@ -532,13 +542,25 @@ CLASS zcl_gg_host_compatibility IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD zif_gg_compatibility_v1~alv_display.
-    render_classic_table(
-      EXPORTING
-        is_request = is_request
-      IMPORTING
-        ev_html    = DATA(lv_html)
-      CHANGING
-        ct_outtab  = ct_outtab ).
+    DATA lv_html TYPE string.
+    DATA lt_empty TYPE string_table.
+    IF ct_outtab IS SUPPLIED.
+      render_classic_table(
+        EXPORTING
+          is_request = is_request
+        IMPORTING
+          ev_html    = lv_html
+        CHANGING
+          ct_outtab  = ct_outtab ).
+    ELSE.
+      render_classic_table(
+        EXPORTING
+          is_request = is_request
+        IMPORTING
+          ev_html    = lv_html
+        CHANGING
+          ct_outtab  = lt_empty ).
+    ENDIF.
     zcl_gg_gui_runtime=>set_external_html(
       |<section class="gg-classic-alv" aria-label="Classic ALV" data-list-type="{ is_request-list_type }"><header><h2>|
       && |{ zcl_gg_gui_runtime=>escape_html( COND string( WHEN is_request-grid_title IS INITIAL THEN is_request-title ELSE is_request-grid_title ) ) }</h2><p>Classic function-module ALV routed through the semantic |
@@ -573,13 +595,25 @@ CLASS zcl_gg_host_compatibility IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD zif_gg_compatibility_v1~alv_block_append.
-    render_classic_table(
-      EXPORTING
-        is_request = is_request
-      IMPORTING
-        ev_html    = DATA(lv_html)
-      CHANGING
-        ct_outtab  = ct_outtab ).
+    DATA lv_html TYPE string.
+    DATA lt_empty TYPE string_table.
+    IF ct_outtab IS SUPPLIED.
+      render_classic_table(
+        EXPORTING
+          is_request = is_request
+        IMPORTING
+          ev_html    = lv_html
+        CHANGING
+          ct_outtab  = ct_outtab ).
+    ELSE.
+      render_classic_table(
+        EXPORTING
+          is_request = is_request
+        IMPORTING
+          ev_html    = lv_html
+        CHANGING
+          ct_outtab  = lt_empty ).
+    ENDIF.
     APPEND |<section class="gg-classic-alv-block" aria-label="Classic ALV block { lines( mt_classic_blocks ) + 1 }"><h2>{ zcl_gg_gui_runtime=>escape_html( is_request-title ) }</h2>{ lv_html }|
            && |</section>| TO mt_classic_blocks.
     sy-subrc = 0.
@@ -602,19 +636,22 @@ CLASS zcl_gg_host_compatibility IMPLEMENTATION.
     IF mv_popup_interactive = abap_true.
       SPLIT mv_popup_action AT ':' INTO lv_action lv_choice.
       IF lv_action = 'ALV'.
-        IF lv_choice IS INITIAL OR lv_choice CN '0123456789'.
+        IF cv_exit IS SUPPLIED.
           CLEAR cv_exit.
+        ENDIF.
+        IF lv_choice IS INITIAL OR lv_choice CN '0123456789'.
           sy-subrc = 4.
         ELSE.
-          ASSIGN COMPONENT 'TABINDEX' OF STRUCTURE cs_selfield TO FIELD-SYMBOL(<lv_tabindex>).
-          IF sy-subrc = 0.
-            <lv_tabindex> = CONV i( lv_choice ).
+          IF cs_selfield IS SUPPLIED.
+            ASSIGN COMPONENT 'TABINDEX' OF STRUCTURE cs_selfield TO FIELD-SYMBOL(<lv_tabindex>).
+            IF sy-subrc = 0.
+              <lv_tabindex> = CONV i( lv_choice ).
+            ENDIF.
+            ASSIGN COMPONENT 'SEL_TABIX' OF STRUCTURE cs_selfield TO FIELD-SYMBOL(<lv_sel_tabix>).
+            IF sy-subrc = 0.
+              <lv_sel_tabix> = CONV i( lv_choice ).
+            ENDIF.
           ENDIF.
-          ASSIGN COMPONENT 'SEL_TABIX' OF STRUCTURE cs_selfield TO FIELD-SYMBOL(<lv_sel_tabix>).
-          IF sy-subrc = 0.
-            <lv_sel_tabix> = CONV i( lv_choice ).
-          ENDIF.
-          CLEAR cv_exit.
           sy-subrc = 0.
         ENDIF.
         RETURN.
@@ -623,10 +660,12 @@ CLASS zcl_gg_host_compatibility IMPLEMENTATION.
     CLEAR ms_popup.
     ms_popup-kind = 'ALV_SELECT'.
     ms_popup-title = COND string( WHEN is_request-title IS INITIAL THEN 'Select ALV row' ELSE is_request-title ).
-    LOOP AT ct_outtab ASSIGNING FIELD-SYMBOL(<ls_row>).
-      APPEND |Row { sy-tabix }| TO ms_popup-table_values.
-      APPEND VALUE #( value = |{ sy-tabix }| text = |Select row { sy-tabix }| ) TO ms_popup-buttons.
-    ENDLOOP.
+    IF ct_outtab IS SUPPLIED.
+      LOOP AT ct_outtab ASSIGNING FIELD-SYMBOL(<ls_row>).
+        APPEND |Row { sy-tabix }| TO ms_popup-table_values.
+        APPEND VALUE #( value = |{ sy-tabix }| text = |Select row { sy-tabix }| ) TO ms_popup-buttons.
+      ENDLOOP.
+    ENDIF.
     APPEND VALUE #( value = '0' text = 'Cancel' ) TO ms_popup-buttons.
     RAISE EXCEPTION TYPE zcx_gg_control_flow EXPORTING
       iv_kind      = zcx_gg_control_flow=>kind_popup
@@ -634,6 +673,10 @@ CLASS zcl_gg_host_compatibility IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD zif_gg_compatibility_v1~alv_events_get.
+    IF ct_events IS NOT SUPPLIED.
+      sy-subrc = 0.
+      RETURN.
+    ENDIF.
     append_classic_event( EXPORTING iv_name = 'PF_STATUS_SET' CHANGING ct_events = ct_events ).
     append_classic_event( EXPORTING iv_name = 'USER_COMMAND' CHANGING ct_events = ct_events ).
     append_classic_event( EXPORTING iv_name = 'TOP_OF_PAGE' CHANGING ct_events = ct_events ).
@@ -642,23 +685,31 @@ CLASS zcl_gg_host_compatibility IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD zif_gg_compatibility_v1~alv_variant_f4.
-    ASSIGN COMPONENT 'REPORT' OF STRUCTURE cs_variant TO FIELD-SYMBOL(<lv_report>).
-    IF sy-subrc = 0 AND <lv_report> IS INITIAL.
-      <lv_report> = is_request-report.
+    IF cs_variant IS SUPPLIED.
+      ASSIGN COMPONENT 'REPORT' OF STRUCTURE cs_variant TO FIELD-SYMBOL(<lv_report>).
+      IF sy-subrc = 0 AND <lv_report> IS INITIAL.
+        <lv_report> = is_request-report.
+      ENDIF.
+      ASSIGN COMPONENT 'VARIANT' OF STRUCTURE cs_variant TO FIELD-SYMBOL(<lv_variant>).
+      IF sy-subrc = 0.
+        <lv_variant> = 'DEFAULT'.
+      ENDIF.
+      ASSIGN COMPONENT 'USERNAME' OF STRUCTURE cs_variant TO FIELD-SYMBOL(<lv_username>).
+      IF sy-subrc = 0.
+        <lv_username> = 'GG_BROWSER'.
+      ENDIF.
     ENDIF.
-    ASSIGN COMPONENT 'VARIANT' OF STRUCTURE cs_variant TO FIELD-SYMBOL(<lv_variant>).
-    IF sy-subrc = 0.
-      <lv_variant> = 'DEFAULT'.
+    IF cv_exit IS SUPPLIED.
+      CLEAR cv_exit.
     ENDIF.
-    ASSIGN COMPONENT 'USERNAME' OF STRUCTURE cs_variant TO FIELD-SYMBOL(<lv_username>).
-    IF sy-subrc = 0.
-      <lv_username> = 'GG_BROWSER'.
-    ENDIF.
-    CLEAR cv_exit.
     sy-subrc = 0.
   ENDMETHOD.
 
   METHOD zif_gg_compatibility_v1~alv_commentary_write.
+    IF ct_list_commentary IS NOT SUPPLIED.
+      sy-subrc = 0.
+      RETURN.
+    ENDIF.
     APPEND INITIAL LINE TO ct_list_commentary ASSIGNING FIELD-SYMBOL(<ls_commentary>).
     ASSIGN COMPONENT 'TYP' OF STRUCTURE <ls_commentary> TO FIELD-SYMBOL(<lv_type>).
     IF sy-subrc = 0.
