@@ -68,7 +68,8 @@ const POPUP = [
   "      OTHERS        = 2.",
 ];
 
-// The scaffold has no CX_ROOT; a stand-in is enough for the syntax check.
+// The scaffold may have no CX_ROOT; stand-ins are enough for the syntax
+// check. RAISING takes only subclasses of CX_STATIC_CHECK or CX_DYNAMIC_CHECK.
 const ROOT = [
   "CLASS cx_root DEFINITION PUBLIC ABSTRACT CREATE PUBLIC.",
   "ENDCLASS.",
@@ -76,9 +77,16 @@ const ROOT = [
   "ENDCLASS.",
 ].join("\n");
 
+const STATIC_CHECK = [
+  "CLASS cx_static_check DEFINITION PUBLIC ABSTRACT INHERITING FROM cx_root CREATE PUBLIC.",
+  "ENDCLASS.",
+  "CLASS cx_static_check IMPLEMENTATION.",
+  "ENDCLASS.",
+].join("\n");
+
 // The global exception class the local ones inherit from.
 const BASE = [
-  "CLASS zcx_lx_base DEFINITION PUBLIC INHERITING FROM cx_root CREATE PUBLIC.",
+  "CLASS zcx_lx_base DEFINITION PUBLIC INHERITING FROM cx_static_check CREATE PUBLIC.",
   "  PUBLIC SECTION.",
   "    METHODS constructor IMPORTING textid TYPE scx_t100key OPTIONAL msgid TYPE symsgid OPTIONAL msgno TYPE symsgno OPTIONAL.",
   "ENDCLASS.",
@@ -132,6 +140,7 @@ test("generated exception helpers and the ALV popup pass the abaplint syntax che
   const registry = await scaffoldRegistry();
   const generated = results.flatMap(generatedClasses);
   if (!registry.getObject("CLAS", "CX_ROOT")) registry.addFile(new MemoryFile("cx_root.clas.abap", ROOT));
+  if (!registry.getObject("CLAS", "CX_STATIC_CHECK")) registry.addFile(new MemoryFile("cx_static_check.clas.abap", STATIC_CHECK));
   registry.addFile(new MemoryFile("zcx_lx_base.clas.abap", BASE));
   for (const item of generated) registry.addFile(new MemoryFile(`${item.name}.clas.abap`, item.source));
   registry.parse();
