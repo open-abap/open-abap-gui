@@ -5,7 +5,7 @@ import { LOWERING_RULES, classicWriteFormatSupported, dynamicWriteOperand, isMet
 import { isAmbiguousScreenRoutine, unmappedScreenComponents } from "./passes/screen-states.js";
 import { Expressions } from "@abaplint/core";
 import { leadingWords, statementAst } from "./abap/ast.js";
-import { bindsStatically, declaredFieldSymbols, dynamicAssignOperand, fieldSymbolsIn, performedForm } from "./abap/statements.js";
+import { assignTarget, bindsStatically, declaredFieldSymbols, dynamicAssignOperand, fieldSymbolsIn, performedForm } from "./abap/statements.js";
 import type { Diagnostic, ReportIR, Statement } from "./types.js";
 import { LOOP_BLOCKS } from "./passes/blocks.js";
 import { isSuspendingStatement } from "./passes/lower-continuations.js";
@@ -77,6 +77,30 @@ export function scanCapabilities(ir: ReportIR, statements: Statement[], { mode =
   for (const duplicate of ir.duplicateEvents ?? []) {
     addStatementDiagnostic(diagnostics, duplicate.statement, `duplicate singleton event ${duplicate.event} is ambiguous after conversion`, "Merge the event blocks into one ordered handler or provide an explicit event mapping.", "GGCONV-E203");
   }
+  // A generic table field symbol has a valid declaration even when the
+  // program never binds it. Report the unsupported table use at its first
+  // point of use instead of presenting the declaration as the problem.
+  if (!ir.dynamicAlv) {
+    const tableSymbols = (ir.declarations ?? [])
+      .filter((declaration) => declaration.kind === "field-symbol" && declaration.statement?.scope !== "local"
+        && /\bTYPE\s+(?:(?:STANDARD|ANY)\s+)?TABLE\b/i.test(declaration.raw))
+      .flatMap((declaration) => declaration.names ?? [])
+      .map((name) => name.toUpperCase())
+      .filter((name) => !ir.safeFieldSymbols?.includes(name));
+    const hasBinding = (name: string) => statements.some((statement) =>
+      assignTarget(statement.text, statement.resolvedAssignSource) === name
+      || bindsStatically(statement.text, name, statement.resolvedAssignSource, statement.dynamicAssignTargets));
+    for (const routine of ir.routines ?? []) {
+      const local = new Set(declaredFieldSymbols(routine.statements));
+      const unbound = tableSymbols.filter((name) => !local.has(name) && !hasBinding(name));
+      const use = routine.statements.find((statement) => fieldSymbolsIn(statement.text).some((name) => unbound.includes(name)));
+      if (use) {
+        const name = fieldSymbolsIn(use.text).find((candidate) => unbound.includes(candidate))!;
+        addStatementDiagnostic(diagnostics, use, `generic table field symbol <${name.toLowerCase()}> has no convertible binding`,
+          "Bind the field symbol to a visible table or provide an explicit table conversion.", ACTIONABLE_DIAGNOSTIC_CODES.dynamicType);
+      }
+    }
+  }
   // The rest of a FORM after a suspension runs in the resume method, where the
   // FORM's own field symbols are declared again, unbound.
   for (const routine of ir.routines ?? []) {
@@ -104,7 +128,7 @@ export function scanCapabilities(ir: ReportIR, statements: Statement[], { mode =
       continue;
     }
     if (statement.kind === "FieldSymbol") {
-      if (ir.safeFieldSymbols?.includes(fieldSymbolsIn(statement.text)[0])) continue;
+      if ((ir.lowerableFieldSymbols ?? ir.safeFieldSymbols)?.includes(fieldSymbolsIn(statement.text)[0])) continue;
       addStatementDiagnostic(diagnostics, statement, "field-symbol declarations require method-local binding analysis", "Move the field symbol into a generated method or provide an explicit field-symbol lowering rule.", "GGCONV-E501");
       continue;
     }

@@ -116,6 +116,17 @@ export function analyzeFieldSymbols(ir: ReportIR): Set<string> {
   return classify(ir).safe;
 }
 
+// Whether the declaration itself has a class-method equivalent. This is
+// separate from binding analysis: an unsupported ASSIGN should be reported at
+// that ASSIGN, without claiming that the otherwise valid declaration cannot
+// be emitted too.
+export function lowerableFieldSymbols(ir: ReportIR): Set<string> {
+  return new Set((ir.declarations ?? [])
+    .filter((declaration) => declaration.kind === "field-symbol" && methodType(declaration.raw))
+    .flatMap((declaration) => declaration.names ?? [])
+    .map((name) => name.toUpperCase()));
+}
+
 function rebinds(statement: Statement, name: string): boolean {
   return binds(statement, name)
     || (statement.kind === "Unassign" && uses(statement, name));

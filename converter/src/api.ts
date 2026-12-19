@@ -23,7 +23,7 @@ import { selectInterfaces } from "./passes/select-interfaces.js";
 import { resolveTypes } from "./passes/resolve-types.js";
 import { analyzeReferences } from "./passes/analyze-references.js";
 import { buildControlFlowGraphs } from "./passes/control-flow.js";
-import { analyzeFieldSymbols, fieldSymbolReferences } from "./passes/analyze-field-symbols.js";
+import { analyzeFieldSymbols, fieldSymbolReferences, lowerableFieldSymbols } from "./passes/analyze-field-symbols.js";
 import { resolveDynamicAssigns } from "./passes/resolve-dynamic-assigns.js";
 import { collectHeaderLines } from "./passes/header-lines.js";
 import { detectDynamicAlv } from "./passes/analyze-dynamic-alv.js";
@@ -257,6 +257,10 @@ function buildReportIR(parsed: ParseResult, resolved: ResolvedSources, options: 
     .flatMap((block) => block.statements)
     .filter((statement) => !statement.localClassName && !moduleStatements.has(statement))));
   resolveDynamicAssigns(ir, programScope);
+  ir.lowerableFieldSymbols = [...new Set([
+    ...lowerableFieldSymbols(ir),
+    ...(ir.dynamicAlv?.fieldSymbols ?? []),
+  ])].sort();
   ir.safeFieldSymbols = [...new Set([
     ...analyzeFieldSymbols(ir),
     ...(ir.dynamicAlv?.fieldSymbols ?? []),

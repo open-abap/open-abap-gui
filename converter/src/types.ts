@@ -356,6 +356,7 @@ export interface ReportIR {
   capabilities: Capability[];
   dynamicAlv?: DynamicAlv;
   safeFieldSymbols?: string[];
+  lowerableFieldSymbols?: string[];
   fieldSymbolReferences?: Record<string, FieldSymbolReference>;
   sourceIndex?: SourceIndex;
   statePlan?: StatePlan;

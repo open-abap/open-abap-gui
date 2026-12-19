@@ -64,6 +64,7 @@ export interface LoweringContext {
   localClassRenames?: Record<string, string>;
   controlObjectTypes?: Record<string, string>;
   safeFieldSymbols?: string[];
+  lowerableFieldSymbols?: string[];
   fieldSymbolReferences?: Record<string, FieldSymbolReference>;
   dynamicAlv?: DynamicAlv;
   rangeDeclarations?: Record<string, string>;
@@ -732,15 +733,42 @@ function lowerDynamicAssign(statement: Statement, context: LoweringContext): str
   counter.count++;
   const name = `lv_ggconv_asgn_${counter.count}`;
   const expression = replaceOutsideStrings(operand, context.replacements);
+  const elseUnassign = statementAst(statement.text)?.hasPhrase("ELSE UNASSIGN") ?? false;
   const lines = [
     `DATA(${name}) = to_upper( ${expression} ).`,
     `CASE ${name}.`,
   ];
   for (const target of targets) {
-    lines.push(`  WHEN '${target.name}'.`, `    ASSIGN ${replaceOutsideStrings(target.source, context.replacements)} TO <${fieldSymbol.toLowerCase()}>.`);
+    const source = replaceOutsideStrings(target.source, context.replacements);
+    const root = /^\s*(<[A-Z][A-Z0-9_]*>)(?:-|$)/i.exec(source)?.[1].toLowerCase();
+    lines.push(`  WHEN '${target.name}'.`);
+    if (root) {
+      lines.push(`    IF ${root} IS ASSIGNED.`, `      ASSIGN ${source} TO <${fieldSymbol.toLowerCase()}>.`, "      sy-subrc = 0.", "    ELSE.",
+        ...(elseUnassign ? [`      UNASSIGN <${fieldSymbol.toLowerCase()}>.`] : []), "      sy-subrc = 4.", "    ENDIF.");
+    } else {
+      lines.push(`    ASSIGN ${source} TO <${fieldSymbol.toLowerCase()}>.`, "    sy-subrc = 0.");
+    }
   }
-  lines.push("  WHEN OTHERS.", "    sy-subrc = 4.", "ENDCASE.");
+  lines.push("  WHEN OTHERS.", ...(elseUnassign ? [`    UNASSIGN <${fieldSymbol.toLowerCase()}>.`] : []), "    sy-subrc = 4.", "ENDCASE.");
   return lines.join("\n");
+}
+
+function lowerResolvedDynamicAssign(statement: Statement, lowered: string): string {
+  const source = statement.resolvedAssignSource;
+  const root = source && /^\s*(<[A-Z][A-Z0-9_]*>)(?:-|$)/i.exec(source)?.[1].toLowerCase();
+  if (!root) return `${lowered}\nsy-subrc = 0.`;
+  const fieldSymbol = assignTarget(statement.text);
+  if (!fieldSymbol) return `${lowered}\nsy-subrc = 0.`;
+  const elseUnassign = statementAst(statement.text)?.hasPhrase("ELSE UNASSIGN") ?? false;
+  return [
+    `IF ${root} IS ASSIGNED.`,
+    ...lowered.split("\n").map((line) => `  ${line}`),
+    "  sy-subrc = 0.",
+    "ELSE.",
+    ...(elseUnassign ? [`  UNASSIGN <${fieldSymbol.toLowerCase()}>.`] : []),
+    "  sy-subrc = 4.",
+    "ENDIF.",
+  ].join("\n");
 }
 
 // Selection events receive the number directly. FORMs and helper methods
@@ -1378,6 +1406,7 @@ function bridgeLocalConstructors(statement: Statement, context: LoweringContext)
 
 export function lowerStatement(original: Statement, context: LoweringContext): string | undefined {
   if (original.dynamicAssignTargets?.length) return lowerDynamicAssign(original, context);
+  const dynamicAssign = original.kind === "Assign" && dynamicAssignOperand(original.text) !== undefined;
   const resolved = original.resolvedAssignSource
     ? { ...original, text: resolvedAssignText(original.text, original.resolvedAssignSource) }
     : original;
@@ -1385,7 +1414,9 @@ export function lowerStatement(original: Statement, context: LoweringContext): s
   // SCREEN-LENGTH and the like have no counterpart in the screen states.
   if (unmappedScreenComponents(statement.text).length) return undefined;
   const lowered = lowerSingleStatement(statement, context);
-  if (statement.kind !== "SetHandler" || typeof lowered !== "string") return lowered;
+  if (typeof lowered !== "string") return lowered;
+  if (dynamicAssign) return lowerResolvedDynamicAssign(original, lowered);
+  if (statement.kind !== "SetHandler") return lowered;
   const bindings = staticHandlerBindings(statement.text.trim(), context);
   return bindings.length ? [...bindings, lowered].join("\n") : lowered;
 }
@@ -1535,7 +1566,7 @@ function lowerSingleStatement(statement: Statement, context: LoweringContext): s
   if (statement.kind === "FieldSymbol") {
     const name = fieldSymbolsIn(raw)[0];
     // Like DATA, a chain arrives one element per statement with its comma.
-    const declaration = name && context.safeFieldSymbols?.includes(name) ? methodFieldSymbolDeclaration(raw.replace(/,\s*$/, ".")) : undefined;
+    const declaration = name && (context.lowerableFieldSymbols ?? context.safeFieldSymbols)?.includes(name) ? methodFieldSymbolDeclaration(raw.replace(/,\s*$/, ".")) : undefined;
     return declaration === undefined ? undefined : replaceOutsideStrings(declaration, context.replacements);
   }
   if (statement.kind === "Ranges") {
@@ -2130,11 +2161,11 @@ function inlineFieldSymbols(statements: Statement[] | undefined): string[] {
     .flatMap((statement) => inlineFieldSymbolsIn(statement.text));
 }
 
-// A field symbol whose declaration and binding were both dropped as
-// unconvertible has no declaration in the generated class, so a statement that
-// still reads or writes it cannot compile. The use has to go with the binding.
-function unboundFieldSymbols(statement: Statement, bound: Set<string>): string[] {
+// A field symbol whose binding could not be analyzed cannot safely feed later
+// reads and writes. Keep the valid declaration, but omit those dependent uses.
+function unboundFieldSymbols(statement: Statement, bound: Set<string>, lowerable: Set<string>): string[] {
   if (statement.kind === "Comment") return [];
+  if (statement.kind === "FieldSymbol") return referencedFieldSymbols(statement.text).filter((name) => !lowerable.has(name));
   return [...new Set(referencedFieldSymbols(statement.text))].filter((name) => !bound.has(name));
 }
 
@@ -2178,9 +2209,6 @@ function commentedSource(statement: Statement): string {
 }
 
 export function lowerStatements(statements: Statement[], context: LoweringContext): LoweredStatement[] {
-  statements = statements.map((statement) => statement.resolvedAssignSource
-    ? { ...statement, text: resolvedAssignText(statement.text, statement.resolvedAssignSource) }
-    : statement);
   const output: LoweredStatement[] = [];
   let pendingHidden: string[] = [];
   let lastWriteIndex = -1;
@@ -2203,6 +2231,7 @@ export function lowerStatements(statements: Statement[], context: LoweringContex
   const bound = Array.isArray(context.safeFieldSymbols)
     ? new Set([...context.safeFieldSymbols, ...inlineFieldSymbols(statements)])
     : undefined;
+  const lowerable = new Set(context.lowerableFieldSymbols ?? context.safeFieldSymbols ?? []);
   // A field symbol the FORM declares itself is not the global one kept.
   const local = declaredFieldSymbols(statements);
   const kept = Object.keys(context.fieldSymbolReferences ?? {})
@@ -2256,7 +2285,7 @@ export function lowerStatements(statements: Statement[], context: LoweringContex
     const lowerInput = writeAst && slash?.token.getStr() === "/"
       ? { ...statement, text: `WRITE ${writeAst.text.slice(slash.end).trimStart()}` }
       : statement;
-    const unbound = bound ? unboundFieldSymbols(statement, bound) : [];
+    const unbound = bound ? unboundFieldSymbols(statement, bound, lowerable) : [];
     const lowered = unbound.length
       ? unsupportedAlvTableBoundary(statement, unbound, statementContext)
       : lowerStatement(lowerInput, statementContext);

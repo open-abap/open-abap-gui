@@ -2024,7 +2024,8 @@ test("lowers method-local field symbols only when static binding is provable", a
     mode: "partial",
   });
   assert.equal(unsafe.supported, false);
-  assert.ok(unsafe.diagnostics.some((item) => item.code === "GGCONV-E515" && item.message === "field-symbol declarations require method-local binding analysis"));
+  assert.ok(unsafe.diagnostics.some((item) => item.code === "GGCONV-E515" && item.construct.startsWith("ASSIGN (gv_name)")));
+  assert.ok(!unsafe.diagnostics.some((item) => item.code === "GGCONV-E515" && item.construct.startsWith("FIELD-SYMBOLS")));
   assert.deepEqual(unsafe.reportIR.safeFieldSymbols, []);
 
   const dereferenced = await convertProgram({

@@ -61,13 +61,14 @@ test("regression fixture omits uses of a field symbol whose binding cannot be lo
   });
   assert.equal(result.supported, false);
   assert.ok(result.diagnostics.some((item) => item.code === "GGCONV-E515"));
-  // The dynamic ASSIGN cannot be lowered, so neither the declaration nor any
-  // use of <lv_parameters> may reach the generated class.
+  // The declaration itself is valid; the unsupported binding and every use
+  // that depends on it are omitted.
   assert.ok(!result.diagnostics.some((item) => item.code === "GGCONV-E205"));
+  assert.match(result.classSource, /FIELD-SYMBOLS <lv_parameters> TYPE string\./);
   assert.match(result.classSource, /TODO GGCONV-E515: statement omitted, field symbol <lv_parameters> has no convertible binding: gv_text = <lv_parameters>\./);
   assert.match(result.classSource, /TODO GGCONV-E515: statement omitted, field symbol <lv_parameters> has no convertible binding: CLEAR <lv_parameters>\./);
   for (const line of result.classSource.split("\n")) {
-    if (line.trimStart().startsWith("*")) continue;
+    if (line.trimStart().startsWith("*") || /^\s*FIELD-SYMBOLS </.test(line)) continue;
     assert.doesNotMatch(line, /<lv_parameters>/);
   }
   // Statements that do not depend on the field symbol still convert.
