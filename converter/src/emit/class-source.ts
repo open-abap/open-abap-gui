@@ -2576,19 +2576,25 @@ function helperMethodBody(ir: ReportIR, localClass: LocalClass, localMethod: Loc
 
 function helperDefinitionBody(statements: Statement[], rename: (text: string) => string): string[] {
   const lines: string[] = [];
-  let structured: { keyword: string; beginName: string; components: string[]; endName: string | undefined } | undefined;
+  let structured: { keyword: string; beginName: string; components: string[]; comments: string[]; endName: string | undefined } | undefined;
   const flushStructured = () => {
     if (!structured) return;
+    // The structure is re-emitted as one line, which cannot hold a comment;
+    // the comments written inside it come right before it.
+    lines.push(...structured.comments);
     lines.push(`  ${structuredDeclaration(structured.keyword, structured.beginName, structured.components, structured.endName ?? structured.beginName)}`);
     structured = undefined;
   };
   for (const statement of statements) {
     const text = rename(statement.text).replace(/\s+$/, "");
     if (statement.kind === "Comment") {
-      flushStructured();
       // `*` is only a comment in column 1, so divider comments must keep that
       // column instead of being indented into the generated class body.
-      lines.push(text.split("\n").map((line) => line.trim()).join("\n"));
+      const comment = text.split("\n").map((line) => line.trim()).join("\n");
+      // A comment between BEGIN OF and END OF, a commented-out component or
+      // one at the end of a line, does not end the structure.
+      if (structured) structured.comments.push(comment);
+      else lines.push(comment);
       continue;
     }
     if (["DataBegin", "TypeBegin", "ConstantBegin"].includes(statement.kind)) {
@@ -2597,6 +2603,7 @@ function helperDefinitionBody(statements: Statement[], rename: (text: string) =>
         keyword: ({ DataBegin: "DATA", TypeBegin: "TYPES", ConstantBegin: "CONSTANTS" } as Record<string, string>)[statement.kind],
         beginName: declaredName(text) ?? "",
         components: [],
+        comments: [],
         endName: undefined,
       };
       continue;
