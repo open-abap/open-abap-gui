@@ -23,7 +23,7 @@ import { selectInterfaces } from "./passes/select-interfaces.js";
 import { resolveTypes } from "./passes/resolve-types.js";
 import { analyzeReferences } from "./passes/analyze-references.js";
 import { buildControlFlowGraphs } from "./passes/control-flow.js";
-import { analyzeFieldSymbols, fieldSymbolReferences, lowerableFieldSymbols } from "./passes/analyze-field-symbols.js";
+import { analyzeFieldSymbolState, fieldSymbolReferences, lowerableFieldSymbols } from "./passes/analyze-field-symbols.js";
 import { resolveDynamicAssigns } from "./passes/resolve-dynamic-assigns.js";
 import { collectHeaderLines } from "./passes/header-lines.js";
 import { detectDynamicAlv } from "./passes/analyze-dynamic-alv.js";
@@ -53,6 +53,13 @@ const SAFE_ENTRY_FAILURE_CODES = new Set([
 export function undeclaredFieldSymbols(source: string): [string, number][] {
   const ast = lexedAst(source);
   const result: [string, number][] = [];
+  const tokens = ast?.tokens() ?? [];
+  const tokensByStatement = new Map<Nodes.StatementNode, typeof tokens>();
+  for (const entry of tokens) {
+    const statementTokens = tokensByStatement.get(entry.statement);
+    if (statementTokens) statementTokens.push(entry);
+    else tokensByStatement.set(entry.statement, [entry]);
+  }
   let declared = new Set<string>();
   let used = new Map<string, number>();
   const closeMethod = () => result.push(...[...used].filter(([name]) => !declared.has(name)));
@@ -71,7 +78,9 @@ export function undeclaredFieldSymbols(source: string): [string, number][] {
       continue;
     }
     inlineFieldSymbolsIn(text).forEach((name) => declared.add(name));
-    for (const entry of ast!.tokens().filter((item) => item.statement === statement && /^<[A-Z][A-Z0-9_]*>$/i.test(item.token.getStr()))) {
+    const fieldSymbolTokens = (tokensByStatement.get(statement) ?? [])
+      .filter((entry) => /^<[A-Z][A-Z0-9_]*>$/i.test(entry.token.getStr()));
+    for (const entry of fieldSymbolTokens) {
       const name = entry.token.getStr().slice(1, -1).toUpperCase();
       if (!used.has(name)) used.set(name, entry.token.getStart().getRow());
     }
@@ -261,11 +270,12 @@ function buildReportIR(parsed: ParseResult, resolved: ResolvedSources, options: 
     ...lowerableFieldSymbols(ir),
     ...(ir.dynamicAlv?.fieldSymbols ?? []),
   ])].sort();
+  const fieldSymbolState = analyzeFieldSymbolState(ir);
   ir.safeFieldSymbols = [...new Set([
-    ...analyzeFieldSymbols(ir),
+    ...fieldSymbolState.safe,
     ...(ir.dynamicAlv?.fieldSymbols ?? []),
   ])].sort();
-  ir.fieldSymbolReferences = fieldSymbolReferences(ir, ir.dynamicAlv?.fieldSymbols ?? []);
+  ir.fieldSymbolReferences = fieldSymbolReferences(ir, ir.dynamicAlv?.fieldSymbols ?? [], fieldSymbolState.persistent);
   ir.sourceIndex = buildSourceIndex(ir);
   ir.statePlan = buildStatePlan(ir);
   ir.references = analyzeReferences(ir);
