@@ -30,6 +30,10 @@ CLASS cl_salv_sorts DEFINITION PUBLIC.
       RAISING
         cx_salv_not_found.
 
+    METHODS remove_sort
+      IMPORTING
+        columnname TYPE lvc_fname.
+
     METHODS set_group_active
       IMPORTING
         value TYPE abap_bool DEFAULT abap_true.
@@ -86,6 +90,11 @@ CLASS cl_salv_sorts IMPLEMENTATION.
       RAISE EXCEPTION TYPE cx_salv_not_found.
     ENDIF.
     value = ls_sort-r_sort.
+  ENDMETHOD.
+
+  METHOD remove_sort.
+    DATA(lv_columnname) = columnname.
+    DELETE mt_sorts WHERE columnname = lv_columnname.
   ENDMETHOD.
 
   METHOD set_group_active.

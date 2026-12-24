@@ -17,6 +17,14 @@ CLASS cl_salv_sort DEFINITION PUBLIC.
       RETURNING
         VALUE(value) TYPE i.
 
+    METHODS get_group
+      RETURNING
+        VALUE(value) TYPE i.
+
+    METHODS is_obligatory
+      RETURNING
+        VALUE(value) TYPE abap_bool.
+
     METHODS is_subtotalled
       RETURNING
         VALUE(value) TYPE abap_bool.
@@ -52,6 +60,14 @@ CLASS cl_salv_sort IMPLEMENTATION.
 
   METHOD get_sequence.
     value = mv_sequence.
+  ENDMETHOD.
+
+  METHOD get_group.
+    value = mv_group.
+  ENDMETHOD.
+
+  METHOD is_obligatory.
+    value = mv_obligatory.
   ENDMETHOD.
 
   METHOD is_subtotalled.
