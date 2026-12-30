@@ -75,7 +75,7 @@ CLASS cl_salv_selections IMPLEMENTATION.
     DATA lt_rows TYPE lvc_t_row.
     IF mo_grid IS BOUND.
       mo_grid->get_selected_rows( IMPORTING et_index_rows = lt_rows ).
-      mt_selected_rows = VALUE #( FOR ls_row IN lt_rows ( ls_row-index ) ).
+      mt_selected_rows = VALUE #( FOR ls_row IN lt_rows ( CONV #( ls_row-index ) ) ).
     ENDIF.
     value = mt_selected_rows.
   ENDMETHOD.
