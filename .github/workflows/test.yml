@@ -19,3 +19,13 @@ jobs:
     - run: npm ci
     - run: npx playwright install --with-deps chromium
     - run: npm test
+
+  # The same build that builds-deploy.yml pushes from main.
+  sap-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+    - uses: actions/checkout@v6
+    - uses: actions/setup-node@v6
+    - run: npm ci
+    - run: npm run build:sap
