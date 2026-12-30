@@ -13,7 +13,7 @@ import { isWritableArgument, performArguments, performedForm, resolvedAssignText
 import { MACRO_DEFINITION_KINDS } from "./collect-events.js";
 import { isPopupStatement } from "./lower-continuations.js";
 import { replaceIdentifiers } from "./replace-identifiers.js";
-import { headerLineBegin, headerLineDeclarations, headerLineEnd, withoutHeaderLines } from "./header-lines.js";
+import { componentWithoutHeaderLines, headerLineBegin, headerLineDeclarations, headerLineEnd, headerLinesBefore, withoutHeaderLines } from "./header-lines.js";
 import { likeTyping } from "./like-typing.js";
 import type { ScreenStates } from "./screen-states.js";
 import { screenWorkArea, unmappedScreenComponents } from "./screen-states.js";
@@ -2296,6 +2296,28 @@ function tablesWorkAreaSelect(statement: Statement, context: LoweringContext): S
   return { ...statement, text: `${text.slice(0, at + shift)} INTO ${name.toLowerCase()}${text.slice(at + shift)}` };
 }
 
+// The components of the structures a routine declares, INCLUDE STRUCTURE among
+// them, each with the header-line tables declared before its structure.
+function structureComponents(statements: Statement[], headerLines: Record<string, string>): Map<Statement, Record<string, string>> {
+  const components = new Map<Statement, Record<string, string>>();
+  if (!Object.keys(headerLines).length) return components;
+  const local = statements.filter((statement) => statement.scope === "local"
+    && /^(?:(?:Data|Type|Constant|Static)(?:Begin|End)?|IncludeType|Ranges)$/.test(statement.kind));
+  const declarations = local.map((statement) => ({ kind: statement.kind.toLowerCase(), raw: statement.text.trim() }));
+  let depth = 0;
+  let declared = headerLines;
+  for (const [index, statement] of local.entries()) {
+    if (statement.kind.endsWith("Begin")) {
+      if (depth++ === 0) declared = headerLinesBefore(declarations, index, headerLines);
+    } else if (statement.kind.endsWith("End")) {
+      depth = Math.max(0, depth - 1);
+    } else if (depth > 0) {
+      components.set(statement, declared);
+    }
+  }
+  return components;
+}
+
 // The statement without the header lines of the tables in scope, see
 // header-lines.ts. A local declaration of such a table declares the table and
 // its work area instead.
@@ -2407,6 +2429,7 @@ export function lowerStatements(statements: Statement[], context: LoweringContex
   const local = declaredFieldSymbols(statements);
   const kept = Object.keys(context.fieldSymbolReferences ?? {})
     .filter((name) => !local.includes(name) && statements.some((statement) => referencedFieldSymbols(statement.text).includes(name)));
+  const components = structureComponents(statements, context.headerLines ?? {});
   for (let index = 0; index < statements.length; index++) {
     let statement = statements[index];
     // HIDE stores its fields for the current line of the list. Right after a
@@ -2430,7 +2453,10 @@ export function lowerStatements(statements: Statement[], context: LoweringContex
       screenStateSymbol,
     };
     statement = normalizeDynamicAlvStatement(statement, statementContext);
-    statement = headerLineStatement(statement, statementContext);
+    const componentHeaderLines = components.get(statements[index]);
+    statement = componentHeaderLines
+      ? { ...statement, text: componentWithoutHeaderLines(statement.text, componentHeaderLines) }
+      : headerLineStatement(statement, statementContext);
     statement = tablesWorkAreaSelect(statement, statementContext);
     const freeKey = freeChainKey(statement);
     const freeMembers = freeKey ? freeChains.get(freeKey) : undefined;

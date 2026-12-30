@@ -15,7 +15,7 @@ import { isKeyword, leadingWords, lexedAst, statementAst } from "../abap/ast.js"
 import { controlsDeclaration, declarationBody, declaredDataNames, declaredFieldSymbols, declaredName, fieldSymbolsIn, inlineDataIn, inlineFieldSymbolsIn, mentions, methodDefinition, methodFieldSymbolDeclaration, refToName } from "../abap/statements.js";
 import { replaceIdentifiers } from "../passes/replace-identifiers.js";
 import { dropsFlowModule, undefinedFlowModules } from "../passes/flow-modules.js";
-import { hasHeaderLine, headerLineDeclarations, headerLinesIn, withoutHeaderLines } from "../passes/header-lines.js";
+import { componentWithoutHeaderLines, hasHeaderLine, headerLineDeclarations, headerLinesBefore, headerLinesIn, withoutHeaderLines } from "../passes/header-lines.js";
 import { likeHeads, likeTyping, scopedMember } from "../passes/like-typing.js";
 import { isReportGlobal } from "../passes/lower-state.js";
 import type { LoweringContext, Replacement } from "../passes/lower-statements.js";
@@ -461,13 +461,14 @@ function dataMembers(ir: ReportIR): string[] {
   const isDataObject = (operand: string) => Boolean(reportMember(ir, operand.split("-")[0].toUpperCase()));
   const addStructured = (index: number, begin: string, end: string, keyword: string, target: string | undefined, endTarget?: string) => {
     const components: string[] = [];
+    const declaredHeaderLines = headerLinesBefore(declarations.slice(index).filter(global), 0, headerLines);
     for (let cursor = index + 1; cursor < declarations.length; cursor++) {
       consumed.add(cursor);
       if (declarations[cursor].kind === begin || declarations[cursor].kind === "includetype") {
         // A component ends in "," inside a chain and in "." where the chain was
         // broken, e.g. before INCLUDE TYPE; the structure is re-emitted as one
         // chain, so the terminator is replaced by a comma.
-        const component = declarationBody(declarations[cursor].raw, keyword);
+        const component = declarationBody(componentWithoutHeaderLines(declarations[cursor].raw, declaredHeaderLines), keyword);
         if (component) components.push(rename(typedComponent(component)));
       }
       if (declarations[cursor].kind === end) {
@@ -569,8 +570,11 @@ function dataMembers(ir: ReportIR): string[] {
     ]
     : [];
   // LIKE can only name an attribute declared earlier, so data typed LIKE a
-  // parameter's member, or LIKE such data, comes after the selection members.
-  const selectionMembers = new Set(Object.values(ir.statePlan?.selectionState ?? {}).map((state) => state.member.toUpperCase()));
+  // parameter's member or a select-option's header line, or LIKE such data,
+  // comes after the selection members.
+  const selectionMembers = new Set(Object.entries(ir.statePlan?.selectionState ?? {})
+    .flatMap(([name, state]) => [state.member, ...(state.ranges && headerLines[name] ? [headerLines[name]] : [])])
+    .map((name) => name.toUpperCase()));
   const deferredNames = new Set<string>();
   const deferredMembers: string[] = [];
   const earlyMembers = dataMembers.filter((member) => {
