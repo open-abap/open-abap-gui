@@ -5,6 +5,7 @@ import path from "node:path";
 import { convertProgram } from "../../build/src/api.js";
 import { generatedSourceConfig, parseSource, readConfig } from "../../build/src/parser.js";
 import { isMethodSafeLoop } from "../../build/src/passes/lower-statements.js";
+import { syntaxErrors } from "../generated-syntax.mjs";
 import { repositoryRoot } from "../repository.mjs";
 
 // GGCONV-REG-023: global field symbols typed generically (TYPE data, any,
@@ -477,4 +478,133 @@ test("a component of a data object typed by an object the converter was not give
   });
   assert.deepEqual(strictErrors(result), []);
   assert.match(method(result.classSource, "form_header_text"), /ASSIGN ls_col-text_long TO <lv_text>\.\s*sy-subrc = 0\./);
+});
+
+// GGCONV-REG-059: a dynamic ASSIGN got static branches for data objects that
+// do not fit the field symbol's type, a syntax error in the class.
+const TYPED_ROW = [
+  "TYPES: BEGIN OF ty_row,",
+  "         id      TYPE i,",
+  "         code    TYPE c LENGTH 2,",
+  "         created TYPE d,",
+  "         field   TYPE c LENGTH 30,",
+  "         check_a TYPE c LENGTH 4,",
+  "         check_b TYPE c LENGTH 4,",
+  "       END OF ty_row.",
+  // abaplint does not parse FIELD-SYMBOLS <fs> TYPE c LENGTH 4.
+  "TYPES ty_c4 TYPE c LENGTH 4.",
+];
+const convertTyped = (lines) => convertProgram({
+  source: ["REPORT zassign_typed.", ...TYPED_ROW, ...lines].join("\n"), filename: "zassign_typed.prog.abap", mode: "strict",
+});
+// A global row, a name built from it, and one ASSIGN per field symbol type.
+const convertAssigns = (types, name = "'GS_ROW-' && gs_row-field", declarations = [], addition = "") => convertTyped([
+  "TYPES ty_x2 TYPE x LENGTH 2.", ...declarations,
+  "DATA gs_row TYPE ty_row.", "DATA gv_name TYPE string.",
+  "START-OF-SELECTION.",
+  ...types.map((type, index) => `  FIELD-SYMBOLS <fs${index}> TYPE ${type}.`),
+  ...types.flatMap((_, index) => [`  gv_name = ${name}.`, `  ASSIGN (gv_name) TO <fs${index}>${addition}.`, "  WRITE / sy-subrc."]),
+]);
+const assignTargets = (result) => result.reportIR.statements.filter((item) => item.kind === "Assign" && item.text.includes("("))
+  .map((item) => item.resolvedAssignSource ?? item.dynamicAssignTargets?.map((target) => target.name.replace("GS_ROW-", "")));
+const assertSyntax = async (result) => {
+  assert.deepEqual(strictErrors(result), []);
+  assert.deepEqual(await syntaxErrors([{ name: result.reportIR.targetClassName.toLowerCase(), source: result.classSource }]), []);
+};
+
+test("the syntax check of generated classes reports an ASSIGN that does not fit", async () => {
+  const source = (type) => ["CLASS zcl_assign_probe DEFINITION PUBLIC.", "  PUBLIC SECTION.", "    METHODS run.", "ENDCLASS.",
+    "CLASS zcl_assign_probe IMPLEMENTATION.", "  METHOD run.", "    TYPES ty_c4 TYPE c LENGTH 4.", `    DATA lv_source TYPE ${type}.`,
+    "    FIELD-SYMBOLS <fs> TYPE ty_c4.", "    ASSIGN lv_source TO <fs>.", "  ENDMETHOD.", "ENDCLASS."].join("\n");
+  assert.match((await syntaxErrors([{ name: "zcl_assign_probe", source: source("i") }])).join(), /does not fit the type/);
+  assert.deepEqual(await syntaxErrors([{ name: "zcl_assign_probe", source: source("ty_c4") }]), []);
+});
+
+test("a dynamic ASSIGN gets branches only for components that fit the field symbol's elementary type", async () => {
+  const result = await convertTyped([
+    "DATA gt_rows TYPE STANDARD TABLE OF ty_row WITH DEFAULT KEY.",
+    "START-OF-SELECTION.",
+    "  PERFORM run.",
+    "FORM run.",
+    "  DATA lv_name TYPE string.",
+    "  FIELD-SYMBOLS <ls_row> TYPE ty_row.",
+    "  FIELD-SYMBOLS <lv_status> TYPE ty_c4.",
+    "  LOOP AT gt_rows ASSIGNING <ls_row>.",
+    "    lv_name = '<ls_row>-' && <ls_row>-field.",
+    "    ASSIGN (lv_name) TO <lv_status>.",
+    "    IF sy-subrc <> 0.",
+    "      WRITE / 'not found'.",
+    "    ENDIF.",
+    "  ENDLOOP.",
+    "ENDFORM.",
+  ]);
+  assert.deepEqual(assignTargets(result), [["<LS_ROW>-CHECK_A", "<LS_ROW>-CHECK_B"]]);
+  const run = method(result.classSource, "form_run");
+  assert.deepEqual([...run.matchAll(/WHEN '([^']+)'/g)].map((match) => match[1]), ["<LS_ROW>-CHECK_A", "<LS_ROW>-CHECK_B"]);
+  assert.match(run, /WHEN OTHERS\.\s*sy-subrc = 4\./);
+  await assertSyntax(result);
+});
+
+test("generic field symbols keep the targets they allow", async () => {
+  const result = await convertAssigns(["any", "c", "csequence", "numeric", "clike", "simple"]);
+  const all = ["ID", "CODE", "CREATED", "FIELD", "CHECK_A", "CHECK_B"];
+  const characters = ["CODE", "FIELD", "CHECK_A", "CHECK_B"];
+  assert.deepEqual(assignTargets(result), [all, characters, characters, ["ID"], all.slice(1), all]);
+  await assertSyntax(result);
+});
+
+test("structures fit by their component types, and never an elementary or generic elementary field symbol", async () => {
+  const result = await convertAssigns(["ty_same", "ty_other", "ty_c4", "csequence", "clike", "any"], "'GS_OUTER-' && gs_row-field", [
+    "TYPES: BEGIN OF ty_same, a TYPE i, b TYPE c LENGTH 3, END OF ty_same.",
+    "TYPES: BEGIN OF ty_other, a TYPE i, b TYPE c LENGTH 5, END OF ty_other.",
+    "TYPES: BEGIN OF ty_inner, x TYPE i, y TYPE c LENGTH 3, END OF ty_inner.",
+    "TYPES: BEGIN OF ty_outer, inner TYPE ty_inner, END OF ty_outer.",
+    "DATA gs_outer TYPE ty_outer.",
+  ]);
+  const [inner, x, y] = ["GS_OUTER-INNER", "GS_OUTER-INNER-X", "GS_OUTER-INNER-Y"];
+  assert.deepEqual(assignTargets(result), [[inner], [], [], [y], [y], [inner, x, y]]);
+  await assertSyntax(result);
+});
+
+test("a component of an unknown type is still a target of a typed field symbol", async () => {
+  const result = await convertAssigns(["ty_c4"], "'GS_OPEN-' && gs_row-field", [
+    "TYPES: BEGIN OF ty_open, id TYPE i, open TYPE zgg_not_given, END OF ty_open.",
+    "DATA gs_open TYPE ty_open.",
+  ]);
+  assert.deepEqual(strictErrors(result), []);
+  assert.deepEqual(assignTargets(result), [["GS_OPEN-OPEN"]]);
+});
+
+test("a known name of a data object that does not fit takes the failure path", async () => {
+  const result = await convertAssigns(["ty_c4", "i"], "'GS_ROW-ID'");
+  assert.deepEqual(assignTargets(result), [[], "gs_row-id"]);
+  const start = method(result.classSource, "zif_gg_report_v1~start_of_selection");
+  assert.doesNotMatch(start, /TO <fs0>/);
+  assert.match(start, /sy-subrc = 4\./);
+  await assertSyntax(result);
+});
+
+test("a FORM argument naming a data object that does not fit gets no branch", async () => {
+  const form = (calls) => convertTyped([
+    "DATA gs_row TYPE ty_row.",
+    "START-OF-SELECTION.",
+    ...calls.map((name) => `  PERFORM bind USING '${name}'.`),
+    "FORM bind USING iv_name TYPE string.",
+    "  FIELD-SYMBOLS <fs> TYPE ty_c4.",
+    "  ASSIGN (iv_name) TO <fs>.",
+    "  WRITE / sy-subrc.",
+    "ENDFORM.",
+  ]);
+  const mixed = await form(["GS_ROW-ID", "GS_ROW-CHECK_A"]);
+  assert.deepEqual(assignTargets(mixed), [["CHECK_A"]]);
+  const none = await form(["GS_ROW-ID", "GS_ROW-CODE"]);
+  assert.deepEqual(assignTargets(none), [[]]);
+  assert.deepEqual([...strictErrors(mixed), ...strictErrors(none)], []);
+});
+
+test("a dynamic ASSIGN ... CASTING takes any target and keeps the addition in its branches", async () => {
+  const result = await convertAssigns(["ty_x2"], undefined, [], " CASTING");
+  assert.deepEqual(assignTargets(result), [["ID", "CODE", "CREATED", "FIELD", "CHECK_A", "CHECK_B"]]);
+  assert.match(result.classSource, /WHEN 'GS_ROW-CODE'\.\s*ASSIGN gs_row-code TO <fs0> CASTING\.\s*sy-subrc = 0\./);
+  await assertSyntax(result);
 });
