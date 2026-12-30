@@ -189,18 +189,7 @@ CLASS cl_alv_tree_base DEFINITION PUBLIC INHERITING FROM cl_gui_control
 
     METHODS set_toolbar_buttons.
 
-* The menu of a standard button, without the functions the program excluded.
-    METHODS set_toolbar_menu
-      IMPORTING
-        fcode TYPE ui_func
-        items TYPE ttb_button.
-
     METHODS set_type_from_outtab.
-
-* Totals the marked columns; a second time takes the total away again.
-    METHODS calculate_columns
-      IMPORTING
-        fcode TYPE ui_func.
 
     METHODS add_column
       IMPORTING
@@ -419,6 +408,55 @@ CLASS cl_alv_tree_base DEFINITION PUBLIC INHERITING FROM cl_gui_control
       RETURNING
         VALUE(result) TYPE abap_bool.
 
+    METHODS refresh_tree_html.
+
+    METHODS receive_frontend_values REDEFINITION.
+
+    METHODS on_toolbar_function
+      FOR EVENT function_selected OF cl_gui_toolbar
+      IMPORTING fcode.
+
+    METHODS node_matches_filter
+      IMPORTING is_node       TYPE ty_html_node
+      RETURNING VALUE(result) TYPE abap_bool.
+
+    METHODS reveal_filter_matches.
+
+    METHODS expand_ancestors
+      IMPORTING parent_key TYPE string.
+
+    METHODS set_html_node_state
+      IMPORTING
+        node_key TYPE string
+        expanded TYPE abap_bool OPTIONAL
+        selected TYPE abap_bool OPTIONAL.
+
+    METHODS clear_html_nodes.
+
+    METHODS handle_browser_event
+      IMPORTING
+        event         TYPE string
+        node_key      TYPE string OPTIONAL
+        fieldname     TYPE string OPTIONAL
+        value         TYPE string OPTIONAL
+        checked       TYPE abap_bool OPTIONAL
+      RETURNING
+        VALUE(result) TYPE abap_bool.
+
+  PRIVATE SECTION.
+* The methods of this section are not part of the SAP class.
+
+* The menu of a standard button, without the functions the program excluded.
+    METHODS set_toolbar_menu
+      IMPORTING
+        fcode TYPE ui_func
+        items TYPE ttb_button.
+
+* Totals the marked columns; a second time takes the total away again.
+    METHODS calculate_columns
+      IMPORTING
+        fcode TYPE ui_func.
+
     METHODS is_numeric_field
       IMPORTING
         is_fieldcat   TYPE lvc_s_fcat
@@ -458,24 +496,11 @@ CLASS cl_alv_tree_base DEFINITION PUBLIC INHERITING FROM cl_gui_control
       IMPORTING
         expanded TYPE abap_bool.
 
-    METHODS refresh_tree_html.
-
-    METHODS receive_frontend_values REDEFINITION.
-
-    METHODS on_toolbar_function
-      FOR EVENT function_selected OF cl_gui_toolbar
-      IMPORTING fcode.
-
     METHODS search_input
       IMPORTING key           TYPE string
       RETURNING VALUE(result) TYPE string.
 
     METHODS start_layout_dialog.
-
-    METHODS change_layout
-      IMPORTING
-        iv_action TYPE string
-        iv_name   TYPE string.
 
     METHODS render_search_dialog
       RETURNING VALUE(result) TYPE string.
@@ -493,31 +518,14 @@ CLASS cl_alv_tree_base DEFINITION PUBLIC INHERITING FROM cl_gui_control
         fieldname             TYPE lvc_fname
       RETURNING VALUE(result) TYPE string.
 
-    METHODS node_matches_filter
-      IMPORTING is_node       TYPE ty_html_node
-      RETURNING VALUE(result) TYPE abap_bool.
-
     METHODS node_contains_text
       IMPORTING is_node       TYPE ty_html_node
       RETURNING VALUE(result) TYPE abap_bool.
 
     METHODS reveal_find_matches.
 
-    METHODS reveal_filter_matches.
-
-    METHODS expand_ancestors
-      IMPORTING parent_key TYPE string.
-
     METHODS filter_visible_keys
       RETURNING VALUE(result) TYPE ty_node_keys.
-
-    METHODS set_html_node_state
-      IMPORTING
-        node_key TYPE string
-        expanded TYPE abap_bool OPTIONAL
-        selected TYPE abap_bool OPTIONAL.
-
-    METHODS clear_html_nodes.
 
     "! Walks the ancestor chain of NODE_KEY once and answers both questions the
     "! rendered tree asks about a node: LEVEL is 1 for a root node and one more
@@ -542,17 +550,11 @@ CLASS cl_alv_tree_base DEFINITION PUBLIC INHERITING FROM cl_gui_control
       RETURNING
         VALUE(result) TYPE ty_html_column_widths.
 
-    METHODS handle_browser_event
+* Applies an action of the layout dialog.
+    METHODS change_layout
       IMPORTING
-        event         TYPE string
-        node_key      TYPE string OPTIONAL
-        fieldname     TYPE string OPTIONAL
-        value         TYPE string OPTIONAL
-        checked       TYPE abap_bool OPTIONAL
-      RETURNING
-        VALUE(result) TYPE abap_bool.
-
-  PRIVATE SECTION.
+        iv_action TYPE string
+        iv_name   TYPE string.
 
     CLASS-METHODS register_instance
       IMPORTING
