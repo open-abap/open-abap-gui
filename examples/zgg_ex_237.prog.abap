@@ -204,9 +204,13 @@ CLASS lcl_model IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD text_field.
-    column( 'CARRIER' )->set_text_column( 'AIRLINE' ).
-    mo_alv->refresh( ).
-    gv_state = |Text of the carrier in { column( 'CARRIER' )->get_text_column( ) }|.
+    TRY.
+        column( 'CARRIER' )->set_text_column( 'AIRLINE' ).
+        mo_alv->refresh( ).
+        gv_state = |Text of the carrier in { column( 'CARRIER' )->get_text_column( ) }|.
+      CATCH cx_salv_not_found cx_salv_data_error.
+        gv_state = 'No such column'.
+    ENDTRY.
   ENDMETHOD.
 
   METHOD info.

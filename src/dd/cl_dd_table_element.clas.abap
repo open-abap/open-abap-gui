@@ -47,12 +47,16 @@ CLASS cl_dd_table_element DEFINITION PUBLIC
     METHODS span_columns
       IMPORTING
         col_start_span TYPE REF TO cl_dd_area
-        no_of_cols     TYPE i.
+        no_of_cols     TYPE i
+      EXCEPTIONS
+        span_failed.
 
     METHODS span_rows
       IMPORTING
         col_with_span TYPE REF TO cl_dd_area
-        no_of_rows    TYPE i.
+        no_of_rows    TYPE i
+      EXCEPTIONS
+        span_failed.
 
   PRIVATE SECTION.
     TYPES: BEGIN OF ty_column,
@@ -200,11 +204,17 @@ CLASS cl_dd_table_element IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD span_columns.
+    IF column_number( col_start_span ) = 0.
+      RAISE span_failed.
+    ENDIF.
     set_span( iv_column = column_number( col_start_span )
               iv_cols   = no_of_cols ).
   ENDMETHOD.
 
   METHOD span_rows.
+    IF column_number( col_with_span ) = 0.
+      RAISE span_failed.
+    ENDIF.
     set_span( iv_column = column_number( col_with_span )
               iv_rows   = no_of_rows ).
   ENDMETHOD.

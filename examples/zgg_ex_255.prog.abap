@@ -327,6 +327,9 @@ CLASS lcl_model IMPLEMENTATION.
   METHOD lock.
     IF mo_form IS BOUND.
       mo_form->disable_button( mo_button ).
+      mo_input->set_display( read_only = abap_true
+                             maxlength = 4 ).
+      mo_select->set_display( disabled = abap_true ).
       show( ).
     ENDIF.
   ENDMETHOD.
@@ -336,6 +339,8 @@ CLASS lcl_model IMPLEMENTATION.
       mo_input->set_value( 'Rome' ).
       mo_select->set_value( 'Y' ).
       mo_button->enable_button( ).
+      mo_input->set_display( read_only = abap_false ).
+      mo_select->set_display( disabled = abap_false ).
       show( ).
     ENDIF.
   ENDMETHOD.

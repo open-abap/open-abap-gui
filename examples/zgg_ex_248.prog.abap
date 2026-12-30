@@ -122,7 +122,7 @@ CLASS lcl_model IMPLEMENTATION.
     TRY.
         mo_alv->get_sorts( )->get_sort( 'PLANT' )->set_sequence( if_salv_c_sort=>sort_down ).
         gv_state = 'Sort turned'.
-      CATCH cx_salv_not_found.
+      CATCH cx_salv_not_found cx_salv_data_error.
         gv_state = 'No sort'.
     ENDTRY.
     mo_alv->refresh( ).
@@ -141,9 +141,9 @@ CLASS lcl_model IMPLEMENTATION.
   METHOD filter.
     DATA(lo_filters) = mo_alv->get_filters( ).
     lo_filters->clear( ).
-    lo_filters->set_filter_allowed( columnname = 'BOXES'
-                                    value      = abap_false ).
     TRY.
+        lo_filters->set_filter_allowed( columnname = 'BOXES'
+                                        value      = abap_false ).
         lo_filters->add_filter( columnname = 'BOXES'
                                 low        = '1' ).
       CATCH cx_salv_not_found cx_salv_existing cx_salv_data_error.
@@ -214,7 +214,7 @@ CLASS lcl_model IMPLEMENTATION.
     lo_display->set_vertical_lines( abap_false ).
     lo_display->set_min_linesize( 40 ).
     lo_display->set_max_linesize( 200 ).
-    lo_display->set_suppress_empty_data( ).
+    lo_display->set_suppress_empty_data( abap_true ).
     lo_display->set_fit_column_to_table_size( ).
     gv_state = |{ lo_display->get_list_header( ) } { lo_display->get_list_header_size( ) }| &&
                |, lines "{ lo_display->is_horizontal_lines( ) }{ lo_display->is_vertical_lines( ) }"| &&

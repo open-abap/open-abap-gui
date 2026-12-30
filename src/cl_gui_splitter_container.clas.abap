@@ -54,7 +54,8 @@ CLASS cl_gui_splitter_container DEFINITION PUBLIC INHERITING FROM cl_gui_contain
         result  TYPE i
       EXCEPTIONS
         cntl_error
-        cntl_system_error.
+        cntl_system_error
+        lifetime_error.
 
     METHODS remove_control
       IMPORTING

@@ -62,7 +62,10 @@ CLASS cl_salv_column_list DEFINITION PUBLIC INHERITING FROM cl_salv_column.
 
     METHODS set_text_column
       IMPORTING
-        value TYPE lvc_fname.
+        value TYPE lvc_fname
+      RAISING
+        cx_salv_not_found
+        cx_salv_data_error.
 
     METHODS get_f4_checktable
       RETURNING

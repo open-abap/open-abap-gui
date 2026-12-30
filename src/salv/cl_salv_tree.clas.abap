@@ -172,7 +172,7 @@ CLASS cl_salv_tree IMPLEMENTATION.
     mo_selections = NEW cl_salv_selections_tree( ).
     mo_events = NEW cl_salv_events_tree( ).
     mo_tree_settings = NEW cl_salv_tree_settings( ).
-    mo_aggregations = NEW cl_salv_aggregations( ).
+    mo_aggregations = NEW cl_salv_aggregations( mo_columns ).
     mo_layout = NEW cl_salv_layout( ).
     mo_tree_settings->set_hierarchy_header( 'Hierarchy' ).
     mv_hide_header = hide_header.

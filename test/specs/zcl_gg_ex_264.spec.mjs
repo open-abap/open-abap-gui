@@ -37,7 +37,7 @@ test("ZCL_GG_EX_264 — the settings of the parts read back", async ({page, host
   for (const [code, text] of [
     ["COLS", "F4 X, check table LFA1, interface X"],
     ["HELPS", "Enabled by LIGHT, lists by LINKS"],
-    ["FUNC", "SHOW, flavour 3, standard X"],
+    ["FUNC", "SHOW, flavour 2, standard X"],
     ["FORM", "Partner names Northwind, align 3, X"],
     ["FRAME", "9 headers and footers"],
     ["MODE", "In the dialog"],

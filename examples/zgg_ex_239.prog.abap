@@ -196,8 +196,12 @@ CLASS lcl_model IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD lock.
-    mo_alv->get_aggregations( )->set_aggregation_allowed( columnname = 'QUANTITY'
-                                                          value      = abap_false ).
+    TRY.
+        mo_alv->get_aggregations( )->set_aggregation_allowed( columnname = 'QUANTITY'
+                                                              value      = abap_false ).
+      CATCH cx_salv_not_found.
+        gv_state = 'No such column'.
+    ENDTRY.
     mo_alv->refresh( ).
     TRY.
         mo_alv->get_aggregations( )->add_aggregation( 'QUANTITY' ).
@@ -212,8 +216,8 @@ CLASS lcl_model IMPLEMENTATION.
     lo_display = mo_alv->get_display_settings( ).
     lo_display->set_horizontal_lines( abap_false ).
     lo_display->set_vertical_lines( abap_false ).
-    lo_display->set_no_merging( ).
-    lo_display->set_striped_pattern( ).
+    lo_display->set_no_merging( abap_true ).
+    lo_display->set_striped_pattern( abap_true ).
     lo_display->set_list_header_size( cl_salv_display_settings=>c_header_size_small ).
     mo_alv->refresh( ).
     gv_state = |Merged: { COND #( WHEN lo_display->is_merged( ) = abap_true THEN `yes` ELSE `no` ) }, striped: { lo_display->is_striped_pattern( ) }|.

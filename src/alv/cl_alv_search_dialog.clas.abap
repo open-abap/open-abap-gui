@@ -2,6 +2,14 @@ CLASS cl_alv_search_dialog DEFINITION PUBLIC.
 * Find and filter of an ALV grid. The dialogs post LAYOUT events to the control
 * they belong to and keep what the user enters between two round trips.
   PUBLIC SECTION.
+* Same structure as zcl_gg_gui_runtime=>ty_fields, declared here because
+* consumers load src/ without the framework.
+    TYPES: BEGIN OF ty_field,
+             name  TYPE string,
+             value TYPE string,
+           END OF ty_field.
+    TYPES ty_fields TYPE STANDARD TABLE OF ty_field WITH DEFAULT KEY.
+
     TYPES: BEGIN OF ty_cell,
              row       TYPE i,
              fieldname TYPE lvc_fname,
@@ -56,7 +64,7 @@ CLASS cl_alv_search_dialog DEFINITION PUBLIC.
       IMPORTING
         iv_action TYPE string
         iv_name   TYPE string
-        it_input  TYPE zcl_gg_gui_runtime=>ty_fields
+        it_input  TYPE ty_fields
       EXPORTING
         ev_closed TYPE abap_bool
       CHANGING
@@ -66,7 +74,7 @@ CLASS cl_alv_search_dialog DEFINITION PUBLIC.
 * in which the grid shows them.
     METHODS find
       IMPORTING
-        it_input      TYPE zcl_gg_gui_runtime=>ty_fields
+        it_input      TYPE ty_fields
         it_cells      TYPE ty_cells
         iv_row        TYPE i
         iv_fieldname  TYPE lvc_fname
@@ -150,18 +158,18 @@ CLASS cl_alv_search_dialog DEFINITION PUBLIC.
     METHODS input
       IMPORTING
         iv_name       TYPE string
-        it_input      TYPE zcl_gg_gui_runtime=>ty_fields
+        it_input      TYPE ty_fields
       RETURNING
         VALUE(result) TYPE string.
 
     METHODS read_values
       IMPORTING
-        it_input TYPE zcl_gg_gui_runtime=>ty_fields.
+        it_input TYPE ty_fields.
 
     METHODS move_columns
       IMPORTING
         iv_add   TYPE abap_bool
-        it_input TYPE zcl_gg_gui_runtime=>ty_fields.
+        it_input TYPE ty_fields.
 
     METHODS condition
       IMPORTING
@@ -418,7 +426,7 @@ CLASS cl_alv_search_dialog IMPLEMENTATION.
     ENDIF.
     LOOP AT VALUE string_table( ( `I` ) ( `E` ) ) INTO DATA(lv_sign).
       result = result && |<optgroup label="{ COND string( WHEN lv_sign = 'I' THEN `Select` ELSE `Exclude from selection` ) }">|.
-      LOOP AT VALUE zcl_gg_gui_runtime=>ty_fields( ( name = `EQ` value = `Single Value` )
+      LOOP AT VALUE ty_fields( ( name = `EQ` value = `Single Value` )
                                                    ( name = `GE` value = `Greater than or Equal to` )
                                                    ( name = `LE` value = `Less than or Equal to` )
                                                    ( name = `GT` value = `Greater than` )

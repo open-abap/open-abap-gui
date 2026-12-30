@@ -34,7 +34,9 @@ CLASS cl_salv_sort DEFINITION PUBLIC GLOBAL FRIENDS cl_salv_sorts.
 
     METHODS set_group
       IMPORTING
-        value TYPE i DEFAULT if_salv_c_sort=>group_none.
+        value TYPE i
+      RAISING
+        cx_salv_data_error.
 
     METHODS set_obligatory
       IMPORTING
@@ -42,7 +44,9 @@ CLASS cl_salv_sort DEFINITION PUBLIC GLOBAL FRIENDS cl_salv_sorts.
 
     METHODS set_sequence
       IMPORTING
-        value TYPE i DEFAULT if_salv_c_sort=>sort_up.
+        value TYPE i DEFAULT if_salv_c_sort=>sort_up
+      RAISING
+        cx_salv_data_error.
 
     METHODS set_subtotal
       IMPORTING

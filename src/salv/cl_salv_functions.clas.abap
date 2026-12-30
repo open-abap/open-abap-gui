@@ -46,8 +46,7 @@ CLASS cl_salv_functions DEFINITION PUBLIC GLOBAL FRIENDS cl_salv_table cl_salv_t
       RETURNING
         VALUE(o_function)      TYPE REF TO cl_salv_function
       RAISING
-        cx_salv_wrong_call
-        cx_salv_object_not_found.
+        cx_salv_wrong_call.
 
     METHODS get_functions
       RETURNING
@@ -218,7 +217,6 @@ CLASS cl_salv_functions IMPLEMENTATION.
         lo_function = NEW cl_salv_function( ).
         lo_function->set_name( lv_name ).
         lo_function->set_salv_function( abap_true ).
-        lo_function->set_position( if_salv_c_function_position=>is_salv_function ).
         APPEND VALUE #( name     = lv_name
                         function = lo_function ) TO mt_functions.
       ENDIF.

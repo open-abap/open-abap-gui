@@ -177,6 +177,7 @@ ENDCLASS.
 CLASS ltcl_document_regressions DEFINITION FINAL FOR TESTING DURATION SHORT RISK LEVEL HARMLESS.
   PRIVATE SECTION.
     METHODS columns_and_multiple_tables FOR TESTING.
+    METHODS locked_elements_keep_value FOR TESTING.
 ENDCLASS.
 
 CLASS cl_dd_document DEFINITION LOCAL FRIENDS ltcl_document_regressions.
@@ -211,6 +212,53 @@ CLASS ltcl_document_regressions IMPLEMENTATION.
     FIND FIRST OCCURRENCE OF 'Second' IN lv_html MATCH OFFSET DATA(lv_second).
     cl_abap_unit_assert=>assert_true( xsdbool( lv_first < lv_two AND lv_two < lv_second ) ).
     cl_abap_unit_assert=>assert_true( xsdbool( lv_html CS 'Three' ) ).
+  ENDMETHOD.
+
+  METHOD locked_elements_keep_value.
+* The browser sends nothing for a disabled field; a request that does so anyway
+* changes nothing.
+    DATA lo_form TYPE REF TO cl_dd_form_area.
+    DATA lo_input TYPE REF TO cl_dd_input_element.
+    DATA lo_select TYPE REF TO cl_dd_select_element.
+    DATA lt_query TYPE cnht_query_table.
+
+    zcl_gg_gui_runtime=>clear( ).
+    DATA(lo_doc) = NEW cl_dd_document( ).
+    lo_doc->add_form( IMPORTING formarea = lo_form ).
+    lo_form->add_input_element( EXPORTING value         = 'Berlin'
+                                IMPORTING input_element = lo_input ).
+    lo_form->add_select_element( EXPORTING value          = 'C'
+                                 IMPORTING select_element = lo_select ).
+    lo_input->set_display( disabled = abap_true ).
+    lo_select->set_display( disabled = abap_true ).
+    lo_doc->display_document( container = 'CC_MAIN' ).
+    DATA(lv_html) = lo_doc->mv_document_html.
+    FIND ALL OCCURRENCES OF REGEX 'name="(DD[0-9]+)"' IN lv_html RESULTS DATA(lt_names).
+    LOOP AT lt_names INTO DATA(ls_name).
+      APPEND VALUE #( name  = substring( val = lv_html
+                                         off = ls_name-submatches[ 1 ]-offset
+                                         len = ls_name-submatches[ 1 ]-length )
+                      value = 'X' ) TO lt_query.
+    ENDLOOP.
+    cl_abap_unit_assert=>assert_equals( act = lines( lt_query )
+                                        exp = 2 ).
+
+    lo_doc->on_sapevent( action      = 'DD_ENTER_DD0'
+                         query_table = lt_query ).
+    cl_abap_unit_assert=>assert_equals( act = lo_input->value
+                                        exp = 'Berlin' ).
+    cl_abap_unit_assert=>assert_equals( act = lo_select->value
+                                        exp = 'C' ).
+
+    lo_input->set_display( disabled = abap_false ).
+    lo_select->set_display( disabled = abap_false ).
+    lo_doc->on_sapevent( action      = 'DD_ENTER_DD0'
+                         query_table = lt_query ).
+    cl_abap_unit_assert=>assert_equals( act = lo_input->value
+                                        exp = 'X' ).
+    cl_abap_unit_assert=>assert_equals( act = lo_select->value
+                                        exp = 'X' ).
+    zcl_gg_gui_runtime=>clear( ).
   ENDMETHOD.
 
 ENDCLASS.

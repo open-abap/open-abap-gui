@@ -26,7 +26,7 @@ CLASS cl_salv_tooltips DEFINITION PUBLIC FINAL CREATE PUBLIC.
 
     METHODS get
       RETURNING
-        VALUE(value) TYPE salv_t_tooltip.
+        VALUE(value) TYPE salv_t_tooltip_ref.
 
   PRIVATE SECTION.
     DATA t_tooltips TYPE STANDARD TABLE OF REF TO cl_salv_tooltip WITH DEFAULT KEY.
@@ -61,9 +61,9 @@ CLASS cl_salv_tooltips IMPLEMENTATION.
 
   METHOD get.
     LOOP AT t_tooltips INTO DATA(lo_tooltip).
-      DATA(ls_tooltip) = VALUE salv_s_tooltip( type      = lo_tooltip->get_type( )
-                                               value     = lo_tooltip->get_value( )
-                                               r_tooltip = lo_tooltip ).
+      DATA(ls_tooltip) = VALUE salv_s_tooltip_ref( type      = lo_tooltip->get_type( )
+                                                   value     = lo_tooltip->get_value( )
+                                                   r_tooltip = lo_tooltip ).
       APPEND ls_tooltip TO value.
     ENDLOOP.
   ENDMETHOD.

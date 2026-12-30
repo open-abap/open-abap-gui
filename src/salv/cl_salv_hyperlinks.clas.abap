@@ -26,7 +26,7 @@ CLASS cl_salv_hyperlinks DEFINITION PUBLIC.
 
     METHODS get
       RETURNING
-        VALUE(value) TYPE salv_t_hyperlink.
+        VALUE(value) TYPE salv_t_hyperlink_ref.
 
     METHODS get_count
       RETURNING
@@ -35,7 +35,7 @@ CLASS cl_salv_hyperlinks DEFINITION PUBLIC.
     METHODS clear.
 
   PRIVATE SECTION.
-    DATA mt_hyperlinks TYPE salv_t_hyperlink.
+    DATA mt_hyperlinks TYPE salv_t_hyperlink_ref.
 ENDCLASS.
 
 CLASS cl_salv_hyperlinks IMPLEMENTATION.

@@ -4,98 +4,99 @@ CLASS cl_salv_functions_tree DEFINITION PUBLIC INHERITING FROM cl_salv_functions
 
     METHODS set_group_aggregation
       IMPORTING
-        value TYPE abap_bool DEFAULT abap_true.
-
-    METHODS set_group_column
-      IMPORTING
-        value TYPE abap_bool DEFAULT abap_true.
+        value TYPE abap_bool.
 
     METHODS set_group_layout
       IMPORTING
-        value TYPE abap_bool DEFAULT abap_true.
+        value TYPE abap_bool.
 
     METHODS set_group_print
       IMPORTING
-        value TYPE abap_bool DEFAULT abap_true.
+        value TYPE abap_bool.
 
     METHODS set_expand
       IMPORTING
-        value TYPE abap_bool DEFAULT abap_true.
+        value TYPE abap_bool.
 
     METHODS set_collapse
       IMPORTING
-        value TYPE abap_bool DEFAULT abap_true.
+        value TYPE abap_bool.
 
     METHODS set_find
       IMPORTING
-        value TYPE abap_bool DEFAULT abap_true.
+        value TYPE abap_bool.
 
     METHODS set_help
       IMPORTING
-        value TYPE abap_bool DEFAULT abap_true.
+        value TYPE abap_bool.
 
     METHODS set_print_view
       IMPORTING
-        value TYPE abap_bool DEFAULT abap_true.
+        value TYPE abap_bool.
 
     METHODS set_print_all
       IMPORTING
-        value TYPE abap_bool DEFAULT abap_true.
+        value TYPE abap_bool.
 
     METHODS set_print_view_preview
       IMPORTING
-        value TYPE abap_bool DEFAULT abap_true.
+        value TYPE abap_bool.
 
     METHODS set_print_all_preview
       IMPORTING
-        value TYPE abap_bool DEFAULT abap_true.
+        value TYPE abap_bool.
 
     METHODS set_layout_change
       IMPORTING
-        value TYPE abap_bool DEFAULT abap_true.
+        value TYPE abap_bool.
 
     METHODS set_layout_load
       IMPORTING
-        value TYPE abap_bool DEFAULT abap_true.
+        value TYPE abap_bool.
 
     METHODS set_layout_maintain
       IMPORTING
-        value TYPE abap_bool DEFAULT abap_true.
+        value TYPE abap_bool.
 
     METHODS set_layout_save
       IMPORTING
-        value TYPE abap_bool DEFAULT abap_true.
+        value TYPE abap_bool.
 
     METHODS set_aggregation_average
       IMPORTING
-        value TYPE abap_bool DEFAULT abap_true.
+        value TYPE abap_bool.
 
     METHODS set_aggregation_maximum
       IMPORTING
-        value TYPE abap_bool DEFAULT abap_true.
+        value TYPE abap_bool.
 
     METHODS set_aggregation_minimum
       IMPORTING
-        value TYPE abap_bool DEFAULT abap_true.
+        value TYPE abap_bool.
 
     METHODS set_aggregation_total
       IMPORTING
-        value TYPE abap_bool DEFAULT abap_true.
+        value TYPE abap_bool.
 
-    METHODS set_aggregation
+  PROTECTED SECTION.
+    METHODS set_group_column
       IMPORTING
-        value TYPE abap_bool DEFAULT abap_true.
+        value TYPE abap_bool.
 
     METHODS set_column_optimize
       IMPORTING
-        value TYPE abap_bool DEFAULT abap_true.
+        value TYPE abap_bool.
 
     METHODS set_column_invisible
       IMPORTING
-        value TYPE abap_bool DEFAULT abap_true.
+        value TYPE abap_bool.
 
-  PROTECTED SECTION.
     METHODS generic_functions REDEFINITION.
+
+  PRIVATE SECTION.
+    METHODS set_aggregation
+      IMPORTING
+        value TYPE abap_bool.
 
 ENDCLASS.
 

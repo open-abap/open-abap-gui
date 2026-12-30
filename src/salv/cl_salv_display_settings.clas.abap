@@ -20,7 +20,7 @@ CLASS cl_salv_display_settings DEFINITION PUBLIC.
 
     METHODS set_list_header_size
       IMPORTING
-        value TYPE salv_de_header_size DEFAULT 0.
+        value TYPE salv_de_header_size.
 
     METHODS get_max_linesize
       RETURNING
@@ -44,7 +44,7 @@ CLASS cl_salv_display_settings DEFINITION PUBLIC.
 
     METHODS set_suppress_empty_data
       IMPORTING
-        value TYPE abap_bool DEFAULT abap_true.
+        value TYPE abap_bool.
 
     METHODS get_fit_column_to_table_size
       RETURNING
@@ -60,7 +60,7 @@ CLASS cl_salv_display_settings DEFINITION PUBLIC.
 
     METHODS set_horizontal_lines
       IMPORTING
-        value TYPE abap_bool DEFAULT abap_true.
+        value TYPE abap_bool.
 
     METHODS is_vertical_lines
       RETURNING
@@ -68,7 +68,7 @@ CLASS cl_salv_display_settings DEFINITION PUBLIC.
 
     METHODS set_vertical_lines
       IMPORTING
-        value TYPE abap_bool DEFAULT abap_true.
+        value TYPE abap_bool.
 
     METHODS is_striped_pattern
       RETURNING
@@ -76,7 +76,7 @@ CLASS cl_salv_display_settings DEFINITION PUBLIC.
 
     METHODS set_striped_pattern
       IMPORTING
-        value TYPE abap_bool DEFAULT abap_true.
+        value TYPE abap_bool.
 
     METHODS is_merged
       RETURNING
@@ -84,7 +84,7 @@ CLASS cl_salv_display_settings DEFINITION PUBLIC.
 
     METHODS set_no_merging
       IMPORTING
-        value TYPE abap_bool DEFAULT abap_true.
+        value TYPE abap_bool.
 
   PRIVATE SECTION.
     DATA mv_list_header TYPE lvc_title.

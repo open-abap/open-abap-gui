@@ -87,11 +87,18 @@ test("ZCL_GG_EX_255 — elements can be hidden, locked and set later", async ({p
   await expect(city).toBeHidden();
   await press(page, "Lock button");
   await expect(doc(page).getByRole("button", {name: "Book"})).toBeDisabled();
+  // Locking the fields leaves the input hidden and the selection visible.
+  await expect(city).toBeHidden();
+  await expect(city).toHaveAttribute("readonly", "");
+  await expect(city).toHaveAttribute("maxlength", "4");
+  await expect(doc(page).getByRole("combobox")).toBeDisabled();
   await press(page, "Hide input");
   await press(page, "Set value");
   await expect(city).toHaveValue("Rome");
   await expect(doc(page).getByRole("combobox")).toHaveValue("Y");
   await expect(doc(page).getByRole("button", {name: "Book"})).toBeEnabled();
+  await expect(city).toBeEditable();
+  await expect(doc(page).getByRole("combobox")).toBeEnabled();
 });
 
 test("ZCL_GG_EX_255 — a split document has two parts, one without a place fails", async ({page, host}) => {

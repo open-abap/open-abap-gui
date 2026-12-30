@@ -124,7 +124,11 @@ CLASS lcl_model IMPLEMENTATION.
     mo_columns->set_column_position( columnname = 'COUNTRY'
                                      position   = 1 ).
     mo_alv->refresh( ).
-    gv_state = |Country { mo_columns->get_column_position( 'COUNTRY' ) }, partner { mo_columns->get_column_position( 'ID' ) }|.
+    TRY.
+        gv_state = |Country { mo_columns->get_column_position( 'COUNTRY' ) }, partner { mo_columns->get_column_position( 'ID' ) }|.
+      CATCH cx_salv_not_found.
+        gv_state = 'No such column'.
+    ENDTRY.
   ENDMETHOD.
 
   METHOD optimize.

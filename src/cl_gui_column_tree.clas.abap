@@ -154,6 +154,7 @@ CLASS cl_gui_column_tree DEFINITION PUBLIC INHERITING FROM cl_item_tree_control 
         failed
         cntl_system_error
         column_not_found
+        hierarchy_column
         illegal_alignment.
 
     METHODS delete_column
@@ -189,7 +190,8 @@ CLASS cl_gui_column_tree DEFINITION PUBLIC INHERITING FROM cl_item_tree_control 
       EXCEPTIONS
         failed
         cntl_system_error
-        column_not_found.
+        column_not_found
+        hierarchy_column.
 
     METHODS column_set_heading_tooltip
       IMPORTING
@@ -198,7 +200,8 @@ CLASS cl_gui_column_tree DEFINITION PUBLIC INHERITING FROM cl_item_tree_control 
       EXCEPTIONS
         failed
         cntl_system_error
-        column_not_found.
+        column_not_found
+        hierarchy_column.
 
     METHODS column_set_heading_image
       IMPORTING
@@ -207,7 +210,8 @@ CLASS cl_gui_column_tree DEFINITION PUBLIC INHERITING FROM cl_item_tree_control 
       EXCEPTIONS
         failed
         cntl_system_error
-        column_not_found.
+        column_not_found
+        hierarchy_column.
 
     METHODS column_set_alignment
       IMPORTING
@@ -217,6 +221,7 @@ CLASS cl_gui_column_tree DEFINITION PUBLIC INHERITING FROM cl_item_tree_control 
         failed
         cntl_system_error
         column_not_found
+        hierarchy_column
         illegal_alignment.
 
     METHODS column_set_width
@@ -227,7 +232,8 @@ CLASS cl_gui_column_tree DEFINITION PUBLIC INHERITING FROM cl_item_tree_control 
       EXCEPTIONS
         failed
         cntl_system_error
-        column_not_found.
+        column_not_found
+        hierarchy_column.
 
     METHODS column_get_width
       IMPORTING
@@ -238,7 +244,8 @@ CLASS cl_gui_column_tree DEFINITION PUBLIC INHERITING FROM cl_item_tree_control 
       EXCEPTIONS
         failed
         cntl_system_error
-        column_not_found.
+        column_not_found
+        hierarchy_column.
 
     METHODS get_widths_of_columns
       CHANGING
@@ -268,7 +275,8 @@ CLASS cl_gui_column_tree DEFINITION PUBLIC INHERITING FROM cl_item_tree_control 
         columns TYPE treev_cona
       EXCEPTIONS
         failed
-        cntl_system_error.
+        cntl_system_error
+        dp_error.
 
     METHODS set_column_order
       IMPORTING
@@ -276,7 +284,10 @@ CLASS cl_gui_column_tree DEFINITION PUBLIC INHERITING FROM cl_item_tree_control 
       EXCEPTIONS
         failed
         cntl_system_error
-        error_in_columns.
+        dp_error
+        column_not_found
+        hierarchy_column
+        wrong_column_set.
 
 * Whether the user can move columns; the page offers no way to do so.
     METHODS set_column_order_frozen
@@ -325,6 +336,12 @@ CLASS cl_gui_column_tree DEFINITION PUBLIC INHERITING FROM cl_item_tree_control 
         name          TYPE clike
         field         TYPE string
         value         TYPE any
+      RETURNING
+        VALUE(result) TYPE abap_bool.
+
+    METHODS is_hierarchy_column
+      IMPORTING
+        name          TYPE clike
       RETURNING
         VALUE(result) TYPE abap_bool.
 
@@ -547,6 +564,9 @@ CLASS cl_gui_column_tree IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD update_column.
+    IF is_hierarchy_column( name ) = abap_true.
+      RAISE hierarchy_column.
+    ENDIF.
     IF alignment < align_left OR alignment > align_right.
       RAISE illegal_alignment.
     ENDIF.
@@ -589,6 +609,11 @@ CLASS cl_gui_column_tree IMPLEMENTATION.
     result = abap_true.
   ENDMETHOD.
 
+  METHOD is_hierarchy_column.
+    result = xsdbool( line_exists( mt_columns[ name         = name
+                                               in_hierarchy = abap_true ] ) ).
+  ENDMETHOD.
+
   METHOD column_set_hidden.
     IF change_column( name  = column_name
                       field = 'HIDDEN'
@@ -606,6 +631,9 @@ CLASS cl_gui_column_tree IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD column_set_heading_text.
+    IF is_hierarchy_column( column_name ) = abap_true.
+      RAISE hierarchy_column.
+    ENDIF.
     IF change_column( name  = column_name
                       field = 'HEADER_TEXT'
                       value = text ) = abap_false.
@@ -614,6 +642,9 @@ CLASS cl_gui_column_tree IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD column_set_heading_tooltip.
+    IF is_hierarchy_column( column_name ) = abap_true.
+      RAISE hierarchy_column.
+    ENDIF.
     IF change_column( name  = column_name
                       field = 'HEADER_TOOLTIP'
                       value = tooltip ) = abap_false.
@@ -622,6 +653,9 @@ CLASS cl_gui_column_tree IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD column_set_heading_image.
+    IF is_hierarchy_column( column_name ) = abap_true.
+      RAISE hierarchy_column.
+    ENDIF.
     IF change_column( name  = column_name
                       field = 'HEADER_IMAGE'
                       value = image ) = abap_false.
@@ -630,6 +664,9 @@ CLASS cl_gui_column_tree IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD column_set_alignment.
+    IF is_hierarchy_column( column_name ) = abap_true.
+      RAISE hierarchy_column.
+    ENDIF.
     IF alignment < align_left OR alignment > align_right.
       RAISE illegal_alignment.
     ENDIF.
@@ -641,6 +678,9 @@ CLASS cl_gui_column_tree IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD column_set_width.
+    IF is_hierarchy_column( column_name ) = abap_true.
+      RAISE hierarchy_column.
+    ENDIF.
     IF change_column( name  = column_name
                       field = 'WIDTH'
                       value = width ) = abap_false.
@@ -653,6 +693,9 @@ CLASS cl_gui_column_tree IMPLEMENTATION.
 
   METHOD column_get_width.
     CLEAR width.
+    IF is_hierarchy_column( column_name ) = abap_true.
+      RAISE hierarchy_column.
+    ENDIF.
     READ TABLE mt_columns INTO DATA(ls_column) WITH KEY name = column_name.
     IF sy-subrc <> 0.
       RAISE column_not_found.
@@ -740,15 +783,20 @@ CLASS cl_gui_column_tree IMPLEMENTATION.
       APPEND ls_column TO lt_columns.
     ENDLOOP.
     LOOP AT columns INTO DATA(lv_name).
-      READ TABLE mt_columns INTO ls_column WITH KEY name         = lv_name
-                                                    in_hierarchy = abap_false.
-      IF sy-subrc <> 0 OR line_exists( lt_columns[ name = lv_name ] ).
-        RAISE error_in_columns.
+      READ TABLE mt_columns INTO ls_column WITH KEY name = lv_name.
+      IF sy-subrc <> 0.
+        RAISE column_not_found.
+      ENDIF.
+      IF ls_column-in_hierarchy = abap_true.
+        RAISE hierarchy_column.
+      ENDIF.
+      IF line_exists( lt_columns[ name = lv_name ] ).
+        RAISE wrong_column_set.
       ENDIF.
       APPEND ls_column TO lt_columns.
     ENDLOOP.
     IF lines( lt_columns ) <> lines( mt_columns ).
-      RAISE error_in_columns.
+      RAISE wrong_column_set.
     ENDIF.
     mt_columns = lt_columns.
     refresh_tree_html( ).

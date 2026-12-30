@@ -2,7 +2,7 @@ CLASS cl_gui_calendar DEFINITION PUBLIC INHERITING FROM cl_gui_control.
   PUBLIC SECTION.
 
     CONSTANTS m_id_ctxmenu_request TYPE i VALUE 1.
-    CONSTANTS m_id_ctxmenu_selected TYPE i VALUE 2.
+    CONSTANTS m_id_ctxmenu_selected TYPE i VALUE 5.
     CONSTANTS m_id_date_selected TYPE i VALUE 3.
     CONSTANTS m_id_info_request TYPE i VALUE 4.
     CONSTANTS m_id_pre_selection TYPE i VALUE 6.

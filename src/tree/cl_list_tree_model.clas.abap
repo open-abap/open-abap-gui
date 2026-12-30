@@ -91,7 +91,7 @@ CLASS cl_list_tree_model DEFINITION PUBLIC INHERITING FROM cl_item_tree_model.
 
     METHODS get_tree
       IMPORTING
-        root_node_key TYPE tm_nodekey OPTIONAL
+        root_node_key TYPE tm_nodekey
       EXPORTING
         node_table    TYPE treemlnota
         item_table    TYPE treemlitac

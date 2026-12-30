@@ -52,7 +52,7 @@ CLASS cl_alv_layout_dialog DEFINITION PUBLIC.
       IMPORTING
         iv_action   TYPE string
         iv_name     TYPE string
-        it_input    TYPE zcl_gg_gui_runtime=>ty_fields
+        it_input    TYPE cl_alv_search_dialog=>ty_fields
       EXPORTING
         ev_closed   TYPE abap_bool
       CHANGING
@@ -114,7 +114,7 @@ CLASS cl_alv_layout_dialog DEFINITION PUBLIC.
 
     METHODS tab_strip
       IMPORTING
-        it_tabs       TYPE zcl_gg_gui_runtime=>ty_fields
+        it_tabs       TYPE cl_alv_search_dialog=>ty_fields
         iv_panel      TYPE string
       RETURNING
         VALUE(result) TYPE string.
@@ -161,7 +161,7 @@ CLASS cl_alv_layout_dialog DEFINITION PUBLIC.
         iv_name       TYPE string
         iv_label      TYPE string
         iv_value      TYPE clike
-        it_values     TYPE zcl_gg_gui_runtime=>ty_fields
+        it_values     TYPE cl_alv_search_dialog=>ty_fields
         iv_event      TYPE string OPTIONAL
       RETURNING
         VALUE(result) TYPE string.
@@ -196,30 +196,30 @@ CLASS cl_alv_layout_dialog DEFINITION PUBLIC.
     METHODS input
       IMPORTING
         iv_name       TYPE string
-        it_input      TYPE zcl_gg_gui_runtime=>ty_fields
+        it_input      TYPE cl_alv_search_dialog=>ty_fields
       RETURNING
         VALUE(result) TYPE string.
 
 * Takes over what the open tab shows.
     METHODS read_tab
       IMPORTING
-        it_input TYPE zcl_gg_gui_runtime=>ty_fields.
+        it_input TYPE cl_alv_search_dialog=>ty_fields.
 
     METHODS read_columns
       IMPORTING
-        it_input TYPE zcl_gg_gui_runtime=>ty_fields.
+        it_input TYPE cl_alv_search_dialog=>ty_fields.
 
     METHODS read_sort
       IMPORTING
-        it_input TYPE zcl_gg_gui_runtime=>ty_fields.
+        it_input TYPE cl_alv_search_dialog=>ty_fields.
 
     METHODS read_display
       IMPORTING
-        it_input TYPE zcl_gg_gui_runtime=>ty_fields.
+        it_input TYPE cl_alv_search_dialog=>ty_fields.
 
     METHODS read_save
       IMPORTING
-        it_input TYPE zcl_gg_gui_runtime=>ty_fields.
+        it_input TYPE cl_alv_search_dialog=>ty_fields.
 
     METHODS chosen_fields
       RETURNING
@@ -239,7 +239,7 @@ CLASS cl_alv_layout_dialog DEFINITION PUBLIC.
       IMPORTING
         iv_action TYPE string
         iv_name   TYPE string
-        it_input  TYPE zcl_gg_gui_runtime=>ty_fields.
+        it_input  TYPE cl_alv_search_dialog=>ty_fields.
 
     METHODS save_layout.
 
@@ -250,7 +250,7 @@ CLASS cl_alv_layout_dialog DEFINITION PUBLIC.
     METHODS manage_layouts
       IMPORTING
         iv_action TYPE string
-        it_input  TYPE zcl_gg_gui_runtime=>ty_fields.
+        it_input  TYPE cl_alv_search_dialog=>ty_fields.
 
     METHODS has_totals
       RETURNING
@@ -358,7 +358,7 @@ CLASS cl_alv_layout_dialog IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD render_change.
-    DATA lt_tabs TYPE zcl_gg_gui_runtime=>ty_fields.
+    DATA lt_tabs TYPE cl_alv_search_dialog=>ty_fields.
     DATA lv_save TYPE string.
 
     IF mv_tab = c_tab-filter AND mo_filter->is_asking_values( ) = abap_true.
@@ -512,7 +512,7 @@ CLASS cl_alv_layout_dialog IMPLEMENTATION.
     IF ms_options-groups IS INITIAL.
       RETURN.
     ENDIF.
-    DATA(lt_groups) = VALUE zcl_gg_gui_runtime=>ty_fields( ( value = `All Columns` ) ).
+    DATA(lt_groups) = VALUE cl_alv_search_dialog=>ty_fields( ( value = `All Columns` ) ).
     LOOP AT ms_options-groups INTO DATA(ls_group).
       APPEND VALUE #( name  = ls_group-sp_group
                       value = ls_group-text ) TO lt_groups.
@@ -592,7 +592,7 @@ CLASS cl_alv_layout_dialog IMPLEMENTATION.
   METHOD render_choose.
     DATA lv_scopes TYPE string.
 
-    LOOP AT VALUE zcl_gg_gui_runtime=>ty_fields( ( name = `` value = `All` )
+    LOOP AT VALUE cl_alv_search_dialog=>ty_fields( ( name = `` value = `All` )
                                                  ( name = `U` value = `User-Specific` )
                                                  ( name = `X` value = `Standard` ) ) INTO DATA(ls_scope).
       lv_scopes = lv_scopes && |<option value="{ ls_scope-name }"{ COND string( WHEN ls_scope-name = mv_scope THEN ` selected` ) }>{ ls_scope-value }</option>|.

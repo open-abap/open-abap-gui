@@ -2,7 +2,7 @@ CLASS cl_salv_sorts DEFINITION PUBLIC.
   PUBLIC SECTION.
     METHODS constructor
       IMPORTING
-        r_columns TYPE REF TO cl_salv_columns OPTIONAL.
+        r_columns TYPE REF TO cl_salv_columns.
 
     METHODS add_sort
       IMPORTING
@@ -87,8 +87,8 @@ CLASS cl_salv_sorts IMPLEMENTATION.
     IF columnname IS INITIAL.
       RAISE EXCEPTION TYPE cx_salv_data_error.
     ENDIF.
-    IF mo_columns IS BOUND AND mo_columns->get_column_position( columnname ) = 0.
-      RAISE EXCEPTION TYPE cx_salv_not_found.
+    IF mo_columns IS BOUND.
+      mo_columns->get_column_position( columnname ).
     ENDIF.
     IF line_exists( mt_sorts[ columnname = columnname ] ).
       RAISE EXCEPTION TYPE cx_salv_existing.

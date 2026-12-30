@@ -24,7 +24,7 @@ CLASS cl_salv_controller_metadata DEFINITION PUBLIC CREATE PUBLIC.
     CLASS-METHODS get_slis_fieldcatalog
       IMPORTING
         r_columns             TYPE REF TO cl_salv_columns_list
-        r_aggregations        TYPE REF TO cl_salv_aggregations OPTIONAL
+        r_aggregations        TYPE REF TO cl_salv_aggregations
         r_columns_slave       TYPE REF TO cl_salv_columns_list OPTIONAL
         r_aggregations_slave  TYPE REF TO cl_salv_aggregations OPTIONAL
       RETURNING

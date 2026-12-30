@@ -543,7 +543,8 @@ CLASS ltcl_tree_model IMPLEMENTATION.
                                        item_name = 'PRODUCT'
                                        text      = 'Lamp'
                                        u_text    = abap_true ) ) ).
-    lo_model->get_tree( IMPORTING item_table = lt_items ).
+    lo_model->get_tree( EXPORTING root_node_key = ''
+                        IMPORTING item_table    = lt_items ).
     cl_abap_unit_assert=>assert_equals( act = lines( lt_items )
                                         exp = 3 ).
     cl_abap_unit_assert=>assert_equals( act = lt_items[ item_name = 'PRODUCT' ]-text

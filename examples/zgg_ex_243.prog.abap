@@ -120,16 +120,15 @@ CLASS lcl_model IMPLEMENTATION.
 
   METHOD one_by_one.
     mo_functions->set_all( abap_false ).
-    mo_functions->set_expand( ).
-    mo_functions->set_collapse( ).
-    mo_functions->set_aggregation( ).
-    mo_functions->set_aggregation_total( ).
-    mo_functions->set_aggregation_average( ).
-    mo_functions->set_aggregation_minimum( ).
+    mo_functions->set_expand( abap_true ).
+    mo_functions->set_collapse( abap_true ).
+    mo_functions->set_aggregation_total( abap_true ).
+    mo_functions->set_aggregation_average( abap_true ).
+    mo_functions->set_aggregation_minimum( abap_true ).
     mo_functions->set_aggregation_maximum( abap_false ).
-    mo_functions->set_print_view( ).
-    mo_functions->set_print_all_preview( ).
-    mo_functions->set_layout_load( ).
+    mo_functions->set_print_view( abap_true ).
+    mo_functions->set_print_all_preview( abap_true ).
+    mo_functions->set_layout_load( abap_true ).
     mo_functions->set_layout_change( abap_false ).
     TRY.
         mo_functions->enable_function( name    = if_salv_c_function_tree=>agg_average
@@ -142,15 +141,12 @@ CLASS lcl_model IMPLEMENTATION.
 
   METHOD groups.
     mo_functions->set_all( abap_false ).
-    mo_functions->set_group_print( ).
-    mo_functions->set_group_column( ).
+    mo_functions->set_group_print( abap_true ).
     mo_functions->set_print_all( abap_false ).
     mo_functions->set_print_view_preview( abap_false ).
-    mo_functions->set_column_optimize( abap_false ).
-    mo_functions->set_column_invisible( abap_false ).
     mo_functions->set_help( abap_false ).
-    mo_functions->set_layout_maintain( ).
-    mo_functions->set_layout_save( ).
+    mo_functions->set_layout_maintain( abap_true ).
+    mo_functions->set_layout_save( abap_true ).
     gv_state = 'Print and two layout functions'.
   ENDMETHOD.
 
@@ -189,8 +185,8 @@ CLASS lcl_model IMPLEMENTATION.
     ENDTRY.
     lo_item->set_type( if_salv_c_item_type=>checkbox ).
     lo_item->set_value( 'Rail+Road' ).
-    lo_item->set_editable( ).
-    lo_item->set_checked( ).
+    lo_item->set_editable( abap_true ).
+    lo_item->set_checked( abap_true ).
     lo_item->set_style( if_salv_c_tree_style=>emphasized_a ).
     mo_tree->get_selections( )->set_selected_item( lo_item ).
     DATA(lo_selected) = mo_tree->get_selections( )->get_selected_item( ).
@@ -206,7 +202,7 @@ CLASS lcl_model IMPLEMENTATION.
     mo_first->set_collapsed_icon( 'ICON_TRANSPORT' ).
     mo_first->set_expanded_icon( 'ICON_TRANSPORT' ).
     mo_first->set_folder( abap_false ).
-    mo_north->set_expander( ).
+    mo_north->set_expander( abap_true ).
     DATA(lr_row) = mo_first->get_data_row( ).
     ASSIGN lr_row->* TO <route>.
     IF sy-subrc = 0.
@@ -220,7 +216,7 @@ CLASS lcl_model IMPLEMENTATION.
     lo_settings->set_hierarchy_header( 'Region' ).
     lo_settings->set_hierarchy_tooltip( 'Region and city' ).
     lo_settings->set_hierarchy_size( 240 ).
-    lo_settings->set_hierarchy_size_in_pixel( ).
+    lo_settings->set_hierarchy_size_in_pixel( abap_true ).
     gv_state = |{ lo_settings->get_header( ) }: { lo_settings->get_hierarchy_header( ) }, { lo_settings->get_hierarchy_tooltip( ) }, |
             && |{ CONV i( lo_settings->get_hierarchy_size( ) ) } pixels { lo_settings->is_hierarchy_size_in_pixel( ) }|.
   ENDMETHOD.

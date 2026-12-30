@@ -10,7 +10,9 @@ CLASS cl_salv_columns DEFINITION PUBLIC GLOBAL FRIENDS cl_salv_table cl_salv_tre
       IMPORTING
         columnname   TYPE lvc_fname
       RETURNING
-        VALUE(value) TYPE i.
+        VALUE(value) TYPE i
+      RAISING
+        cx_salv_not_found.
 
     METHODS get_column
       IMPORTING
@@ -70,9 +72,10 @@ CLASS cl_salv_columns IMPLEMENTATION.
 
   METHOD get_column_position.
     READ TABLE mt_columns TRANSPORTING NO FIELDS WITH KEY columnname = columnname.
-    IF sy-subrc = 0.
-      value = sy-tabix.
+    IF sy-subrc <> 0.
+      RAISE EXCEPTION TYPE cx_salv_not_found.
     ENDIF.
+    value = sy-tabix.
   ENDMETHOD.
 
   METHOD get_column.

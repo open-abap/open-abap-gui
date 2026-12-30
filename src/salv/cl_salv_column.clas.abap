@@ -169,7 +169,10 @@ CLASS cl_salv_column DEFINITION PUBLIC GLOBAL FRIENDS cl_salv_table cl_salv_tree
 
     METHODS set_decimals_column
       IMPORTING
-        value TYPE any.
+        value TYPE any
+      RAISING
+        cx_salv_not_found
+        cx_salv_data_error.
 
     METHODS get_round_column
       RETURNING
@@ -177,7 +180,10 @@ CLASS cl_salv_column DEFINITION PUBLIC GLOBAL FRIENDS cl_salv_table cl_salv_tree
 
     METHODS set_round_column
       IMPORTING
-        value TYPE any.
+        value TYPE any
+      RAISING
+        cx_salv_not_found
+        cx_salv_data_error.
 
     METHODS has_leading_spaces
       RETURNING
@@ -185,7 +191,7 @@ CLASS cl_salv_column DEFINITION PUBLIC GLOBAL FRIENDS cl_salv_table cl_salv_tree
 
     METHODS set_leading_spaces
       IMPORTING
-        value TYPE abap_bool DEFAULT abap_true.
+        value TYPE abap_bool DEFAULT abap_false.
 
     METHODS get_row
       RETURNING

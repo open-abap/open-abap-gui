@@ -186,8 +186,12 @@ CLASS lcl_model IMPLEMENTATION.
   METHOD delete.
     mo_model->delete_column( 'CUSTOMER' ).
     mo_model->delete_node( 'sales-order-0000004712' ).
-    mo_model->get_tree( IMPORTING node_table = DATA(lt_nodes)
-                                  item_table = DATA(lt_items) ).
+    mo_model->get_tree(
+      EXPORTING
+        root_node_key = ''
+      IMPORTING
+        node_table    = DATA(lt_nodes)
+        item_table    = DATA(lt_items) ).
     gv_state = |{ lines( lt_nodes ) } nodes and { lines( lt_items ) } items left|.
   ENDMETHOD.
 

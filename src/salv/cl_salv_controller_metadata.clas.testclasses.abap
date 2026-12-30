@@ -2,11 +2,28 @@ CLASS ltcl_metadata DEFINITION FINAL FOR TESTING DURATION SHORT RISK LEVEL HARML
   PRIVATE SECTION.
     METHODS filters_become_criteria FOR TESTING RAISING cx_static_check.
     METHODS sorts_become_criteria FOR TESTING RAISING cx_static_check.
+
+* The filters and sorts of a list accept its own columns only.
+    METHODS new_list
+      RETURNING
+        VALUE(result) TYPE REF TO cl_salv_table
+      RAISING
+        cx_static_check.
 ENDCLASS.
 
 CLASS ltcl_metadata IMPLEMENTATION.
+  METHOD new_list.
+    TYPES: BEGIN OF ty_flight,
+             carrid TYPE c LENGTH 3,
+           END OF ty_flight.
+    DATA lt_flights TYPE STANDARD TABLE OF ty_flight WITH DEFAULT KEY.
+
+    cl_salv_table=>factory( IMPORTING r_salv_table = result
+                            CHANGING  t_table      = lt_flights ).
+  ENDMETHOD.
+
   METHOD filters_become_criteria.
-    DATA(lo_filters) = NEW cl_salv_filters( ).
+    DATA(lo_filters) = new_list( )->get_filters( ).
     cl_abap_unit_assert=>assert_initial( cl_salv_controller_metadata=>get_lvc_filter( lo_filters ) ).
     lo_filters->add_filter( columnname = 'CARRID'
                             low        = 'LH' ).
@@ -18,7 +35,7 @@ CLASS ltcl_metadata IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD sorts_become_criteria.
-    DATA(lo_sorts) = NEW cl_salv_sorts( ).
+    DATA(lo_sorts) = new_list( )->get_sorts( ).
     lo_sorts->add_sort( columnname = 'CARRID'
                         sequence   = if_salv_c_sort=>sort_down ).
     DATA(lt_sort) = cl_salv_controller_metadata=>get_lvc_sort( lo_sorts ).

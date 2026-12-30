@@ -139,8 +139,12 @@ CLASS lcl_model IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD decimals_column.
-    mo_weight->set_decimals_column( 'PLACES' ).
-    gv_state = |Decimals from { mo_weight->get_decimals_column( ) }|.
+    TRY.
+        mo_weight->set_decimals_column( 'PLACES' ).
+        gv_state = |Decimals from { mo_weight->get_decimals_column( ) }|.
+      CATCH cx_salv_not_found cx_salv_data_error.
+        gv_state = 'No such column'.
+    ENDTRY.
     mo_alv->refresh( ).
   ENDMETHOD.
 
@@ -151,8 +155,12 @@ CLASS lcl_model IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD round_column.
-    mo_weight->set_round_column( 'POWER' ).
-    gv_state = |Rounded by { mo_weight->get_round_column( ) }|.
+    TRY.
+        mo_weight->set_round_column( 'POWER' ).
+        gv_state = |Rounded by { mo_weight->get_round_column( ) }|.
+      CATCH cx_salv_not_found cx_salv_data_error.
+        gv_state = 'No such column'.
+    ENDTRY.
     mo_alv->refresh( ).
   ENDMETHOD.
 
@@ -196,14 +204,14 @@ CLASS lcl_model IMPLEMENTATION.
   METHOD plain.
     TRY.
         mo_amount->set_currency_column( space ).
+        mo_weight->set_decimals_column( space ).
+        mo_weight->set_round_column( space ).
       CATCH cx_salv_not_found cx_salv_data_error.
         gv_state = 'Not cleared'.
         RETURN.
     ENDTRY.
     mo_amount->set_currency( space ).
     mo_amount->set_round( 0 ).
-    mo_weight->set_decimals_column( space ).
-    mo_weight->set_round_column( space ).
     gv_state = 'As in the table'.
     mo_alv->refresh( ).
   ENDMETHOD.

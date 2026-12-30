@@ -314,7 +314,7 @@ CLASS cl_column_tree_model DEFINITION PUBLIC INHERITING FROM cl_item_tree_model.
         node_key          TYPE tm_nodekey
         relative_node_key TYPE tm_nodekey OPTIONAL
         relationship      TYPE i OPTIONAL
-        isfolder          TYPE abap_bool OPTIONAL
+        isfolder          TYPE abap_bool
         hidden            TYPE abap_bool OPTIONAL
         disabled          TYPE abap_bool OPTIONAL
         style             TYPE i OPTIONAL
@@ -325,7 +325,7 @@ CLASS cl_column_tree_model DEFINITION PUBLIC INHERITING FROM cl_item_tree_model.
         drag_drop_id      TYPE i OPTIONAL
         user_object       TYPE REF TO object OPTIONAL
         items_incomplete  TYPE abap_bool OPTIONAL
-        item_table        TYPE treemcitab OPTIONAL
+        item_table        TYPE treemcitab
       EXCEPTIONS
         node_key_exists
         node_key_empty
@@ -386,7 +386,7 @@ CLASS cl_column_tree_model DEFINITION PUBLIC INHERITING FROM cl_item_tree_model.
 
     METHODS get_tree
       IMPORTING
-        root_node_key TYPE tm_nodekey OPTIONAL
+        root_node_key TYPE tm_nodekey
       EXPORTING
         node_table    TYPE treemcnota
         item_table    TYPE treemcitac
@@ -753,7 +753,7 @@ CLASS cl_column_tree_model IMPLEMENTATION.
       EXPORTING
         columns          = columns
       EXCEPTIONS
-        error_in_columns = 1
+        wrong_column_set = 1
         OTHERS           = 2 ).
     IF sy-subrc <> 0.
       RAISE wrong_column_set.

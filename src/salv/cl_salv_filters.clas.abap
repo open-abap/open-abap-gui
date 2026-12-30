@@ -2,7 +2,7 @@ CLASS cl_salv_filters DEFINITION PUBLIC GLOBAL FRIENDS cl_salv_table.
   PUBLIC SECTION.
     METHODS constructor
       IMPORTING
-        r_columns TYPE REF TO cl_salv_columns OPTIONAL.
+        r_columns TYPE REF TO cl_salv_columns.
 
     METHODS is_filter_allowed
       IMPORTING
@@ -13,7 +13,9 @@ CLASS cl_salv_filters DEFINITION PUBLIC GLOBAL FRIENDS cl_salv_table.
     METHODS set_filter_allowed
       IMPORTING
         columnname TYPE lvc_fname
-        value      TYPE abap_bool DEFAULT abap_true.
+        value      TYPE abap_bool DEFAULT abap_true
+      RAISING
+        cx_salv_not_found.
 
 
     METHODS clear.
@@ -71,6 +73,9 @@ CLASS cl_salv_filters IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD set_filter_allowed.
+    IF mo_columns IS BOUND.
+      mo_columns->get_column_position( columnname ).
+    ENDIF.
     DATA(lv_columnname) = columnname.
     DELETE mt_not_allowed WHERE table_line = lv_columnname.
     IF value = abap_false.
@@ -84,8 +89,8 @@ CLASS cl_salv_filters IMPLEMENTATION.
     IF columnname IS INITIAL OR is_filter_allowed( columnname ) = abap_false.
       RAISE EXCEPTION TYPE cx_salv_data_error.
     ENDIF.
-    IF mo_columns IS BOUND AND mo_columns->get_column_position( columnname ) = 0.
-      RAISE EXCEPTION TYPE cx_salv_not_found.
+    IF mo_columns IS BOUND.
+      mo_columns->get_column_position( columnname ).
     ENDIF.
     IF option IS INITIAL.
       RAISE EXCEPTION TYPE cx_salv_data_error.

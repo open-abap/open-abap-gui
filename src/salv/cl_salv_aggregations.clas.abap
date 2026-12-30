@@ -2,7 +2,7 @@ CLASS cl_salv_aggregations DEFINITION PUBLIC GLOBAL FRIENDS cl_salv_tree cl_salv
   PUBLIC SECTION.
     METHODS constructor
       IMPORTING
-        r_columns TYPE REF TO cl_salv_columns OPTIONAL.
+        r_columns TYPE REF TO cl_salv_columns.
 
     METHODS add_aggregation
       IMPORTING
@@ -19,7 +19,7 @@ CLASS cl_salv_aggregations DEFINITION PUBLIC GLOBAL FRIENDS cl_salv_tree cl_salv
 
     METHODS get
       RETURNING
-        VALUE(value) TYPE salv_t_aggregation_ref.
+        VALUE(value) TYPE salv_t_aggregation.
 
     METHODS get_aggregation
       IMPORTING
@@ -56,7 +56,9 @@ CLASS cl_salv_aggregations DEFINITION PUBLIC GLOBAL FRIENDS cl_salv_tree cl_salv
     METHODS set_aggregation_allowed
       IMPORTING
         columnname TYPE lvc_fname
-        value      TYPE abap_bool DEFAULT abap_true.
+        value      TYPE abap_bool DEFAULT abap_true
+      RAISING
+        cx_salv_not_found.
 
     METHODS set_aggregation_before_items
       IMPORTING
@@ -68,7 +70,7 @@ CLASS cl_salv_aggregations DEFINITION PUBLIC GLOBAL FRIENDS cl_salv_tree cl_salv
 
   PRIVATE SECTION.
     DATA mo_columns TYPE REF TO cl_salv_columns.
-    DATA mt_aggregations TYPE salv_t_aggregation_ref.
+    DATA mt_aggregations TYPE salv_t_aggregation.
     DATA mt_not_allowed TYPE STANDARD TABLE OF lvc_fname WITH DEFAULT KEY.
     DATA mv_before_items TYPE abap_bool.
     DATA mv_numerical_aggregation TYPE abap_bool.
@@ -95,8 +97,8 @@ CLASS cl_salv_aggregations IMPLEMENTATION.
     IF columnname IS INITIAL OR is_aggregation_allowed( columnname ) = abap_false.
       RAISE EXCEPTION TYPE cx_salv_data_error.
     ENDIF.
-    IF mo_columns IS BOUND AND mo_columns->get_column_position( columnname ) = 0.
-      RAISE EXCEPTION TYPE cx_salv_not_found.
+    IF mo_columns IS BOUND.
+      mo_columns->get_column_position( columnname ).
     ENDIF.
     IF line_exists( mt_aggregations[ columnname = columnname ] ).
       RAISE EXCEPTION TYPE cx_salv_existing.
@@ -148,6 +150,9 @@ CLASS cl_salv_aggregations IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD set_aggregation_allowed.
+    IF mo_columns IS BOUND.
+      mo_columns->get_column_position( columnname ).
+    ENDIF.
     DATA(lv_columnname) = columnname.
     DELETE mt_not_allowed WHERE table_line = lv_columnname.
     IF value = abap_false.
