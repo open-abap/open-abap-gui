@@ -9,6 +9,7 @@ CLASS zcl_gg_http_handler IMPLEMENTATION.
 
   METHOD if_http_extension~handle_request.
     DATA ls_request TYPE zcl_gg_http_router=>ty_request.
+    DATA lt_fields TYPE tihttpnvp.
 
 * GUI sessions, the programs running in them and their controls are static
 * state (decision 10). On a system that state lasts only as long as the ICF
@@ -18,7 +19,9 @@ CLASS zcl_gg_http_handler IMPLEMENTATION.
 
     ls_request-method = server->request->get_method( ).
     ls_request-body = server->request->get_cdata( ).
-    server->request->get_form_fields_cs( CHANGING fields = ls_request-fields ).
+* The router keeps its own table type, with another key than the ICF one.
+    server->request->get_form_fields_cs( CHANGING fields = lt_fields ).
+    ls_request-fields = lt_fields.
     LOOP AT zcl_gg_http_router=>headers( ) INTO DATA(lv_name).
       APPEND VALUE #( name  = lv_name
                       value = server->request->get_header_field( lv_name ) ) TO ls_request-headers.
