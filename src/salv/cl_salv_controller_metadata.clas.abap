@@ -9,6 +9,18 @@ CLASS cl_salv_controller_metadata DEFINITION PUBLIC CREATE PUBLIC.
       RETURNING
         VALUE(t_fieldcatalog) TYPE lvc_t_fcat.
 
+    CLASS-METHODS get_lvc_filter
+      IMPORTING
+        r_filters       TYPE REF TO cl_salv_filters
+      RETURNING
+        VALUE(t_filter) TYPE lvc_t_filt.
+
+    CLASS-METHODS get_lvc_sort
+      IMPORTING
+        r_sorts       TYPE REF TO cl_salv_sorts
+      RETURNING
+        VALUE(t_sort) TYPE lvc_t_sort.
+
     CLASS-METHODS get_slis_fieldcatalog
       IMPORTING
         r_columns             TYPE REF TO cl_salv_columns_list
@@ -33,6 +45,40 @@ CLASS cl_salv_controller_metadata IMPLEMENTATION.
         CLEAR <ls_field>-do_sum.
       ENDLOOP.
     ENDIF.
+  ENDMETHOD.
+
+  METHOD get_lvc_filter.
+    IF r_filters IS NOT BOUND.
+      RETURN.
+    ENDIF.
+    LOOP AT r_filters->get( ) INTO DATA(ls_filter).
+      LOOP AT ls_filter-r_filter->get( ) INTO DATA(lo_selopt).
+        APPEND VALUE #( fieldname = ls_filter-columnname
+                        sign      = lo_selopt->get_sign( )
+                        option    = lo_selopt->get_option( )
+                        low       = lo_selopt->get_low( )
+                        high      = lo_selopt->get_high( ) ) TO t_filter.
+      ENDLOOP.
+    ENDLOOP.
+  ENDMETHOD.
+
+  METHOD get_lvc_sort.
+    IF r_sorts IS NOT BOUND.
+      RETURN.
+    ENDIF.
+* The sorts become the grid's sort criteria, with their subtotals.
+    LOOP AT r_sorts->get( ) INTO DATA(ls_sort).
+      APPEND VALUE #( spos       = sy-tabix
+                      fieldname  = ls_sort-columnname
+                      up         = xsdbool( ls_sort-r_sort->get_sequence( ) <> if_salv_c_sort=>sort_down )
+                      down       = xsdbool( ls_sort-r_sort->get_sequence( ) = if_salv_c_sort=>sort_down )
+                      subtot     = ls_sort-r_sort->is_subtotalled( )
+                      comp       = ls_sort-r_sort->is_subtotal_compressed( )
+                      obligatory = ls_sort-r_sort->is_obligatory( )
+                      group      = SWITCH #( ls_sort-r_sort->get_group( )
+                        WHEN if_salv_c_sort=>group_with_newpage THEN '*'
+                        WHEN if_salv_c_sort=>group_with_underline THEN 'UL' ) ) TO t_sort.
+    ENDLOOP.
   ENDMETHOD.
 
   METHOD get_slis_fieldcatalog.

@@ -747,31 +747,11 @@ CLASS cl_salv_table IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD sort_criteria.
-* The sorts become the grid's sort criteria, with their subtotals.
-    LOOP AT get_sorts( )->get( ) INTO DATA(ls_sort).
-      APPEND VALUE #( spos       = sy-tabix
-                      fieldname  = ls_sort-columnname
-                      up         = xsdbool( ls_sort-r_sort->get_sequence( ) <> if_salv_c_sort=>sort_down )
-                      down       = xsdbool( ls_sort-r_sort->get_sequence( ) = if_salv_c_sort=>sort_down )
-                      subtot     = ls_sort-r_sort->is_subtotalled( )
-                      comp       = ls_sort-r_sort->is_subtotal_compressed( )
-                      obligatory = ls_sort-r_sort->is_obligatory( )
-                      group      = SWITCH #( ls_sort-r_sort->get_group( )
-                        WHEN if_salv_c_sort=>group_with_newpage THEN '*'
-                        WHEN if_salv_c_sort=>group_with_underline THEN 'UL' ) ) TO result.
-    ENDLOOP.
+    result = cl_salv_controller_metadata=>get_lvc_sort( get_sorts( ) ).
   ENDMETHOD.
 
   METHOD filter_criteria.
-    LOOP AT get_filters( )->get( ) INTO DATA(ls_filter).
-      LOOP AT ls_filter-r_filter->get( ) INTO DATA(lo_selopt).
-        APPEND VALUE #( fieldname = ls_filter-columnname
-                        sign      = lo_selopt->get_sign( )
-                        option    = lo_selopt->get_option( )
-                        low       = lo_selopt->get_low( )
-                        high      = lo_selopt->get_high( ) ) TO result.
-      ENDLOOP.
-    ENDLOOP.
+    result = cl_salv_controller_metadata=>get_lvc_filter( get_filters( ) ).
   ENDMETHOD.
 
   METHOD on_grid_after_command.
