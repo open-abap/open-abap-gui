@@ -66,6 +66,9 @@
     "no_mandt_in_database_operations": {
       "exclude": ["zgg_ex_183\\.prog\\.abap$", "zcl_gg_ex_183\\.clas\\.abap$"]
     },
+    "forbidden_kernel_write": {
+      "allow": ["^$"]
+    },
     "redundant_conversion": true,
     "sy_read_restriction": true,
     "prefer_pragmas": true,
