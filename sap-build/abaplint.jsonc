@@ -12,9 +12,10 @@
       "url": "https://github.com/open-abap/open-abap-bal",
       "files": "/src/**/*.*"
     },
+    // SAP's own controls, DDIC and type pools: the example reports use them
     {
-      "folder": "/deps",
-      "files": "/**/*.*"
+      "url": "https://github.com/open-abap/open-abap-gui",
+      "files": "/src/**/*.*"
     }
   ],
   "syntax": {

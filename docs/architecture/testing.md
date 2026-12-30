@@ -32,8 +32,10 @@ The type pools, the function group and the tables `sscrfields`, `varid` and
 `varit` are left out; the copy uses SAP's own. The tables keep their names
 because examples declare `TABLES` work areas for them, which are named after the
 table. `examples/integration/` and the SE16 unit test, which uses
-`zcl_gg_db_helper` from it, are left out as well. The example programs are renamed too, so they use the copied controls,
-not SAP's. The build fails if the renamed copy does not compile, or if a name
+`zcl_gg_db_helper` from it, are left out as well. The example reports
+(`zgg_ex_*`) keep SAP's names and run on SAP's own controls; the classes
+converted from them (`zcl_gg_ex_*`) use the copied controls, so the two can be
+compared on the same system. The build fails if the renamed copy does not compile, or if a name
 breaks SAP's naming rules (`allowed_object_naming`). CI runs it on every pull request, and on `main` it
 also pushes the result to the builds repository.
 
@@ -51,10 +53,10 @@ rest of the framework. The icon notices sit in
 `assets/`, outside abapGit's starting folder.
 
 `sap-build/abaplint.jsonc` holds the syntax checks from abaplint's on-premise
-getting started configuration, against open-abap-core and with only the
+getting started configuration, against open-abap-core and this repository, and with only the
 customer namespace as errors: run `npx abaplint` in `sap-build/` to check the
-copy before installing it. open-abap-core has no `CNTB` or `CNCA` type pool,
-which the copy takes from SAP, so expect four `check_syntax` findings for
-their constants.
+copy before installing it. This repository's `src/`, from `main`, is a dependency there and
+stands in for SAP's own controls, DDIC and type pools, which the example
+reports use.
 
 Code: [test/build-sap.mjs](../../test/build-sap.mjs)
