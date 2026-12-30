@@ -39,22 +39,22 @@ ENDCLASS.
 
 CLASS cl_salv_layout_service IMPLEMENTATION.
   METHOD delete_layout.
-    cl_alv_variant=>delete_layout( VALUE #( report    = report_name
-                                            handle    = handle
-                                            log_group = logical_group
-                                            variant   = layout_name ) ).
+    zcl_gg_alv_layouts=>delete_layout( VALUE #( report    = report_name
+                                                handle    = handle
+                                                log_group = logical_group
+                                                variant   = layout_name ) ).
   ENDMETHOD.
 
   METHOD f4_layouts.
 * The page shows the layouts when the event is through, and the one the user
 * picks goes into the field. The program goes on before that, as if the user
 * had left the list.
-    cl_alv_variant=>offer_layouts( is_variant = VALUE #( report    = s_key-report
-                                                         handle    = s_key-handle
-                                                         log_group = s_key-logical_group )
-                                   it_names   = VALUE #( FOR ls_layout IN get_layouts( s_key    = s_key
-                                                                                       restrict = restrict )
-                                                         ( ls_layout-layout ) ) ).
+    zcl_gg_alv_layouts=>offer_layouts( is_variant = VALUE #( report    = s_key-report
+                                                             handle    = s_key-handle
+                                                             log_group = s_key-logical_group )
+                                       it_names   = VALUE #( FOR ls_layout IN get_layouts( s_key    = s_key
+                                                                                           restrict = restrict )
+                                                             ( ls_layout-layout ) ) ).
     CLEAR value.
   ENDMETHOD.
 
@@ -69,8 +69,8 @@ CLASS cl_salv_layout_service IMPLEMENTATION.
   METHOD get_layouts.
     DATA ls_info TYPE salv_s_layout_info.
 
-    LOOP AT cl_alv_variant=>get_layouts( VALUE #( report = s_key-report
-                                                  handle = s_key-handle ) ) INTO DATA(ls_layout).
+    LOOP AT zcl_gg_alv_layouts=>get_layouts( VALUE #( report = s_key-report
+                                                      handle = s_key-handle ) ) INTO DATA(ls_layout).
       IF layout IS NOT INITIAL AND ls_layout-variant NP layout.
         CONTINUE.
       ENDIF.

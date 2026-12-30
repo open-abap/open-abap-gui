@@ -99,10 +99,9 @@ CLASS lcl_model IMPLEMENTATION.
     mo_document->add_picture( picture_id       = 'ENJOYSAP_LOGO'
                               width            = '100%'
                               alternative_text = 'Company logo' ).
-    mo_document->add_picture(
-      picture_id       = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'
-      width            = '24'
-      alternative_text = 'Dot' ).
+    mo_document->add_picture( picture_id       = 'ALV_BACKGROUND'
+                              width            = '24'
+                              alternative_text = 'Background' ).
     show( ).
     gv_state = 'Two pictures'.
   ENDMETHOD.

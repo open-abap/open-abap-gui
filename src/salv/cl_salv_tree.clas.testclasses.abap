@@ -30,6 +30,8 @@ CLASS ltcl_salv_tree_support DEFINITION FINAL FOR TESTING DURATION SHORT RISK LE
         cx_salv_error.
 ENDCLASS.
 
+CLASS cl_salv_tree DEFINITION LOCAL FRIENDS ltcl_salv_tree_support.
+
 CLASS ltcl_salv_tree_support IMPLEMENTATION.
   METHOD renders_hierarchy_and_state.
     TYPES: BEGIN OF ty_row,
@@ -119,8 +121,8 @@ CLASS ltcl_salv_tree_support IMPLEMENTATION.
     lo_events = lo_tree->get_event( ).
     lo_handler = NEW lcl_salv_tree_event_handler( ).
     SET HANDLER lo_handler->handle_link FOR lo_events.
-    lo_tree->trigger_link_click( node_key   = lo_leaf->get_key( )
-                                 columnname = 'NAME' ).
+    lo_tree->on_link_click( node_key  = CONV #( lo_leaf->get_key( ) )
+                            fieldname = `NAME` ).
     cl_abap_unit_assert=>assert_true( act = lo_handler->called ).
     lo_tree->display( ).
 

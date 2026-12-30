@@ -92,8 +92,9 @@ CLASS ltcl_gos_service IMPLEMENTATION.
   METHOD default_status_active.
     DATA lv_status TYPE sgs_status.
     DATA(lo_service) = NEW cl_gos_service( ).
-    lo_service->set_object( EXPORTING is_object = VALUE #( objtype = 'BUS2032'
-                                                           objkey  = '0000004711' )
+    lo_service->set_object( EXPORTING is_lporb  = VALUE #( instid = '0000004711'
+                                                           typeid = 'BUS2032'
+                                                           catid  = 'BO' )
                             IMPORTING ep_status = lv_status ).
     cl_abap_unit_assert=>assert_equals( act = lv_status
                                         exp = cl_gos_service=>mp_status_active ).
@@ -121,7 +122,8 @@ CLASS ltcl_gos_service IMPLEMENTATION.
   METHOD update_raises_event.
     DATA(lo_service) = NEW cl_gos_service( ).
     SET HANDLER on_service_changed FOR lo_service.
-    lo_service->update_service( ip_status = cl_gos_service=>mp_status_inactive ).
+    lo_service->update_service( ip_event  = 1
+                                ip_status = cl_gos_service=>mp_status_inactive ).
     cl_abap_unit_assert=>assert_equals( act = mv_changed
                                         exp = 1 ).
     cl_abap_unit_assert=>assert_equals( act = mv_changed_status
@@ -152,8 +154,9 @@ CLASS ltcl_gos_service IMPLEMENTATION.
     DATA lv_status TYPE sgs_status.
     DATA(lo_service) = NEW ltcl_multiple_service( ).
 
-    lo_service->set_object( EXPORTING is_object = VALUE #( objtype = 'BUS2032'
-                                                           objkey  = '0000004711' )
+    lo_service->set_object( EXPORTING is_lporb  = VALUE #( instid = '0000004711'
+                                                           typeid = 'BUS2032'
+                                                           catid  = 'BO' )
                             IMPORTING ep_status = lv_status ).
     cl_abap_unit_assert=>assert_equals( act = lv_status
                                         exp = cl_gos_service=>mp_status_active ).

@@ -4,8 +4,6 @@ CLASS cl_salv_hierseq_table DEFINITION PUBLIC INHERITING FROM cl_salv_model_base
     CLASS-METHODS factory
       IMPORTING
         t_binding_level1_level2 TYPE salv_t_hierseq_binding
-        r_container             TYPE REF TO cl_gui_container OPTIONAL
-        container_name          TYPE clike OPTIONAL
       EXPORTING
         r_hierseq               TYPE REF TO cl_salv_hierseq_table
       CHANGING

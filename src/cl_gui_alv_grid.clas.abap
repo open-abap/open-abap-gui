@@ -1268,7 +1268,7 @@ CLASS cl_gui_alv_grid DEFINITION PUBLIC INHERITING FROM cl_gui_alv_grid_base GLO
 
     METHODS apply_layout
       IMPORTING
-        is_layout TYPE cl_alv_variant=>ty_layout.
+        is_layout TYPE zcl_gg_alv_layouts=>ty_layout.
 
     METHODS layout_input
       IMPORTING
@@ -1381,10 +1381,10 @@ CLASS cl_gui_alv_grid IMPLEMENTATION.
       mv_layout_dialog = mc_fc_save_variant.
       start_layout_dialog( ).
     ELSEIF ms_variant-variant IS NOT INITIAL.
-      DATA(ls_saved) = cl_alv_variant=>layout_of( it_fieldcat = mt_fieldcatalog
-                                                  it_sort     = mt_sort
-                                                  it_filter   = mt_filter
-                                                  is_layout   = ms_layout ).
+      DATA(ls_saved) = zcl_gg_alv_layouts=>layout_of( it_fieldcat = mt_fieldcatalog
+                                                      it_sort     = mt_sort
+                                                      it_filter   = mt_filter
+                                                      is_layout   = ms_layout ).
       ls_saved-variant = ms_variant-variant.
       ls_saved-text = ms_variant-text.
       ls_saved-report = ms_variant-report.
@@ -1392,7 +1392,7 @@ CLASS cl_gui_alv_grid IMPLEMENTATION.
       IF ls_saved-variant(1) <> '/'.
         ls_saved-username = sy-uname.
       ENDIF.
-      cl_alv_variant=>save_layout( ls_saved ).
+      zcl_gg_alv_layouts=>save_layout( ls_saved ).
     ELSE.
       e_exit = abap_true.
     ENDIF.
@@ -2731,7 +2731,7 @@ CLASS cl_gui_alv_grid IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD apply_layout.
-    cl_alv_variant=>apply_layout(
+    zcl_gg_alv_layouts=>apply_layout(
       EXPORTING
         is_layout   = is_layout
       CHANGING
@@ -3429,9 +3429,9 @@ CLASS cl_gui_alv_grid IMPLEMENTATION.
     mv_variant_save = i_save.
     mv_variant_default = i_default.
     IF ms_variant-report IS NOT INITIAL.
-      DATA(ls_initial) = COND cl_alv_variant=>ty_layout(
-        WHEN ms_variant-variant IS NOT INITIAL THEN cl_alv_variant=>read_layout( ms_variant )
-        WHEN i_default = abap_true THEN cl_alv_variant=>read_default_layout( ms_variant ) ).
+      DATA(ls_initial) = COND zcl_gg_alv_layouts=>ty_layout(
+        WHEN ms_variant-variant IS NOT INITIAL THEN zcl_gg_alv_layouts=>read_layout( ms_variant )
+        WHEN i_default = abap_true THEN zcl_gg_alv_layouts=>read_default_layout( ms_variant ) ).
       IF ls_initial-variant IS NOT INITIAL.
         apply_layout( ls_initial ).
       ENDIF.

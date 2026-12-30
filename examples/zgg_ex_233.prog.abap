@@ -29,6 +29,7 @@ CLASS lcl_model DEFINITION.
         node_key TYPE tm_nodekey
         parent   TYPE tm_nodekey OPTIONAL
         text     TYPE string
+        isfolder TYPE abap_bool DEFAULT abap_false
         stock    TYPE i OPTIONAL.
     METHODS show_open
       IMPORTING
@@ -80,10 +81,12 @@ CLASS lcl_model IMPLEMENTATION.
   METHOD constructor.
     mo_model = NEW #( node_selection_mode = cl_tree_model=>node_sel_mode_multiple ).
     add( node_key = 'NORTH'
-         text     = 'North' ).
+         text     = 'North'
+         isfolder = abap_true ).
     add( node_key = 'HH'
          parent   = 'NORTH'
          text     = 'Hamburg'
+         isfolder = abap_true
          stock    = 120 ).
     add( node_key = 'HB'
          parent   = 'NORTH'
@@ -97,7 +100,8 @@ CLASS lcl_model IMPLEMENTATION.
          parent   = 'HH'
          text     = 'Harbour store' ).
     add( node_key = 'SOUTH'
-         text     = 'South' ).
+         text     = 'South'
+         isfolder = abap_true ).
     add( node_key = 'MUC'
          parent   = 'SOUTH'
          text     = 'Munich'
@@ -114,6 +118,7 @@ CLASS lcl_model IMPLEMENTATION.
     mo_model->add_node( node_key          = node_key
                         relative_node_key = parent
                         relationship      = cl_tree_model=>relat_last_child
+                        isfolder          = isfolder
                         user_object       = lo_plant
                         text              = text ).
   ENDMETHOD.

@@ -231,8 +231,12 @@ CLASS lcl_model IMPLEMENTATION.
                            IMPORTING e_exit   = DATA(lv_exit) ).
     mo_grid->get_variant( IMPORTING es_variant = DATA(ls_variant)
                                     e_save     = DATA(lv_save) ).
-    DATA(ls_layout) = cl_alv_variant=>read_layout( ls_variant ).
-    gv_state = |{ ls_layout-variant } saved with { lines( ls_layout-sort ) } sorts, mode { lv_save }, cancelled: '{ lv_exit }'|.
+    NEW cl_alv_variant( )->get_variant_info_from_db(
+      EXPORTING
+        is_variant = ls_variant
+      IMPORTING
+        et_sort    = DATA(lt_sort) ).
+    gv_state = |{ ls_variant-variant } saved with { lines( lt_sort ) } sorts, mode { lv_save }, cancelled: '{ lv_exit }'|.
   ENDMETHOD.
 
   METHOD ask.

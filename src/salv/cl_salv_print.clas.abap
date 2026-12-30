@@ -19,7 +19,7 @@ CLASS cl_salv_print DEFINITION PUBLIC FINAL.
 
     METHODS set_print_only
       IMPORTING
-        value TYPE sap_bool DEFAULT if_salv_c_bool_sap=>true.
+        value TYPE sap_bool.
 
     METHODS is_column_optimization
       RETURNING
@@ -27,7 +27,7 @@ CLASS cl_salv_print DEFINITION PUBLIC FINAL.
 
     METHODS set_column_optimization
       IMPORTING
-        value TYPE sap_bool DEFAULT if_salv_c_bool_sap=>true.
+        value TYPE sap_bool.
 
     METHODS is_coverpage_on
       RETURNING
@@ -35,7 +35,7 @@ CLASS cl_salv_print DEFINITION PUBLIC FINAL.
 
     METHODS set_coverpage_on
       IMPORTING
-        value TYPE sap_bool DEFAULT if_salv_c_bool_sap=>true.
+        value TYPE sap_bool.
 
     METHODS is_listinfo_on
       RETURNING
@@ -43,7 +43,7 @@ CLASS cl_salv_print DEFINITION PUBLIC FINAL.
 
     METHODS set_listinfo_on
       IMPORTING
-        value TYPE sap_bool DEFAULT if_salv_c_bool_sap=>true.
+        value TYPE sap_bool.
 
     METHODS is_print_parameters_enabled
       RETURNING
@@ -51,7 +51,7 @@ CLASS cl_salv_print DEFINITION PUBLIC FINAL.
 
     METHODS set_print_parameters_enabled
       IMPORTING
-        value TYPE sap_bool DEFAULT if_salv_c_bool_sap=>true.
+        value TYPE sap_bool.
 
     METHODS is_selectioninfo_on
       RETURNING
@@ -63,7 +63,7 @@ CLASS cl_salv_print DEFINITION PUBLIC FINAL.
 
     METHODS set_report_standard_header_on
       IMPORTING
-        value TYPE sap_bool DEFAULT if_salv_c_bool_sap=>true.
+        value TYPE sap_bool.
 
   PROTECTED SECTION.
     METHODS get_callback_program

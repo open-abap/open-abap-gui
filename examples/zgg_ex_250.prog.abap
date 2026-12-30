@@ -54,6 +54,8 @@ CLASS lcl_output IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD header.
+    DATA lo_right TYPE REF TO cl_salv_form_layout_data_grid.
+
     DATA(lo_grid) = NEW cl_salv_form_layout_grid( ).
     lo_grid->create_header_information( row     = 1
                                         column  = 1
@@ -82,9 +84,8 @@ CLASS lcl_output IMPLEMENTATION.
                                           column = 1
                                           text   = 'Units' ).
     lo_sum->set_tooltip( 'Pieces' ).
-    DATA(lo_right) = NEW cl_salv_form_layout_data_grid( ).
+    lo_right ?= lo_sum->get_layout_data( ).
     lo_right->set_h_align( if_salv_form_c_h_align=>right ).
-    lo_sum->set_layout_data( lo_right ).
     lo_inner->add_row( )->create_text( text = |{ lo_sum->get_text( ) }: { lo_sum->get_tooltip( ) }| ).
     result = lo_grid.
   ENDMETHOD.
@@ -148,12 +149,12 @@ CLASS lcl_output IMPLEMENTATION.
         LOOP AT mt_plant INTO DATA(ls_plant).
           lv_parent = mo_tree->get_nodes( )->add_node( related_node = ''
                                                        relationship = if_salv_c_node_relation=>last_child
-                                                       text         = ls_plant-city )->get_key( ).
+                                                       text         = CONV #( ls_plant-city ) )->get_key( ).
           LOOP AT mt_stock INTO DATA(ls_stock) WHERE werk = ls_plant-werk.
             mo_tree->get_nodes( )->add_node( related_node = lv_parent
                                              relationship = if_salv_c_node_relation=>last_child
                                              data_row     = ls_stock
-                                             text         = ls_stock-material ).
+                                             text         = CONV #( ls_stock-material ) ).
           ENDLOOP.
         ENDLOOP.
       CATCH cx_salv_error.

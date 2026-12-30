@@ -166,10 +166,10 @@ CLASS lcl_model IMPLEMENTATION.
     DATA lo_print TYPE REF TO cl_salv_print.
 
     lo_print = mo_alv->get_print( ).
-    lo_print->set_column_optimization( ).
-    lo_print->set_coverpage_on( ).
+    lo_print->set_column_optimization( abap_true ).
+    lo_print->set_coverpage_on( abap_true ).
     lo_print->set_listinfo_on( abap_false ).
-    lo_print->set_print_parameters_enabled( ).
+    lo_print->set_print_parameters_enabled( abap_true ).
     lo_print->set_selectioninfo_on( sy-repid ).
     gv_state = |Optimized: { lo_print->is_column_optimization( ) }, cover: { lo_print->is_coverpage_on( ) }, selections: {
                lo_print->is_selectioninfo_on( ) }, print only: { COND #( WHEN lo_print->is_print_only( ) = abap_true THEN `yes` ELSE `no` ) }|.

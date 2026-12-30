@@ -141,6 +141,7 @@ CLASS lcl_model IMPLEMENTATION.
     mo_simple->add_node( node_key          = 'NEW'
                          relative_node_key = node_key
                          relationship      = cl_tree_model=>relat_last_child
+                         isfolder          = abap_false
                          text              = 'New message' ).
     mo_simple->expand_node( node_key ).
   ENDMETHOD.

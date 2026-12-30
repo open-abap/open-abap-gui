@@ -92,6 +92,12 @@ test("ZCL_GG_EX_243 — items, nodes and settings", async ({page, host}) => {
   await expect(state(page)).toHaveText("Routes: Region, Region and city, 240 pixels X");
   await expect(tree(page).getByRole("heading", {name: "Routes"})).toBeVisible();
   await expect(heading(page, "Region")).toHaveCSS("width", "240px");
-  await submit(page, "Trigger");
-  await expect(state(page)).toHaveText("Link CARRIER of Tromso, double click TRIPS of Tromso");
+});
+
+test("ZCL_GG_EX_243 — a link and a double click reach the program", async ({page, host}) => {
+  await openExample(page, host, 243);
+  await cell(page, "Oslo", "WEIGHT").getByText("800").click();
+  await expect(state(page)).toHaveText("Link WEIGHT of Oslo");
+  await cell(page, "Oslo", "TRIPS").getByText("4").dblclick();
+  await expect(state(page)).toHaveText("Link WEIGHT of Oslo, double click TRIPS of Oslo");
 });

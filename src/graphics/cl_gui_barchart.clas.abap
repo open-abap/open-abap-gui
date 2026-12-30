@@ -3,8 +3,7 @@ CLASS cl_gui_barchart DEFINITION PUBLIC INHERITING FROM cl_gui_control.
 
     METHODS constructor
       IMPORTING
-        parent TYPE REF TO cl_gui_container OPTIONAL
-        name   TYPE string OPTIONAL
+        parent TYPE REF TO cl_gui_container
       EXCEPTIONS
         cntl_error
         cntl_system_error

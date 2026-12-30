@@ -12,7 +12,6 @@ CLASS lcl_model DEFINITION.
     METHODS items.
     METHODS nodes.
     METHODS settings.
-    METHODS trigger.
 
   PRIVATE SECTION.
     TYPES: BEGIN OF ty_route,
@@ -69,8 +68,6 @@ MODULE user_command_0100 INPUT.
       go_model->nodes( ).
     WHEN 'SETT'.
       go_model->settings( ).
-    WHEN 'TRIG'.
-      go_model->trigger( ).
   ENDCASE.
 ENDMODULE.
 
@@ -111,6 +108,7 @@ CLASS lcl_model IMPLEMENTATION.
                                    relationship = cl_gui_column_tree=>relat_last_child
                                    data_row     = VALUE ty_route( carrier = 'Rail' trips = 4 weight = 800 )
                                    text         = 'Oslo' ).
+    mo_first->get_item( 'WEIGHT' )->set_type( if_salv_c_item_type=>link ).
     lo_nodes->add_node( related_node = mo_north->get_key( )
                         relationship = cl_gui_column_tree=>relat_last_child
                         data_row     = VALUE ty_route( carrier = 'Ship' trips = 2 weight = 3000 )
@@ -178,6 +176,8 @@ CLASS lcl_model IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD items.
+    FIELD-SYMBOLS <value> TYPE any.
+
     TRY.
         DATA(lo_item) = mo_first->get_item( 'CARRIER' ).
       CATCH cx_salv_msg.
@@ -190,7 +190,13 @@ CLASS lcl_model IMPLEMENTATION.
     lo_item->set_style( if_salv_c_tree_style=>emphasized_a ).
     mo_tree->get_selections( )->set_selected_item( lo_item ).
     DATA(lo_selected) = mo_tree->get_selections( )->get_selected_item( ).
-    gv_state = |{ lo_selected->get_value( ) } type { lo_selected->get_type( ) } style { lo_selected->get_style( ) }|
+    TRY.
+        DATA(lr_value) = lo_selected->get_value( ).
+      CATCH cx_salv_error.
+        RETURN.
+    ENDTRY.
+    ASSIGN lr_value->* TO <value>.
+    gv_state = |{ <value> } type { lo_selected->get_type( ) } style { lo_selected->get_style( ) }|
             && | editable { lo_selected->is_editable( ) } checked { lo_selected->is_checked( ) }|.
   ENDMETHOD.
 
@@ -221,18 +227,13 @@ CLASS lcl_model IMPLEMENTATION.
             && |{ CONV i( lo_settings->get_hierarchy_size( ) ) } pixels { lo_settings->is_hierarchy_size_in_pixel( ) }|.
   ENDMETHOD.
 
-  METHOD trigger.
-    mo_tree->trigger_link_click( node_key   = mo_first->get_key( )
-                                 columnname = 'CARRIER' ).
-    mo_tree->trigger_double_click( node_key   = mo_first->get_key( )
-                                   columnname = 'TRIPS' ).
-  ENDMETHOD.
-
   METHOD on_link.
+* The function code brings the new state to the screen.
     gv_state = |Link { columnname }|.
     IF node_key = mo_first->get_key( ).
       gv_state = |{ gv_state } of { mo_first->get_text( ) }|.
     ENDIF.
+    cl_gui_cfw=>set_new_ok_code( 'EVENT' ).
   ENDMETHOD.
 
   METHOD on_double.
@@ -240,5 +241,6 @@ CLASS lcl_model IMPLEMENTATION.
     IF node_key = mo_first->get_key( ).
       gv_state = |{ gv_state } of { mo_first->get_text( ) }|.
     ENDIF.
+    cl_gui_cfw=>set_new_ok_code( 'EVENT' ).
   ENDMETHOD.
 ENDCLASS.

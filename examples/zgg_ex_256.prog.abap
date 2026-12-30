@@ -247,7 +247,7 @@ CLASS lcl_model IMPLEMENTATION.
     ENDIF.
     mo_drop->get_handle( IMPORTING handle = DATA(lv_handle) ).
     mo_columns->node_set_dragdropid( node_key   = 'LH400'
-                                     dragdropid = lv_handle ).
+                                     dragdropid = CONV #( lv_handle ) ).
     mo_columns->set_default_drop( mo_drop ).
     mo_columns->set_folder_show_exp_image( abap_true ).
     mo_columns->set_ctx_menu_select_event_appl( abap_true ).
@@ -272,6 +272,7 @@ CLASS lcl_model IMPLEMENTATION.
                                                     width   = 20 )
                      list_header         = VALUE #( heading = 'Stock' ) ).
     mo_list->add_node( node_key   = 'ENGINE'
+                       isfolder   = abap_false
                        item_table = VALUE #( class = cl_item_tree_model=>item_class_text
                                              ( item_name = '1' text = 'Engine' length = 10 )
                                              ( item_name = '2' text = '17 pieces in Hamburg' length = 9 ) ) ).
@@ -306,12 +307,14 @@ CLASS lcl_model IMPLEMENTATION.
     mo_simple = NEW #( node_selection_mode = cl_tree_model=>node_sel_mode_single ).
     mo_simple->set_registered_events( VALUE #( ( eventid = cl_simple_tree_model=>eventid_node_double_click ) ) ).
     mo_simple->add_node( node_key = 'A'
+                         isfolder = abap_false
                          text     = 'Wing left' ).
     mo_simple->add_node( node_key = 'B'
                          isfolder = abap_true
                          expander = abap_true
                          text     = 'Wing parts' ).
     mo_simple->add_node( node_key = 'C'
+                         isfolder = abap_false
                          text     = 'Wing right' ).
     mo_container->free( ).
     mo_container = NEW #( container_name = 'CC_MAIN' ).
