@@ -76,6 +76,28 @@ The keys it reads are:
 }
 ```
 
+Entries of `input_folder` and `converter.input_folder` may be glob patterns,
+such as `Z*/src`, `**/src` or `{app,lib}/src`, mixed with plain folder names:
+
+```json
+{
+  "input_folder": ["Z*/src", "deps", "generated"],
+  "converter": {
+    "input_folder": [],
+    "output_folder": "generated"
+  },
+  "output_folder": "output"
+}
+```
+
+They match as in abap_transpile, which uses the same `glob` package: from the
+working directory, with `/` as separator (`\` also works on Windows), and `*`
+does not match a name that starts with a dot. Only directories count. An entry
+that names an existing folder is that folder, even with a character such as
+`[` in its name. The folders a pattern matches are read in sorted order, in the
+place of the entry, and a folder that several entries name is read once. A
+pattern that matches no directory is `GGCONV-E112`.
+
 Each lib is read the way abap_transpile reads it: from `folder` (relative to
 the working directory) when that exists, otherwise shallow-cloned from `url`
 with `git clone --depth 1`. `files` selects its sources (default `/src/**`) and
@@ -121,7 +143,8 @@ without either it takes its program name as the transaction code.
 Add `converter.output_folder` to `input_folder` or abap_transpile will not
 compile what the converter just wrote — `GGCONV-W110` says so, and names the
 entry to add. Because a full run clears that folder, it must not be, contain or
-sit inside a converter input folder or any other `input_folder` entry;
+sit inside a converter input folder or any other `input_folder` entry, whether
+named or matched by a pattern;
 `GGCONV-E119` rejects such a configuration before anything is converted. The
 `converter` object is required even for a `--check` run that writes nothing.
 
