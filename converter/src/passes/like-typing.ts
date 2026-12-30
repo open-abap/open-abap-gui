@@ -21,6 +21,8 @@ const PREDEFINED = new Set(["SY", "SPACE", "ME", "ABAP_TRUE", "ABAP_FALSE", "ABA
 
 interface LikeOperand {
   like: TokenEntry;
+  /** What stands between LIKE and the operand, e.g. LINE OF, or "". */
+  addition: string;
   head: TokenEntry;
   /** Where the operand's components, as -matnr, end. */
   end: number;
@@ -30,7 +32,7 @@ function isKeyword(entry: TokenEntry | undefined, word: string): boolean {
   return Boolean(entry && !(entry.node instanceof Nodes.TokenNodeRegex) && entry.token.getUpperStr() === word);
 }
 
-function likeOperands(text: string): LikeOperand[] {
+export function likeOperands(text: string): LikeOperand[] {
   const tokens = sourceAst(text)?.tokens() ?? [];
   const operands: LikeOperand[] = [];
   for (let index = 0; index < tokens.length; index++) {
@@ -41,7 +43,7 @@ function likeOperands(text: string): LikeOperand[] {
     let end = head.end;
     for (let next = index + 2 + addition.length; tokens[next]?.token.getStr() === "-" && tokens[next].start === end
       && tokens[next + 1]?.start === tokens[next].end; next += 2) end = tokens[next + 1].end;
-    operands.push({ like: tokens[index], head, end });
+    operands.push({ like: tokens[index], addition: addition.join(" "), head, end });
   }
   return operands;
 }

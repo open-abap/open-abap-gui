@@ -1,6 +1,7 @@
 import { Expressions, Nodes, Statements } from "@abaplint/core";
 import { statementAst } from "../abap/ast.js";
 import type { StatementAst, TokenEntry } from "../abap/ast.js";
+import { likeOperands } from "./like-typing.js";
 import { isReference } from "./replace-identifiers.js";
 import type { Declaration, HeaderLines, ReportIR, RoutineParameter, Statement } from "../types.js";
 
@@ -28,6 +29,11 @@ function workAreaName(name: string, used: Set<string>): string {
 // The name DATA BEGIN OF name declares.
 function beginName(raw: string): string | undefined {
   return statementAst(raw)?.sourceOf(Expressions.DefinitionName);
+}
+
+function declaredTable(raw: string): string | undefined {
+  const ast = statementAst(raw);
+  return (ast?.sourceOf(Expressions.DefinitionName) ?? ast?.sourceOf(Expressions.FieldSub))?.toUpperCase();
 }
 
 export function hasHeaderLine(declaration: Pick<Declaration, "kind" | "raw">): boolean {
@@ -130,6 +136,33 @@ function tableTyping(ast: StatementAst, isDataObject: (operand: string) => boole
   const tail = children.slice(-3).map((child) => child.getFirstToken().getUpperStr()).join(" ");
   if (table && tail === "WITH HEADER LINE") return ast.text.slice(ast.end(name), ast.start(children.at(-3)!)).trim();
   return text;
+}
+
+// A component of a BEGIN OF structure, INCLUDE STRUCTURE among them, without
+// header lines: naming a header-line table after LIKE or INCLUDE STRUCTURE
+// means its header line, except in LIKE LINE OF itab and LIKE itab[]. Only that
+// operand changes; the component keeps its name, also when a table has the
+// same one, and the operand of TYPE and INCLUDE TYPE is a type.
+export function componentWithoutHeaderLines(raw: string, headerLines: Record<string, string>): string {
+  if (!Object.keys(headerLines).length) return raw;
+  const ast = statementAst(raw);
+  if (!ast) return raw;
+  const include = ast.phraseIndex("INCLUDE STRUCTURE");
+  const like = include < 0 ? likeOperands(raw)[0] : undefined;
+  const operand = include < 0 ? like?.head : ast.tokens()[include + 2];
+  const header = operand ? headerLines[operand.token.getUpperStr()] : undefined;
+  if (!operand || !header || like?.addition === "LINE OF") return raw;
+  const body = /^\[\s*\]/.exec(raw.slice(operand.end))?.[0];
+  if (body) return `${raw.slice(0, operand.end)}${raw.slice(operand.end + body.length)}`;
+  return `${raw.slice(0, operand.start)}${header}${raw.slice(operand.end)}`;
+}
+
+// The header-line tables declared before a declaration. Up to its own END OF
+// or period, a table's name is still the dictionary structure of that name, as
+// in DATA BEGIN OF bdcdata OCCURS 0. INCLUDE STRUCTURE bdcdata.
+export function headerLinesBefore(declarations: readonly Pick<Declaration, "kind" | "raw">[], index: number, headerLines: Record<string, string>): Record<string, string> {
+  const pending = new Set(declarations.slice(index).filter(hasHeaderLine).map((item) => declaredTable(item.raw)));
+  return Object.fromEntries(Object.entries(headerLines).filter(([name]) => !pending.has(name)));
 }
 
 // The declarations replacing one DATA statement of a header-line table.
