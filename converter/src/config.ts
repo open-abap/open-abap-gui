@@ -1,5 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
+import { globSync } from "glob";
+import { minimatch } from "minimatch";
 import { Statements } from "@abaplint/core";
 import { lexedAst } from "./abap/ast.js";
 import { diagnostic } from "./diagnostics.js";
@@ -91,7 +93,48 @@ function isWithin(inner: string, outer: string): boolean {
   return relative === "" || (!relative.startsWith("..") && !path.isAbsolute(relative));
 }
 
-function parseFolders(declared: unknown, key: string, root: string, filename: string, diagnostics: Diagnostic[]): string[] {
+// path.relative compares the way the platform does: Windows ignores case.
+function isSamePath(left: string, right: string): boolean {
+  return path.relative(left, right) === "";
+}
+
+const GLOB_SYNTAX = /[*?[{]|[!+@]\(/;
+
+async function isGlob(entry: string, root: string): Promise<boolean> {
+  if (!GLOB_SYNTAX.test(entry)) return false;
+  // A folder may have such a character in its name, like `src[1]`.
+  return fs.stat(path.resolve(root, entry)).then(() => false, () => true);
+}
+
+/**
+ * The directories an input folder pattern names, sorted. abap_transpile reads
+ * the files matching `<input_folder>/**` with the glob package, so the same
+ * package finds the directories here. The generated folder is among them when
+ * the pattern covers it, even before the first run has created it, so the
+ * checks on that folder do not depend on whether it exists yet.
+ */
+function expandFolderGlob(entry: string, root: string, generatedFolder: string | undefined): string[] {
+  // A backslash escapes in a pattern; on Windows it is a separator first.
+  const pattern = path.posix.normalize(entry.split(path.sep).join("/")).replace(/\/+$/, "");
+  // The trailing slash matches directories only.
+  const folders = globSync(`${pattern}/`, { cwd: root, absolute: true })
+    .map((folder) => path.resolve(folder))
+    .filter((folder) => generatedFolder === undefined || !isSamePath(folder, generatedFolder));
+  if (generatedFolder !== undefined) {
+    const candidate = path.isAbsolute(entry) ? generatedFolder : path.relative(root, generatedFolder);
+    const nocase = process.platform === "win32" || process.platform === "darwin";
+    if (minimatch(posix(candidate), pattern, { nocase, nocomment: true, nonegate: true })) folders.push(generatedFolder);
+  }
+  // Not localeCompare: the order must not depend on the machine's locale.
+  return folders.sort((left, right) => (posix(left) < posix(right) ? -1 : 1));
+}
+
+function resolveGeneratedFolder(declared: unknown, root: string): string | undefined {
+  if (typeof declared !== "string" || declared.trim() === "") return undefined;
+  return path.resolve(root, withoutTrailingSeparator(declared.trim()));
+}
+
+async function parseFolders(declared: unknown, key: string, root: string, generatedFolder: string | undefined, filename: string, diagnostics: Diagnostic[]): Promise<string[]> {
   const folders = typeof declared === "string" ? [declared] : declared;
   const resolved: string[] = [];
   if (!Array.isArray(folders) || folders.length === 0) {
@@ -117,8 +160,20 @@ function parseFolders(declared: unknown, key: string, root: string, filename: st
       ));
       continue;
     }
-    const folder = path.resolve(root, entry);
-    if (!resolved.includes(folder)) resolved.push(folder);
+    const pattern = await isGlob(entry, root);
+    const matches = pattern ? expandFolderGlob(entry, root, generatedFolder) : [path.resolve(root, entry)];
+    if (matches.length === 0) {
+      diagnostics.push(configDiagnostic(
+        filename,
+        "GGCONV-E112",
+        `${key} pattern ${JSON.stringify(entry)} matches no directory in ${posix(root)}`,
+        "Correct the pattern; like abap_transpile, it is matched from the working directory, and * does not match a name that starts with a dot.",
+        key,
+      ));
+    }
+    for (const folder of matches) {
+      if (!resolved.some((known) => isSamePath(known, folder))) resolved.push(folder);
+    }
   }
   return resolved;
 }
@@ -230,7 +285,9 @@ function emptyConfig(filename: string, root: string, diagnostics: Diagnostic[]):
  * `<input_folder>/**` from process.cwd(). The checked-in gg-gui configuration
  * relies on it — the file sits in converter/gg-gui-validation/ while its
  * input_folder names `src` at the repository root. Resolving the two tools'
- * paths differently would make one file mean two different things.
+ * paths differently would make one file mean two different things. An input
+ * folder may be a glob pattern, as in abap_transpile; the returned folders are
+ * the directories it matches.
  */
 export async function loadTranspileConfig(configPath = DEFAULT_CONFIG_FILENAME, { cwd = process.cwd() }: { cwd?: string } = {}): Promise<TranspileConfig> {
   const root = path.resolve(cwd);
@@ -272,12 +329,11 @@ export async function loadTranspileConfig(configPath = DEFAULT_CONFIG_FILENAME, 
     return emptyConfig(filename, root, diagnostics);
   }
 
-  const inputFolders = parseFolders(parsed.input_folder, "input_folder", root, filename, diagnostics);
-
   const converter = parsed.converter;
+  const generatedFolder = resolveGeneratedFolder(converter?.output_folder, root);
+  const inputFolders = await parseFolders(parsed.input_folder, "input_folder", root, generatedFolder, filename, diagnostics);
   let converterInputFolders: string[] = [];
   let converterExcludeFilters: RegExp[] = [];
-  let generatedFolder: string | undefined;
   let language: string | undefined;
   let modulePools = false;
   if (converter === null || typeof converter !== "object" || Array.isArray(converter)) {
@@ -296,10 +352,10 @@ export async function loadTranspileConfig(configPath = DEFAULT_CONFIG_FILENAME, 
       || (Array.isArray(declaredConverterInputs) && declaredConverterInputs.length === 0);
     converterInputFolders = inheritsTranspilerInputs
       ? [...inputFolders]
-      : parseFolders(declaredConverterInputs, "converter.input_folder", root, filename, diagnostics);
+      : await parseFolders(declaredConverterInputs, "converter.input_folder", root, generatedFolder, filename, diagnostics);
     converterExcludeFilters = compileFilters(converter.exclude_filter, "converter.exclude_filter", filename, diagnostics);
     const declaredOutput = converter.output_folder;
-    if (typeof declaredOutput !== "string" || declaredOutput.trim() === "") {
+    if (generatedFolder === undefined) {
       diagnostics.push(configDiagnostic(
         filename,
         "GGCONV-E113",
@@ -309,8 +365,6 @@ export async function loadTranspileConfig(configPath = DEFAULT_CONFIG_FILENAME, 
         'Add "output_folder": "generated" to the converter object.',
         "converter.output_folder",
       ));
-    } else {
-      generatedFolder = path.resolve(root, withoutTrailingSeparator(declaredOutput.trim()));
     }
     // An empty converter input means "convert the transpiler inputs". The
     // transpiler commonly lists the generated folder too, so leave that one

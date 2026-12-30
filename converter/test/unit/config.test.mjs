@@ -644,3 +644,111 @@ test("converts module pools only with converter.module_pools", async () => {
   assert.deepEqual(codes(invalid.config.diagnostics), ["GGCONV-E121"]);
   assert.equal(invalid.config.valid, false);
 });
+
+// Loads a configuration and returns its folders relative to the workspace.
+async function loadFolders(files, config) {
+  const project = await workspace(files, config);
+  const loaded = await loadTranspileConfig(project.configPath, { cwd: project.root });
+  const relative = (folders) => folders.map((folder) => path.relative(project.root, folder).replaceAll("\\", "/"));
+  return { ...project, loaded, input: relative(loaded.inputFolders), converterInput: relative(loaded.converterInputFolders) };
+}
+
+const GLOB_FILES = {
+  "ZBETA/src/zbeta.prog.abap": REPORT("zbeta"),
+  "ZALPHA/src/zalpha.prog.abap": REPORT("zalpha"),
+  "ZALPHA/doc/readme.md": "x",
+  "other/src/zother.prog.abap": REPORT("zother"),
+  "deps/zdep.prog.abap": REPORT("zdep"),
+  "Zfile": "not a directory",
+};
+
+test("expands glob patterns mixed with literal folders, inherited by an empty converter.input_folder", async () => {
+  const { loaded, input, converterInput } = await loadFolders(GLOB_FILES, {
+    input_folder: ["Z*/src", "deps", "generated"],
+    converter: { input_folder: [], output_folder: "generated" },
+    output_folder: "output",
+  });
+  assert.deepEqual(loaded.diagnostics, []);
+  assert.deepEqual(input, ["ZALPHA/src", "ZBETA/src", "deps", "generated"]);
+  assert.deepEqual(converterInput, ["ZALPHA/src", "ZBETA/src", "deps"]);
+  assert.deepEqual((await discoverPrograms(loaded)).map((item) => item.programName), ["ZDEP", "ZALPHA", "ZBETA"], "in the order of their paths");
+});
+
+test("supports the transpiler's glob syntax in converter.input_folder", async () => {
+  const expected = {
+    "Z*/src": ["ZALPHA/src", "ZBETA/src"],
+    "./Z*/src/": ["ZALPHA/src", "ZBETA/src"],
+    "Z*": ["ZALPHA", "ZBETA"],
+    "**/src": ["ZALPHA/src", "ZBETA/src", "other/src"],
+    "{ZBETA,other}/src": ["ZBETA/src", "other/src"],
+    "Z[A]LPH?/src": ["ZALPHA/src"],
+    "!(Z*)/src": ["other/src"],
+    "other/**": ["other", "other/src"],
+  };
+  for (const [pattern, folders] of Object.entries(expected)) {
+    const { loaded, converterInput } = await loadFolders(GLOB_FILES, {
+      ...LISTED, input_folder: ["deps", "generated"], converter: { ...CONVERTER, input_folder: pattern },
+    });
+    assert.deepEqual(loaded.diagnostics, [], pattern);
+    assert.deepEqual(converterInput, folders, pattern);
+  }
+});
+
+test("matches an absolute pattern, and a backslash separator on Windows", async () => {
+  const { root } = await workspace(GLOB_FILES);
+  const configPath = path.join(root, "abap_transpile.json");
+  const patterns = [`${root.replaceAll("\\", "/")}/Z*/src`, path.join("Z*", "src")];
+  for (const pattern of patterns) {
+    await fs.writeFile(configPath, JSON.stringify({ ...BASE, input_folder: [pattern, "generated"], converter: { ...CONVERTER, input_folder: [] } }), "utf8");
+    const config = await loadTranspileConfig(configPath, { cwd: root });
+    assert.deepEqual(config.diagnostics, [], pattern);
+    assert.deepEqual(config.converterInputFolders, [path.join(root, "ZALPHA", "src"), path.join(root, "ZBETA", "src")], pattern);
+  }
+});
+
+test("reads a folder matched by several entries once, in the place of the first", async () => {
+  const { loaded, input } = await loadFolders(GLOB_FILES, {
+    ...LISTED, input_folder: ["ZBETA/src", "Z*/src", "**/src", "generated"], converter: { ...CONVERTER, input_folder: [] },
+  });
+  assert.deepEqual(input, ["ZBETA/src", "ZALPHA/src", "other/src", "generated"]);
+  assert.equal((await discoverPrograms(loaded)).length, 3);
+});
+
+test("an existing folder with glob characters in its name stays literal", async () => {
+  const { loaded, input } = await loadFolders({ "src[1]/zone.prog.abap": REPORT("zone"), "src1/ztwo.prog.abap": REPORT("ztwo") }, {
+    ...LISTED, input_folder: ["src[1]", "generated"], converter: { ...CONVERTER, input_folder: [] },
+  });
+  assert.deepEqual(loaded.diagnostics, []);
+  assert.deepEqual(input, ["src[1]", "generated"]);
+});
+
+test("reports a pattern that matches no directory, naming the key and the pattern", async () => {
+  // Zfile exists, but is a file.
+  const { loaded } = await loadFolders(GLOB_FILES, {
+    ...LISTED, input_folder: ["Y*/src", "deps", "generated"], converter: { ...CONVERTER, input_folder: ["Zf*"] },
+  });
+  assert.equal(loaded.valid, false);
+  assert.deepEqual(loaded.diagnostics.map((item) => [item.code, item.construct]), [["GGCONV-E112", "input_folder"], ["GGCONV-E112", "converter.input_folder"]]);
+  assert.match(loaded.diagnostics[0].message, /^input_folder pattern "Y\*\/src" matches no directory in /);
+  assert.match(loaded.diagnostics[1].message, /^converter\.input_folder pattern "Zf\*" matches no directory in /);
+});
+
+// The outcome must be the same before the first run and once the folder exists.
+test("a pattern that covers the generated folder keeps it out of the sources and the overlap check", async () => {
+  for (const extra of [{}, { "generated/zold.prog.abap": REPORT("zold") }]) {
+    const files = { ...GLOB_FILES, ...extra };
+    const inherited = await loadFolders(files, { ...BASE, input_folder: ["*"], converter: { ...CONVERTER, input_folder: [] } });
+    assert.deepEqual(inherited.loaded.diagnostics, [], "the pattern lists the generated folder for the transpiler");
+    assert.deepEqual(inherited.input, ["ZALPHA", "ZBETA", "deps", "generated", "other"]);
+    assert.deepEqual(inherited.converterInput, ["ZALPHA", "ZBETA", "deps", "other"]);
+    assert.ok(!(await discoverPrograms(inherited.loaded)).some((item) => item.programName === "ZOLD"));
+
+    const explicit = await loadFolders(files, { ...LISTED, input_folder: ["deps", "generated"], converter: { ...CONVERTER, input_folder: ["*"] } });
+    assert.deepEqual(codes(explicit.loaded.diagnostics), ["GGCONV-E119"], "an explicit converter input");
+  }
+
+  const inside = await loadFolders(GLOB_FILES, { ...LISTED, input_folder: ["Z*/src"], converter: { input_folder: [], output_folder: "ZALPHA/src/generated" } });
+  assert.ok(codes(inside.loaded.diagnostics).includes("GGCONV-E119"), "inside a matched folder");
+  const above = await loadFolders(GLOB_FILES, { ...LISTED, input_folder: ["Z*/src"], converter: { input_folder: [], output_folder: "ZALPHA" } });
+  assert.ok(codes(above.loaded.diagnostics).includes("GGCONV-E119"), "above a matched folder");
+});
