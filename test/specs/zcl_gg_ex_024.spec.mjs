@@ -4,6 +4,7 @@ test(`ZCL_GG_EX_024 — executes a selection pushbutton report`, async ({page, h
   await openExample(page, host, 24);
   await expectPageKind(page, "SELECTION");
   await submit(page);
-  await expectPageKind(page, "LIST");
+  // Without output the report returns to its selection screen.
+  await expectPageKind(page, "SELECTION");
   await expect(page.locator(".gg-list-line")).toHaveCount(0);
 });

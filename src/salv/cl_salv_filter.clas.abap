@@ -43,13 +43,13 @@ CLASS cl_salv_filter IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD add_selopt.
-    IF sign <> 'I' AND sign <> 'E'.
-      RAISE EXCEPTION TYPE cx_salv_data_error.
-    ENDIF.
     value = NEW cl_salv_selopt( sign   = sign
                                 option = option
                                 low    = low
                                 high   = high ).
+* The setters check the sign and the option.
+    value->set_sign( sign ).
+    value->set_option( option ).
     APPEND value TO mt_selopt.
   ENDMETHOD.
 

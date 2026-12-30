@@ -259,7 +259,7 @@ CLASS zcl_gg_ex_191 IMPLEMENTATION.
         RETURN.
       WHEN 'C_E5CDFFA7AE'.
         TRY.
-            lv_answer = io_session->get_compatibility( )->popup_to_confirm( VALUE #( text_question = 'Leave?' ) ).
+            lv_answer = io_session->get_compatibility( )->popup_to_confirm( VALUE #( text_question = 'Leave?' display_cancel_button = abap_true ) ).
 
           CATCH zcx_gg_control_flow INTO DATA(lx_popup_c_e5cdffa7ae).
             RAISE EXCEPTION TYPE zcx_gg_control_flow
@@ -285,7 +285,7 @@ CLASS zcl_gg_ex_191 IMPLEMENTATION.
   METHOD form_confirm_leave.
     DATA lv_answer TYPE c LENGTH 1.
     TRY.
-        lv_answer = io_session->get_compatibility( )->popup_to_confirm( VALUE #( text_question = 'Leave?' ) ).
+        lv_answer = io_session->get_compatibility( )->popup_to_confirm( VALUE #( text_question = 'Leave?' display_cancel_button = abap_true ) ).
 
       CATCH zcx_gg_control_flow INTO DATA(lx_popup_c_e5cdffa7ae).
         RAISE EXCEPTION TYPE zcx_gg_control_flow

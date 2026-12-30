@@ -20,6 +20,86 @@ CLASS cl_gui_splitter_container DEFINITION PUBLIC INHERITING FROM cl_gui_contain
         link_repid              TYPE sy-repid OPTIONAL
         columns                 TYPE i OPTIONAL.
 
+* Replaces the panes by a new grid; the controls in the old panes are freed.
+    METHODS set_grid
+      IMPORTING
+        rows    TYPE i
+        columns TYPE i
+      EXPORTING
+        result  TYPE i
+      EXCEPTIONS
+        cntl_error
+        cntl_system_error.
+
+    METHODS get_rows
+      EXPORTING
+        result TYPE i
+      EXCEPTIONS
+        cntl_error
+        cntl_system_error.
+
+    METHODS get_columns
+      EXPORTING
+        result TYPE i
+      EXCEPTIONS
+        cntl_error
+        cntl_system_error.
+
+    METHODS add_control
+      IMPORTING
+        row     TYPE i
+        column  TYPE i
+        control TYPE REF TO cl_gui_control
+      EXPORTING
+        result  TYPE i
+      EXCEPTIONS
+        cntl_error
+        cntl_system_error.
+
+    METHODS remove_control
+      IMPORTING
+        row    TYPE i
+        column TYPE i
+      EXPORTING
+        result TYPE i
+      EXCEPTIONS
+        cntl_error
+        cntl_system_error.
+
+    METHODS get_row_mode
+      EXPORTING
+        result TYPE i
+      EXCEPTIONS
+        cntl_error
+        cntl_system_error.
+
+    METHODS get_column_mode
+      EXPORTING
+        result TYPE i
+      EXCEPTIONS
+        cntl_error
+        cntl_system_error.
+
+    METHODS get_row_sash
+      IMPORTING
+        id     TYPE i
+        type   TYPE i
+      EXPORTING
+        result TYPE i
+      EXCEPTIONS
+        cntl_error
+        cntl_system_error.
+
+    METHODS get_column_sash
+      IMPORTING
+        id     TYPE i
+        type   TYPE i
+      EXPORTING
+        result TYPE i
+      EXCEPTIONS
+        cntl_error
+        cntl_system_error.
+
     METHODS get_row_height
       IMPORTING
         id     TYPE i
@@ -99,7 +179,9 @@ CLASS cl_gui_splitter_container DEFINITION PUBLIC INHERITING FROM cl_gui_contain
         column           TYPE i
       RETURNING
         VALUE(container) TYPE REF TO cl_gui_container.
-    METHODS free REDEFINITION.
+
+  PROTECTED SECTION.
+    METHODS receive_frontend_values REDEFINITION.
 
   PRIVATE SECTION.
     TYPES: BEGIN OF ty_cell,
@@ -108,6 +190,7 @@ CLASS cl_gui_splitter_container DEFINITION PUBLIC INHERITING FROM cl_gui_contain
              container TYPE REF TO cl_gui_container,
            END OF ty_cell.
     TYPES ty_cells TYPE STANDARD TABLE OF ty_cell WITH DEFAULT KEY.
+    TYPES ty_flags TYPE STANDARD TABLE OF i WITH DEFAULT KEY.
     DATA mv_rows TYPE i.
     DATA mv_columns TYPE i.
     DATA mv_row_mode TYPE i.
@@ -117,16 +200,32 @@ CLASS cl_gui_splitter_container DEFINITION PUBLIC INHERITING FROM cl_gui_contain
     DATA mt_column_widths TYPE STANDARD TABLE OF i WITH DEFAULT KEY.
     DATA mt_row_height_explicit TYPE STANDARD TABLE OF abap_bool WITH DEFAULT KEY.
     DATA mt_column_width_explicit TYPE STANDARD TABLE OF abap_bool WITH DEFAULT KEY.
-    DATA mt_row_sash_movable TYPE STANDARD TABLE OF i WITH DEFAULT KEY.
-    DATA mt_row_sash_visible TYPE STANDARD TABLE OF i WITH DEFAULT KEY.
-    DATA mt_column_sash_movable TYPE STANDARD TABLE OF i WITH DEFAULT KEY.
-    DATA mt_column_sash_visible TYPE STANDARD TABLE OF i WITH DEFAULT KEY.
+    DATA mt_row_sash_movable TYPE ty_flags.
+    DATA mt_row_sash_visible TYPE ty_flags.
+    DATA mt_column_sash_movable TYPE ty_flags.
+    DATA mt_column_sash_visible TYPE ty_flags.
     DATA mt_row_minimums TYPE STANDARD TABLE OF i WITH DEFAULT KEY.
     DATA mt_column_minimums TYPE STANDARD TABLE OF i WITH DEFAULT KEY.
     DATA mt_cells TYPE ty_cells.
     METHODS normalize_row_heights.
     METHODS normalize_column_widths.
     METHODS sync_layout_payload.
+    METHODS build_grid
+      IMPORTING
+        rows    TYPE i
+        columns TYPE i.
+    METHODS sizes_from_browser
+      IMPORTING
+        value         TYPE string
+        count         TYPE i
+      RETURNING
+        VALUE(result) TYPE string_table.
+    METHODS sash_payload
+      IMPORTING
+        visible       TYPE ty_flags
+        movable       TYPE ty_flags
+      RETURNING
+        VALUE(result) TYPE string.
 ENDCLASS.
 
 CLASS cl_gui_splitter_container IMPLEMENTATION.
@@ -150,6 +249,7 @@ CLASS cl_gui_splitter_container IMPLEMENTATION.
       WHEN type_sashvisible.
         MODIFY mt_row_sash_visible FROM value INDEX id.
     ENDCASE.
+    sync_layout_payload( ).
   ENDMETHOD.
 
   METHOD set_column_sash.
@@ -164,6 +264,7 @@ CLASS cl_gui_splitter_container IMPLEMENTATION.
       WHEN type_sashvisible.
         MODIFY mt_column_sash_visible FROM value INDEX id.
     ENDCASE.
+    sync_layout_payload( ).
   ENDMETHOD.
 
   METHOD set_row_mode.
@@ -208,15 +309,22 @@ CLASS cl_gui_splitter_container IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD constructor.
-    DATA lv_row TYPE i.
-    DATA lv_column TYPE i.
-    DATA ls_cell TYPE ty_cell.
-
     super->constructor( ).
     zcl_gg_gui_runtime=>initialize(
       control = me
       parent  = parent
       kind    = 'SPLITTER_CONTAINER' ).
+    build_grid( rows    = rows
+                columns = columns ).
+  ENDMETHOD.
+
+  METHOD build_grid.
+    DATA lv_row TYPE i.
+    DATA lv_column TYPE i.
+    DATA ls_cell TYPE ty_cell.
+
+    CLEAR: mt_row_heights, mt_row_minimums, mt_row_height_explicit, mt_row_sash_movable, mt_row_sash_visible,
+           mt_column_widths, mt_column_minimums, mt_column_width_explicit, mt_column_sash_movable, mt_column_sash_visible.
     mv_rows = COND #( WHEN rows > 0 THEN rows ELSE 1 ).
     mv_columns = COND #( WHEN columns > 0 THEN columns ELSE 1 ).
     mv_row_mode = mode_relative.
@@ -269,10 +377,6 @@ CLASS cl_gui_splitter_container IMPLEMENTATION.
     ENDIF.
     result = mode.
     sync_layout_payload( ).
-  ENDMETHOD.
-
-  METHOD free.
-    super->free( ).
   ENDMETHOD.
 
   METHOD get_container.
@@ -418,7 +522,120 @@ CLASS cl_gui_splitter_container IMPLEMENTATION.
     ENDLOOP.
     cl_gui_control=>set_payload(
       control = me
-      payload = |rows={ mv_rows }; columns={ mv_columns }; row_mode={ mv_row_mode }; column_mode={ mv_column_mode }; border={ mv_border }; row_heights={ lv_row_heights }; column_widths={ lv_column_widths };| ).
+      payload = |rows={ mv_rows }; columns={ mv_columns }; row_mode={ mv_row_mode }; column_mode={ mv_column_mode }; border={ mv_border }; row_heights={ lv_row_heights }; column_widths={ lv_column_widths };|
+                && | row_sashes={ sash_payload( visible = mt_row_sash_visible
+                                                movable = mt_row_sash_movable ) };|
+                && | column_sashes={ sash_payload( visible = mt_column_sash_visible
+                                                   movable = mt_column_sash_movable ) };| ).
+  ENDMETHOD.
+
+  METHOD sash_payload.
+* Two digits for each bar: whether it is visible, and whether it can be moved.
+    LOOP AT visible INTO DATA(lv_visible).
+      result = result
+               && COND string( WHEN sy-tabix > 1 THEN `,` )
+               && COND string( WHEN lv_visible = false THEN `0` ELSE `1` )
+               && COND string( WHEN movable[ sy-tabix ] = false THEN `0` ELSE `1` ).
+    ENDLOOP.
+  ENDMETHOD.
+
+  METHOD set_grid.
+    LOOP AT mt_cells INTO DATA(ls_cell).
+      ls_cell-container->free( ).
+    ENDLOOP.
+    CLEAR mt_cells.
+    build_grid( rows    = rows
+                columns = columns ).
+    result = true.
+  ENDMETHOD.
+
+  METHOD get_rows.
+    result = mv_rows.
+  ENDMETHOD.
+
+  METHOD get_columns.
+    result = mv_columns.
+  ENDMETHOD.
+
+  METHOD get_row_mode.
+    result = mv_row_mode.
+  ENDMETHOD.
+
+  METHOD get_column_mode.
+    result = mv_column_mode.
+  ENDMETHOD.
+
+  METHOD get_row_sash.
+    CLEAR result.
+    IF type = type_movable.
+      READ TABLE mt_row_sash_movable INTO result INDEX id.
+    ELSE.
+      READ TABLE mt_row_sash_visible INTO result INDEX id.
+    ENDIF.
+  ENDMETHOD.
+
+  METHOD get_column_sash.
+    CLEAR result.
+    IF type = type_movable.
+      READ TABLE mt_column_sash_movable INTO result INDEX id.
+    ELSE.
+      READ TABLE mt_column_sash_visible INTO result INDEX id.
+    ENDIF.
+  ENDMETHOD.
+
+  METHOD add_control.
+    result = false.
+    READ TABLE mt_cells INTO DATA(ls_cell) WITH KEY row    = row
+                                                    column = column.
+    IF sy-subrc = 0 AND control IS BOUND.
+      cl_gui_control=>move_to_parent( control   = control
+                                      parent_id = ls_cell-container->control_id ).
+      result = true.
+    ENDIF.
+  ENDMETHOD.
+
+  METHOD remove_control.
+    result = false.
+    READ TABLE mt_cells INTO DATA(ls_cell) WITH KEY row    = row
+                                                    column = column.
+    IF sy-subrc = 0.
+      cl_gui_control=>detach_children( ls_cell-container->control_id ).
+      result = true.
+    ENDIF.
+  ENDMETHOD.
+
+  METHOD sizes_from_browser.
+    SPLIT value AT ',' INTO TABLE DATA(lt_sizes).
+    IF lines( lt_sizes ) <> count.
+      RETURN.
+    ENDIF.
+    LOOP AT lt_sizes INTO DATA(lv_size).
+      IF lv_size IS INITIAL OR lv_size CN '0123456789' OR strlen( lv_size ) > 5.
+        RETURN.
+      ENDIF.
+    ENDLOOP.
+    result = lt_sizes.
+  ENDMETHOD.
+
+  METHOD receive_frontend_values.
+* The user moved a bar: the program reads the new sizes from now on.
+    LOOP AT values INTO DATA(ls_value) WHERE value IS NOT INITIAL.
+      CASE ls_value-name.
+        WHEN 'rows'.
+          LOOP AT sizes_from_browser( value = ls_value-value
+                                      count = mv_rows ) INTO DATA(lv_size).
+            mt_row_heights[ sy-tabix ] = lv_size.
+            mt_row_height_explicit[ sy-tabix ] = abap_true.
+          ENDLOOP.
+        WHEN 'columns'.
+          LOOP AT sizes_from_browser( value = ls_value-value
+                                      count = mv_columns ) INTO lv_size.
+            mt_column_widths[ sy-tabix ] = lv_size.
+            mt_column_width_explicit[ sy-tabix ] = abap_true.
+          ENDLOOP.
+      ENDCASE.
+    ENDLOOP.
+    sync_layout_payload( ).
   ENDMETHOD.
 
 ENDCLASS.

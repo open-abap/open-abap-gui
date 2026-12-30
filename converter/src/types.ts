@@ -62,6 +62,8 @@ export interface SourceUnit {
  * is the element on one line, as abaplint's concatTokens writes it.
  */
 export interface Statement {
+  /** A popup the host answers by running the step again, see isReplayedStatement. */
+  replayed?: boolean;
   kind: string;
   text: string;
   span: Span;
@@ -179,6 +181,14 @@ export interface Routine {
   parameters?: RoutineParameter[];
 }
 
+/** The FORMs REUSE_ALV_* calls for the events of its list, by their parameters. */
+export interface AlvCallbacks {
+  userCommand: string[];
+  pfStatus: string[];
+  text: string[];
+  document: string[];
+}
+
 export interface EventBlock {
   event: string;
   qualifier: string | undefined;
@@ -201,6 +211,9 @@ export interface LocalClass {
   definitionHeader?: string;
   implementationHeader?: string;
   generatedName?: string;
+  // The constructor a class inheriting from a global class takes over from
+  // it, as its METHODS definition is written there.
+  superConstructor?: string;
 }
 
 export interface DynproModule {
@@ -329,6 +342,7 @@ export interface ReportHeader {
 export type Metadata = Record<string, any>;
 
 export interface ReportIR {
+  alvCallbacks?: AlvCallbacks;
   kind: "report";
   /** Where abaplint's syntax check of the program stopped, see ProgramScope. */
   typeAnalysisIssue?: { filename: string; line: number; message: string };

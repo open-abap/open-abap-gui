@@ -1,10 +1,16 @@
-CLASS cl_salv_columns DEFINITION PUBLIC GLOBAL FRIENDS cl_salv_table cl_salv_tree cl_salv_hierseq_level.
+CLASS cl_salv_columns DEFINITION PUBLIC GLOBAL FRIENDS cl_salv_table cl_salv_tree cl_salv_hierseq_level cl_salv_controller_metadata.
   PUBLIC SECTION.
 
     METHODS set_column_position
       IMPORTING
         columnname TYPE lvc_fname
         position   TYPE i OPTIONAL.
+
+    METHODS get_column_position
+      IMPORTING
+        columnname   TYPE lvc_fname
+      RETURNING
+        VALUE(value) TYPE i.
 
     METHODS get_column
       IMPORTING
@@ -21,6 +27,10 @@ CLASS cl_salv_columns DEFINITION PUBLIC GLOBAL FRIENDS cl_salv_table cl_salv_tre
     METHODS get
       RETURNING
         VALUE(value) TYPE salv_t_column_ref.
+
+    METHODS is_optimized
+      RETURNING
+        VALUE(value) TYPE abap_bool.
 
   PROTECTED SECTION.
     METHODS add_column
@@ -40,7 +50,8 @@ CLASS cl_salv_columns DEFINITION PUBLIC GLOBAL FRIENDS cl_salv_table cl_salv_tre
     TYPES ty_column_states TYPE STANDARD TABLE OF ty_column_state WITH DEFAULT KEY.
     DATA mt_columns TYPE ty_column_states.
     DATA mv_optimize TYPE abap_bool.
-
+* The output the columns belong to.
+    DATA mo_table TYPE REF TO cl_salv_table.
 ENDCLASS.
 
 CLASS cl_salv_columns IMPLEMENTATION.
@@ -55,6 +66,13 @@ CLASS cl_salv_columns IMPLEMENTATION.
 
   METHOD set_optimize.
     mv_optimize = value.
+  ENDMETHOD.
+
+  METHOD get_column_position.
+    READ TABLE mt_columns TRANSPORTING NO FIELDS WITH KEY columnname = columnname.
+    IF sy-subrc = 0.
+      value = sy-tabix.
+    ENDIF.
   ENDMETHOD.
 
   METHOD get_column.
@@ -93,6 +111,10 @@ CLASS cl_salv_columns IMPLEMENTATION.
 
   METHOD create_column.
     value = NEW cl_salv_column( columnname = columnname ).
+  ENDMETHOD.
+
+  METHOD is_optimized.
+    value = mv_optimize.
   ENDMETHOD.
 
 ENDCLASS.

@@ -113,11 +113,11 @@ CLASS zcl_gg_ex_047 IMPLEMENTATION.
 
   METHOD zif_gg_list_processing_v1~at_line_selection.
     DATA(lo_writer) = io_session->get_list( )->get_writer( ).
-    DATA(ls_cursor) = io_session->get_list( )->get_cursor( ).
-    gv_field = ls_cursor-field.
-    gv_line = ls_cursor-line.
-    lo_writer->write_field( VALUE #( text = lo_writer->format_value( iv_value = gv_field ) placement = VALUE #( new_line = abap_true ) ) ).
-    lo_writer->write_field( VALUE #( text = lo_writer->format_value( iv_value = gv_line ) ) ).
+    gv_field = io_session->get_list( )->get_cursor( )-field.
+    gv_line = io_session->get_list( )->get_cursor( )-line.
+    sy-subrc = COND #( WHEN io_session->get_list( )->get_cursor( )-field IS INITIAL THEN 4 ELSE 0 ).
+    lo_writer->write_field( VALUE #( name = 'GV_FIELD' text = lo_writer->format_value( iv_value = gv_field ) placement = VALUE #( new_line = abap_true ) ) ).
+    lo_writer->write_field( VALUE #( name = 'GV_LINE' text = lo_writer->format_value( iv_value = gv_line ) ) ).
   ENDMETHOD.
 
   METHOD zif_gg_list_processing_v1~at_user_command.

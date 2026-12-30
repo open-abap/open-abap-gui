@@ -24,7 +24,7 @@ interface Edit {
 
 // Items of one construct that go one per line, aligned below the first:
 // component assignments of a VALUE body, parameters of a call, operands of
-// an && chain. `equals` gives each item's "=" token, aligned too.
+// an && chain or a calculation. `equals` gives each item's "=" token, aligned too.
 interface Group {
   depth: number;
   items: Token[];
@@ -72,6 +72,13 @@ function embedded(tokens: readonly Token[]): Set<Token> {
   return inside;
 }
 
+// && or an arithmetic operator between two operands of a source.
+function isOperator(node: Nodes.ExpressionNode | Nodes.TokenNode): boolean {
+  return node instanceof Nodes.ExpressionNode
+    ? node.get() instanceof Expressions.ArithOperator
+    : node.getFirstToken().getStr() === "&&";
+}
+
 function groups(statement: Nodes.StatementNode, inside: Set<Token>, next: (token: Token) => Token | undefined): Group[] {
   const result: Group[] = [];
   const assignmentGroup = (depth: number, children: Nodes.ExpressionNode[], other: Nodes.ExpressionNode[] = []) => {
@@ -86,7 +93,7 @@ function groups(statement: Nodes.StatementNode, inside: Set<Token>, next: (token
   };
   const chain = (source: Nodes.ExpressionNode): Token[] => {
     const children = source.getChildren();
-    const index = children.findIndex(child => child instanceof Nodes.TokenNode && child.getFirstToken().getStr() === "&&");
+    const index = children.findIndex(isOperator);
     if (index < 0) return [];
     const tail = children[index + 1];
     return [children[index].getFirstToken(), ...(tail instanceof Nodes.ExpressionNode && tail.get() instanceof Expressions.Source ? chain(tail) : [])];
@@ -107,8 +114,16 @@ function groups(statement: Nodes.StatementNode, inside: Set<Token>, next: (token
         assignmentGroup(depth, expressions.filter(child => child.get() instanceof Expressions.ParameterT));
       } else if (type instanceof Expressions.ParameterListExceptions) {
         assignmentGroup(depth, expressions.filter(child => child.get() instanceof Expressions.ParameterException));
+      } else if (type instanceof Expressions.CondBody || type instanceof Expressions.SwitchBody) {
+        // Each WHEN and the ELSE start a line below the first token.
+        const first = node.getFirstToken();
+        const branches = node.getChildren()
+          .filter(child => child instanceof Nodes.TokenNode && /^(WHEN|ELSE)$/i.test(child.getFirstToken().getStr()))
+          .map(child => child.getFirstToken())
+          .filter(token => token !== first);
+        if (branches.length && !inside.has(first)) result.push({depth, items: [first, ...branches]});
       } else if (type instanceof Expressions.Source && !tail) {
-        // An && that ends its line already has its operand on the next one.
+        // An operator that ends its line already has its operand on the next one.
         const operators = chain(node).filter(token => !inside.has(token) && next(token)?.getRow() === token.getRow());
         if (operators.length && !inside.has(node.getFirstToken())) result.push({depth, items: [node.getFirstToken(), ...operators]});
       }
@@ -117,7 +132,7 @@ function groups(statement: Nodes.StatementNode, inside: Set<Token>, next: (token
     children.forEach((child, index) => {
       if (child instanceof Nodes.TokenNode) return;
       const previous = children[index - 1];
-      const isTail = child.get() instanceof Expressions.Source && previous instanceof Nodes.TokenNode && previous.getFirstToken().getStr() === "&&";
+      const isTail = child.get() instanceof Expressions.Source && previous !== undefined && isOperator(previous);
       visit(child, depth + 1, isTail);
     });
   };
@@ -264,8 +279,9 @@ function unknownCount(registry: Registry): number {
 
 /**
  * Breaks the lines of the source longer than the limit: VALUE bodies,
- * parameter lists and && chains get one item per line, and literals and
- * string templates are cut into pieces joined by &&. Lines it cannot break,
+ * parameter lists, the branches of COND and SWITCH and && chains get one item
+ * per line, and literals and string templates are cut into pieces joined by
+ * &&. Lines it cannot break,
  * such as a long embedded expression, stay as they are.
  */
 export function wrapLongLines(source: string, filename: string, limit = MAX_LINE_LENGTH): string {

@@ -25,8 +25,10 @@ CLASS zcl_gg_ex_150_h1 DEFINITION PUBLIC CREATE PUBLIC.
           io_session TYPE REF TO zif_gg_session_v1.
     CLASS-METHODS chart_xml
         IMPORTING
-          io_owner   TYPE REF TO zcl_gg_ex_150
-          io_session TYPE REF TO zif_gg_session_v1 RETURNING VALUE(rv_xml) TYPE string.
+          io_owner      TYPE REF TO zcl_gg_ex_150
+          io_session    TYPE REF TO zif_gg_session_v1
+        RETURNING
+          VALUE(rv_xml) TYPE string.
     CLASS-METHODS on_double_click FOR EVENT double_click OF cl_gui_alv_grid IMPORTING e_row.
 
 ENDCLASS.

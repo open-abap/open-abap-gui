@@ -12,6 +12,23 @@ CLASS zcl_gg_host_renderer DEFINITION PUBLIC FINAL CREATE PUBLIC.
       RETURNING
         VALUE(rv_html) TYPE string.
 
+* The containers docked at the screen go into the form of its page, around
+* what the screen itself shows.
+* A page of a report with a popup over it.
+    CLASS-METHODS with_popup
+      IMPORTING
+        iv_html        TYPE string
+        is_popup       TYPE zif_gg_compatibility_v1=>ty_popup
+      RETURNING
+        VALUE(rv_html) TYPE string.
+
+    CLASS-METHODS with_docks
+      IMPORTING
+        iv_html        TYPE string
+        is_docks       TYPE zcl_gg_gui_runtime=>ty_docks
+      RETURNING
+        VALUE(rv_html) TYPE string.
+
     "! How a sapevent anchor of an HTML viewer document reaches this host. It
     "! is the same dispatch the rest of the page posts to, so a click inside
     "! the control produces one host page like every other command, and the
@@ -40,6 +57,13 @@ CLASS zcl_gg_host_renderer DEFINITION PUBLIC FINAL CREATE PUBLIC.
       RETURNING
         VALUE(rv_html)   TYPE string.
 
+    CLASS-METHODS list_input
+      IMPORTING
+        is_fragment    TYPE zcl_gg_host_list=>ty_fragment
+        iv_line        TYPE i
+      RETURNING
+        VALUE(rv_html) TYPE string.
+
     CLASS-METHODS render_list_dialog
       IMPORTING
         is_outcome     TYPE zcl_gg_host_list_processor=>ty_outcome
@@ -62,6 +86,7 @@ CLASS zcl_gg_host_renderer DEFINITION PUBLIC FINAL CREATE PUBLIC.
         it_messages          TYPE zcl_gg_host_session=>ty_messages OPTIONAL
         iv_help_text         TYPE string OPTIONAL
         iv_help_name         TYPE string OPTIONAL
+        it_help_values       TYPE zif_gg_dynpro_types_v1=>ty_values OPTIONAL
       RETURNING
         VALUE(rv_html)       TYPE string.
 
@@ -308,10 +333,12 @@ CLASS zcl_gg_host_renderer DEFINITION PUBLIC FINAL CREATE PUBLIC.
       RETURNING
         VALUE(rv_screen) TYPE zif_gg_dynpro_types_v1=>ty_screen_number.
 
-    CLASS-METHODS render_selection_value_help
+* The hit list of a value help: a line per entry with its columns.
+    CLASS-METHODS render_value_help
       IMPORTING
-        iv_name        TYPE string OPTIONAL
-        it_ranges      TYPE zif_gg_selection_screen_types=>ty_ranges
+        iv_name        TYPE string
+        it_values      TYPE zif_gg_dynpro_types_v1=>ty_values
+        iv_filter      TYPE abap_bool DEFAULT abap_false
       RETURNING
         VALUE(rv_html) TYPE string.
 
@@ -476,6 +503,43 @@ ENDCLASS.
 
 CLASS zcl_gg_host_renderer IMPLEMENTATION.
 
+  METHOD with_popup.
+    rv_html = iv_html.
+    FIND FIRST OCCURRENCE OF REGEX `<form [^>]*id="gg-(host|list|dynpro)-form"[^>]*>` IN rv_html
+      MATCH OFFSET DATA(lv_offset) MATCH LENGTH DATA(lv_length).
+    IF sy-subrc <> 0.
+      RETURN.
+    ENDIF.
+    DATA(lv_at) = lv_offset + lv_length.
+    rv_html = substring( val = rv_html
+                         len = lv_at )
+              && render_dynpro_popup( is_popup )
+              && substring( val = rv_html
+                            off = lv_at ).
+  ENDMETHOD.
+
+  METHOD with_docks.
+    rv_html = iv_html.
+    IF is_docks-html IS INITIAL.
+      RETURN.
+    ENDIF.
+    FIND FIRST OCCURRENCE OF REGEX `<form [^>]*id="gg-(host|list|dynpro)-form"[^>]*>` IN rv_html
+      MATCH OFFSET DATA(lv_offset) MATCH LENGTH DATA(lv_length).
+    IF sy-subrc <> 0.
+      RETURN.
+    ENDIF.
+    DATA(lv_at) = lv_offset + lv_length.
+    rv_html = substring( val = rv_html
+                         len = lv_at )
+              && |<div class="gg-docks">{ is_docks-html }</div>|
+              && substring( val = rv_html
+                            off = lv_at ).
+    IF is_docks-docked = abap_true.
+      REPLACE FIRST OCCURRENCE OF `<section class="gg-page ` IN rv_html
+        WITH |<section style="{ is_docks-style }" class="gg-page gg-page--docked |.
+    ENDIF.
+  ENDMETHOD.
+
   METHOD with_navigation.
     rv_html = iv_html.
     IF is_navigation-kind IS INITIAL OR is_navigation-target IS INITIAL.
@@ -566,25 +630,24 @@ CLASS zcl_gg_host_renderer IMPLEMENTATION.
         CLEAR lv_fragment_html.
         CASE ls_fragment-kind.
           WHEN 'CHECKBOX'.
-            IF ls_fragment-text = '[X]'.
-              lv_fragment_text = '[selected]'.
-            ELSE.
-              lv_fragment_text = '[not selected]'.
-            ENDIF.
-            lv_fragment_html = zcl_gg_host_html=>escape_text( lv_fragment_text ).
+            lv_fragment_html = list_input( is_fragment = ls_fragment
+                                           iv_line     = ls_line-index ).
           WHEN 'ICON' OR 'SYMBOL'.
             lv_fragment_html = zcl_gg_host_icons=>icon(
               iv_name  = ls_fragment-text
               iv_label = COND string( WHEN lv_fragment_title IS INITIAL THEN ls_fragment-text ELSE lv_fragment_title ) ).
             lv_fragment_html = lv_fragment_html && |<span class="gg-visually-hidden">[{ zcl_gg_host_html=>escape_text( ls_fragment-text ) }]</span>|.
           WHEN OTHERS.
-            lv_fragment_html = zcl_gg_host_html=>escape_text( lv_fragment_text ).
+            lv_fragment_html = COND #( WHEN ls_fragment-format-input = abap_true
+                                       THEN list_input( is_fragment = ls_fragment
+                                                        iv_line     = ls_line-index )
+                                       ELSE zcl_gg_host_html=>escape_text( lv_fragment_text ) ).
         ENDCASE.
         lv_line = lv_line && |<span class="gg-list-fragment { zcl_gg_host_html=>css_class( ls_fragment-format ) }" data-column="{ ls_fragment-position }"{ zcl_gg_host_html=>attribute( iv_name     = `title`
                                                                                                                                                                                         iv_value    = lv_fragment_title
                                                                                                                                                                                         iv_optional = abap_true ) }>|
                              && |{ lv_fragment_html }</span>|.
-        lv_column = ls_fragment-position + strlen( ls_fragment-text ).
+        lv_column = ls_fragment-position + ls_fragment-length.
       ENDLOOP.
       IF ls_line-fragments IS INITIAL.
         lv_line = zcl_gg_host_html=>escape_text( ls_line-text ).
@@ -601,9 +664,11 @@ CLASS zcl_gg_host_renderer IMPLEMENTATION.
 * The line Find stopped at is marked and scrolled to.
       DATA(lv_found) = COND string( WHEN is_list_outcome-found > 0 AND ls_line-index = is_list_outcome-found
                                     THEN ` data-found="true"` ).
-      IF ls_line-fields IS INITIAL.
+* A button cannot hold input fields, so such a line does without.
+      IF ls_line-fields IS INITIAL OR line_exists( ls_line-fragments[ format-input = abap_true ] ).
         lv_body = lv_body
                   && |<div id="{ zcl_gg_host_html=>escape_attribute( lv_line_id ) }" class="gg-list-line { lv_line_state_class }" tabindex="0" data-line-index="{ ls_line-index }"{ lv_found } |
+                  && |data-action-token="{ zcl_gg_host_html=>escape_attribute( ls_line-token ) }" |
                   && |aria-current="{ COND string( WHEN ls_line-selected = abap_true OR lv_found IS NOT INITIAL THEN `true` ELSE `false` ) }">{ lv_line }</div>|.
       ELSE.
         lv_body = lv_body
@@ -644,6 +709,20 @@ CLASS zcl_gg_host_renderer IMPLEMENTATION.
       lv_body = lv_body && '</ul></nav>'.
     ENDIF.
     lv_body = lv_body && render_list_dialog( is_list_outcome ).
+* A double click, Enter and F2 choose the line, a click only a hotspot; else it
+* places the cursor. The column tells the field.
+    lv_body = lv_body
+              && |<script>(function()\{var f=document.getElementById("gg-list-form");if(!f)\{return;\}|
+              && |var line=function(e)\{return e.target.closest?e.target.closest(".gg-list-line[data-action-token]"):null;\};|
+              && |var put=function(l,e)\{var s=e&&e.target.closest(".gg-list-fragment"),c=e?9999:0;if(s)\{var b=s.getBoundingClientRect(),n=s.textContent.length\|\|1;|
+              && |c=Number(s.dataset.column)+Math.max(0,Math.min(n-1,Math.floor((e.clientX-b.left)/(b.width/n))));\}|
+              && |f.querySelector("[data-list-cursor]").value=l.dataset.lineIndex;f.querySelector("[data-list-column]").value=c;\};|
+              && |var pick=function(l)\{var b=document["cr"+"eateElement"]("button");b.name="gg_action";|
+              && |b.value="LINE:"+l.dataset.lineIndex+"\|"+l.dataset.actionToken;b.type="submit";b.hidden=true;f.appendChild(b);b.click();\};|
+              && |f.addEventListener("click",function(e)\{var l=line(e);if(!l\|\|e.detail===0\|\|e.target.closest("input"))\{return;\}e.preventDefault();put(l,e);|
+              && |if(e.target.closest(".gg-hotspot"))\{pick(l);\}else\{l.focus();\}\});|
+              && |f.addEventListener("dblclick",function(e)\{var l=line(e);if(l&&!e.target.closest(".gg-hotspot,input"))\{put(l,e);pick(l);\}\});|
+              && |f.addEventListener("keydown",function(e)\{var l=line(e);if(l&&(e.key==="F2"\|\|e.key==="Enter"))\{e.preventDefault();pick(l);\}\});\}());</script>|.
 * Paging and Print are the browser's: it holds the list window.
     lv_body = lv_body
               && |<script>(function()\{var w=document.querySelector(".gg-page--list .gg-work-area")\|\|document.scrollingElement;var run=function(c)\{switch(c)\{case"P--":w.scrollTop=0;break;|
@@ -655,7 +734,7 @@ CLASS zcl_gg_host_renderer IMPLEMENTATION.
               && |ddEventListener("click",function()\{d.remove();\});\});\}|
               && |\}());</script>|
               && render_downloads( is_list_outcome-downloads ).
-    lv_body = lv_body && |<input type="hidden" name="row" value="{ iv_cursor }" data-list-cursor>|.
+    lv_body = lv_body && |<input type="hidden" name="row" value="{ iv_cursor }" data-list-cursor><input type="hidden" name="cursor_column" value="0" data-list-column>|.
     rv_html = zcl_gg_host_html=>document(
       iv_session_id = iv_session_id
       iv_page_id    = iv_page_id
@@ -664,9 +743,26 @@ CLASS zcl_gg_host_renderer IMPLEMENTATION.
       iv_csp_nonce  = is_context-csp_nonce
       is_status     = is_status
       it_messages   = it_messages
-      iv_body       = |<section class="gg-page gg-page--list" aria-label="List page"><form method="post" action="{ zcl_gg_host_html=>url( `/dispatch` ) }"><input type="hidden" name="session_id" |
+      iv_body       = |<section class="gg-page gg-page--list" aria-label="List page"><form method="post" action="{ zcl_gg_host_html=>url( `/dispatch` ) }" id="gg-list-form"><input type="hidden" name="session_id" |
                       && |value="{ zcl_gg_host_html=>escape_attribute( iv_session_id ) }"><input type="hidden" name="page_id" value="{ zcl_gg_host_html=>escape_attribute( iv_page_id ) }"><input type="hidden" |
                       && |name="action" value="SUBMIT">{ lv_body }{ COND string( WHEN lv_nav IS NOT INITIAL THEN |<nav class="gg-action-row" aria-label="List actions">{ lv_nav }</nav>| ELSE `` ) }</form></section>| ).
+  ENDMETHOD.
+
+  METHOD list_input.
+    DATA(lv_name) = |GGL_{ iv_line }_{ is_fragment-position }|.
+    DATA(lv_label) = COND string( WHEN is_fragment-format-quickinfo IS NOT INITIAL THEN is_fragment-format-quickinfo
+                                  WHEN is_fragment-name IS NOT INITIAL THEN |{ is_fragment-name } { iv_line }|
+                                  ELSE |Line { iv_line }| ).
+    lv_label = zcl_gg_host_html=>escape_attribute( lv_label ).
+    IF is_fragment-kind <> 'CHECKBOX'.
+      rv_html = |<input class="gg-list-input" type="text" name="{ lv_name }" aria-label="{ lv_label }" maxlength="{ is_fragment-length }" style="width:{ is_fragment-length }ch" |
+        && |value="{ zcl_gg_host_html=>escape_attribute( shift_right( val = is_fragment-text
+                                                                      sub = ` ` ) ) }">|.
+      RETURN.
+    ENDIF.
+    DATA(lv_attributes) = COND string( WHEN is_fragment-text = `X` THEN ` checked` )
+      && COND string( WHEN is_fragment-format-input = abap_false THEN ` disabled` ).
+    rv_html = |<input type="hidden" name="gg-unchecked-{ lv_name }" value=""><input class="gg-list-check" type="checkbox" name="{ lv_name }" value="X" aria-label="{ lv_label }"{ lv_attributes }>|.
   ENDMETHOD.
 
   METHOD render_list_dialog.
@@ -897,11 +993,6 @@ CLASS zcl_gg_host_renderer IMPLEMENTATION.
                                                   iv_label      = ls_element-text
                                                   iv_value_help = xsdbool( ls_element-value_help = abap_true OR ls_state-value_help = abap_true ) ).
           lv_body = lv_body && |</div>|.
-          IF ls_value-ranges IS NOT INITIAL.
-            lv_body = lv_body && render_selection_value_help(
-              iv_name   = CONV string( ls_element-name )
-              it_ranges = ls_value-ranges ).
-          ENDIF.
         WHEN 'CHECKBOX'.
           lv_element_id = zcl_gg_host_html=>identifier( iv_scope   = 'selection-field'
                                                         iv_program = CONV string( is_context-program )
@@ -1121,7 +1212,13 @@ CLASS zcl_gg_host_renderer IMPLEMENTATION.
 * empty obligatory field is rejected by the program's own selection-screen
 * validation with a message rather than by a native browser bubble.
     lv_body = lv_body && render_dynamic_selection( is_selection = is_dynamic_selection ).
-    lv_body = lv_body && |</form></section></section>|.
+    lv_body = lv_body && |</form>|.
+    IF it_help_values IS NOT INITIAL.
+      lv_body = lv_body && render_value_help(
+        iv_name   = iv_help_name
+        it_values = it_help_values ).
+    ENDIF.
+    lv_body = lv_body && |</section></section>|.
     rv_html = zcl_gg_host_html=>document(
       iv_session_id = iv_session_id
       iv_page_id    = iv_page_id
@@ -1324,7 +1421,6 @@ CLASS zcl_gg_host_renderer IMPLEMENTATION.
 
   METHOD render_dynpro.
     DATA lv_body TYPE string.
-    DATA lv_work_area_class TYPE string.
     DATA lv_page_class TYPE string.
     DATA lv_height TYPE i.
     DATA lv_header_height TYPE i.
@@ -1394,31 +1490,17 @@ CLASS zcl_gg_host_renderer IMPLEMENTATION.
     IF iv_help_text IS NOT INITIAL.
       lv_body = lv_body && |<section class="gg-instruction-region" aria-label="Instructions"><aside class="gg-message gg-info" role="status">{ zcl_gg_host_html=>escape_text( iv_help_text ) }</aside></section>|.
     ENDIF.
-    IF iv_controls_html CS `data-control-kind="DOCKING_CONTAINER"`.
-      lv_work_area_class = ` gg-work-area--docking`.
-    ENDIF.
     lv_body = lv_body
-              && |<section class="gg-work-area{ lv_work_area_class }" aria-label="Dynpro work area"><section class="gg-dynpro" aria-label="Dynpro { zcl_gg_host_html=>escape_text( lv_title ) }" |
+              && |<section class="gg-work-area" aria-label="Dynpro work area"><section class="gg-dynpro" aria-label="Dynpro { zcl_gg_host_html=>escape_text( lv_title ) }" |
               && |data-screen="{ is_screen-number }" data-modal="{ COND string( WHEN is_screen-modal = abap_true THEN `true` ELSE `false` ) }" |
               && |data-cursor-field="{ zcl_gg_host_html=>escape_attribute( CONV string( is_cursor-field ) ) }" data-cursor-row="{ is_cursor-row }" style="{ lv_modal_style }">|.
     IF it_help_values IS NOT INITIAL.
-      lv_body = lv_body
-                && |<div class="gg-value-help-modal" role="dialog" aria-modal="true" aria-labelledby="gg-value-help-title" data-help-field="{ zcl_gg_host_html=>escape_attribute( iv_help_name ) }"><div |
-                && |class="gg-value-help-panel"><header class="gg-value-help-header"><h2 id="gg-value-help-title">Value help</h2><button class="gg-value-help-close" type="button" data-value-help-close aria-label="Close |
-                && |value help">{ zcl_gg_host_icons=>icon( iv_name = 'circle-x' ) }</button></header>|.
-      IF line_exists( it_controls[ screen = is_screen-number name = iv_help_name filter_help = abap_true ] ).
-        lv_body = lv_body && |<label class="gg-value-help-search">Search values<input type="search" data-value-help-filter></label>|.
-      ENDIF.
-      lv_body = lv_body
-                && |<div class="gg-value-help-status" role="status" aria-label="Value help results"><section class="gg-value-help" role="region" aria-label="Value help">|
-                && |<p data-value-help-empty hidden>No matching values</p><ul role="listbox" aria-label="Values">|.
-      LOOP AT it_help_values INTO DATA(ls_help_value).
-        lv_body = lv_body
-                  && |<li data-name="{ zcl_gg_host_html=>escape_attribute( CONV string( ls_help_value-name ) ) }" data-value="{ zcl_gg_host_html=>escape_attribute( ls_help_value-value ) }" |
-                  && |tabindex="0" role="option" aria-selected="false">|
-                  && |{ zcl_gg_host_html=>escape_text( COND string( WHEN ls_help_value-text IS INITIAL THEN ls_help_value-value ELSE ls_help_value-text ) ) }</li>|.
-      ENDLOOP.
-      lv_body = lv_body && |</ul></section></div><div class="gg-range-editor-actions"><button type="button" data-value-help-select>Select</button></div></div></div>|.
+      lv_body = lv_body && render_value_help(
+        iv_name   = iv_help_name
+        it_values = it_help_values
+        iv_filter = xsdbool( line_exists( it_controls[ screen      = is_screen-number
+                                                       name        = iv_help_name
+                                                       filter_help = abap_true ] ) ) ).
     ENDIF.
     lv_body = lv_body
               && |<form method="post" action="{ zcl_gg_host_html=>url( `/dispatch` ) }" id="gg-dynpro-form">|
@@ -1964,7 +2046,8 @@ CLASS zcl_gg_host_renderer IMPLEMENTATION.
       `Array.prototype.forEach.call(main.children,function(child){if(!child.getClientRects().length){return;}` &&
       `bottom=Math.max(bottom,child.getBoundingClientRect().bottom+px(getComputedStyle(child).marginBottom)-top);});` &&
       `return bottom+px(getComputedStyle(main).paddingBottom);};` &&
-      `var layout=function(){reset();if(!dynpro.clientWidth||!main.clientHeight){return;}var extraY=main.clientHeight-used(),extraX=dynpro.clientWidth-designWidth;` &&
+      `var layout=function(){reset();if(!dynpro.clientWidth||!main.clientHeight){return;}var docked=dynpro.closest(".gg-page--docked");` &&
+      `var extraY=docked?form.clientHeight-designHeight:main.clientHeight-used(),extraX=(docked?form:dynpro).clientWidth-designWidth;` &&
       `var y=axis("data-resize-vertical","top","height","left","width","data-min-height",extraY);y.extra=extraY;` &&
       `var x=axis("data-resize-horizontal","left","width","top","height","data-min-width",extraX);place(y,x);};` &&
       `if(window.ResizeObserver){new ResizeObserver(function(){layout();}).observe(main);}else{window.addEventListener("resize",layout);}` &&
@@ -2283,21 +2366,30 @@ CLASS zcl_gg_host_renderer IMPLEMENTATION.
               && |Cancel</button><button type="button" data-range-editor-apply>Apply</button></div></div></div></div>|.
   ENDMETHOD.
 
-  METHOD render_selection_value_help.
+  METHOD render_value_help.
+    DATA lt_columns TYPE string_table.
+    DATA lv_columns TYPE string.
+
     rv_html = |<div class="gg-value-help-modal" role="dialog" aria-modal="true" aria-labelledby="gg-value-help-title" data-help-field="{ zcl_gg_host_html=>escape_attribute( iv_name ) }"><div class="gg-value-help-panel">|
               && |<header class="gg-value-help-header"><h2 id="gg-value-help-title">Value help</h2><button class="gg-value-help-close" type="button" data-value-help-close aria-label="Close value help">|
-              && |{ zcl_gg_host_icons=>icon( iv_name = 'circle-x' ) }</button></header><div class="gg-value-help-status" role="status" aria-label="Value help results"><section class="gg-value-help" role="region" |
-              && |aria-label="Value help"><ul role="listbox" aria-label="Values">|.
-    LOOP AT it_ranges INTO DATA(ls_range).
-      DATA(lv_value) = ls_range-low.
-      IF ls_range-high IS NOT INITIAL.
-        lv_value = lv_value && | - { ls_range-high }|.
-      ENDIF.
+              && |{ zcl_gg_host_icons=>icon( iv_name = 'circle-x' ) }</button></header>|
+              && COND string( WHEN iv_filter = abap_true
+                              THEN |<label class="gg-value-help-search">Search values<input type="search" data-value-help-filter></label>| )
+              && |<div class="gg-value-help-status" role="status" aria-label="Value help results"><section class="gg-value-help" role="region" aria-label="Value help">|
+              && |<p data-value-help-empty hidden>No matching values</p><ul role="listbox" aria-label="Values">|.
+    LOOP AT it_values INTO DATA(ls_value).
+      CLEAR lv_columns.
+      SPLIT COND string( WHEN ls_value-text IS INITIAL THEN ls_value-value ELSE ls_value-text ) AT |\t| INTO TABLE lt_columns.
+      LOOP AT lt_columns INTO DATA(lv_column).
+        lv_columns = lv_columns && COND string( WHEN sy-tabix > 1 THEN ` ` ) && |<span>{ zcl_gg_host_html=>escape_text( lv_column ) }</span>|.
+      ENDLOOP.
       rv_html = rv_html
-                && |<li data-name="{ zcl_gg_host_html=>escape_attribute( iv_name ) }" data-value="{ zcl_gg_host_html=>escape_attribute( ls_range-low ) }" tabindex="0" role="option" aria-selected="false">|
-                && |{ zcl_gg_host_html=>escape_text( lv_value ) }</li>|.
+                && |<li data-name="{ zcl_gg_host_html=>escape_attribute( CONV string( ls_value-name ) ) }" data-value="{ zcl_gg_host_html=>escape_attribute( ls_value-value ) }" |
+                && |tabindex="0" role="option" aria-selected="false">{ lv_columns }</li>|.
     ENDLOOP.
-    rv_html = rv_html && |</ul></section></div><div class="gg-range-editor-actions"><button type="button" data-value-help-select>Select</button></div></div></div>|.
+    DATA(lv_found) = COND string( WHEN lines( it_values ) = 1 THEN `1 entry found` ELSE |{ lines( it_values ) } entries found| ).
+    rv_html = rv_html && |</ul></section></div><footer class="gg-range-editor-actions"><span class="gg-value-help-count">{ lv_found }</span>|
+              && |<button type="button" data-value-help-select>Select</button></footer></div></div>|.
   ENDMETHOD.
 
   METHOD table_view_value.
@@ -2374,7 +2466,18 @@ CLASS zcl_gg_host_renderer IMPLEMENTATION.
         CONTINUE.
       ENDIF.
       IF ls_download-clipboard = abap_true.
-        rv_html = rv_html && |<button type="button" data-gg-clipboard="{ cl_http_utility=>encode_x_base64( ls_download-content ) }">Copy to clipboard</button>|.
+* The text goes to the clipboard as the page opens. A browser that wants a
+* click of the user first gets it asked for.
+        rv_html = rv_html
+                  && |<div class="gg-popup-modal" role="dialog" aria-modal="true" aria-label="Copy to clipboard" hidden>|
+                  && |<div class="gg-value-help-panel gg-popup-panel"><header class="gg-value-help-header"><h2>Copy to clipboard</h2></header>|
+                  && |<div class="gg-popup-body"><p>The browser did not let the program copy a text. Copy it yourself:</p></div>|
+                  && |<footer class="gg-popup-actions"><button type="button" data-gg-clipboard="{ cl_http_utility=>encode_x_base64( ls_download-content ) }">Copy to clipboard</button>|
+                  && |<button type="button" data-gg-clipboard-close>Close</button></footer></div></div>|
+                  && |<script data-gg-once>(function()\{var d=document.currentScript.previousElementSibling,b=d.querySelector("[data-gg-clipboard]"),|
+                  && |t=new TextDecoder().decode(Uint8Array.from(atob(b.getAttribute("data-gg-clipboard")),function(c)\{return c.charCodeAt(0);\})),|
+                  && |ask=function()\{d.hidden=false;b.focus();\};d.querySelector("[data-gg-clipboard-close]").addEventListener("click",function()\{d.remove();\});|
+                  && |if(navigator.clipboard&&navigator.clipboard.writeText)\{navigator.clipboard.writeText(t).then(function()\{d.remove();\},ask);\}else\{ask();\}\})();</script>|.
         CONTINUE.
       ENDIF.
       rv_html = rv_html
@@ -2396,7 +2499,7 @@ CLASS zcl_gg_host_renderer IMPLEMENTATION.
       WHEN lv_kind = 'VALUES' THEN 'VALUE'
       WHEN lv_kind = 'TABLE' THEN 'TABLE'
       WHEN lv_kind = 'MONTH' THEN 'MONTH'
-        WHEN lv_kind = 'FILE_SAVE' OR lv_kind = 'FILE_OPEN' OR lv_kind = 'CLIPBOARD' THEN lv_kind
+        WHEN lv_kind = 'FILE_SAVE' OR lv_kind = 'FILE_OPEN' OR lv_kind = 'DIRECTORY' OR lv_kind = 'CLIPBOARD' THEN lv_kind
       ELSE 'INFORM' ).
     rv_html = |<div class="gg-popup-modal" role="dialog" aria-modal="true" aria-labelledby="gg-popup-title" data-popup-kind="{ zcl_gg_host_html=>escape_attribute( lv_kind ) }" |
               && |data-popup-start-row="{ is_popup-start_row }" data-popup-start-column="{ is_popup-start_column }"><div class="gg-value-help-panel gg-popup-panel"><header class="gg-value-help-header"><h2 |
@@ -2407,7 +2510,7 @@ CLASS zcl_gg_host_renderer IMPLEMENTATION.
     CASE lv_kind.
       WHEN 'CLIPBOARD'.
         rv_html = rv_html && |<label class="gg-popup-field"><span>Clipboard text</span><textarea name="gg-popup-CONTENT" rows="6"></textarea></label><button type="button" data-gg-clipboard-read>Read clipboard</button>|.
-      WHEN 'FILE_SAVE'.
+      WHEN 'FILE_SAVE' OR 'DIRECTORY'.
         LOOP AT is_popup-fields INTO DATA(ls_file_field).
           rv_html = rv_html
                     && |<label class="gg-popup-field"><span>{ zcl_gg_host_html=>escape_text( ls_file_field-text ) }</span><input type="text" name="gg-popup-{ zcl_gg_host_html=>escape_attribute( ls_file_field-name ) }" |
@@ -2437,7 +2540,8 @@ CLASS zcl_gg_host_renderer IMPLEMENTATION.
     rv_html = rv_html && |</div><footer class="gg-popup-actions">|.
     LOOP AT is_popup-buttons INTO DATA(ls_button).
       rv_html = rv_html
-                && |<button type="submit" name="gg_action" value="POPUP:{ lv_prefix }:{ zcl_gg_host_html=>escape_attribute( ls_button-value ) }" formnovalidate>{ zcl_gg_host_html=>escape_text( ls_button-text ) }|
+                && |<button type="submit" name="gg_action" value="POPUP:{ lv_prefix }:{ zcl_gg_host_html=>escape_attribute( ls_button-value ) }" formnovalidate|
+                && |{ COND string( WHEN ls_button-is_default = abap_true THEN ` autofocus` ) }>{ zcl_gg_host_html=>escape_text( ls_button-text ) }|
                 && |</button>|.
     ENDLOOP.
     rv_html = rv_html && |</footer></div></div>|.

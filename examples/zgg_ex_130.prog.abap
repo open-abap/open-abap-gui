@@ -25,8 +25,7 @@ MODULE status_0100 OUTPUT.
     go_document->add_text( text      = 'Document events'
                            sap_style = cl_dd_area=>heading ).
     go_document->new_line( ).
-    go_document->add_link( EXPORTING url  = '/safe/document'
-                                     text = 'Open document'
+    go_document->add_link( EXPORTING text = 'Open document'
                                      name = 'OPEN_DOC'
                            IMPORTING link = go_link ).
     SET HANDLER lcl_handler=>on_clicked FOR go_link.

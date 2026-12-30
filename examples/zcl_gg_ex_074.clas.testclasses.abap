@@ -21,7 +21,7 @@ CLASS ltcl_ex_74 IMPLEMENTATION.
       io_report        = NEW zcl_gg_ex_074( )
       iv_value_request = 'S_MUL' ).
     cl_abap_unit_assert=>assert_equals(
-      act = lines( ls_result-values[ name = 'S_MUL' ]-ranges )
+      act = lines( ls_result-help_values )
       exp = 3 ).
   ENDMETHOD.
 

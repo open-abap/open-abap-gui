@@ -38,7 +38,7 @@ CLASS ltcl_gui_frontend_services IMPLEMENTATION.
     cl_abap_unit_assert=>assert_equals( act = lv_separator
                                         exp = '/' ).
     cl_abap_unit_assert=>assert_equals( act = lv_platform
-                                        exp = 0 ).
+                                        exp = cl_gui_frontend_services=>platform_unknown ).
     cl_abap_unit_assert=>assert_false( act = cl_gui_frontend_services=>directory_exist( lv_directory ) ).
     cl_abap_unit_assert=>assert_false( act = cl_gui_frontend_services=>file_exist( lv_file ) ).
 

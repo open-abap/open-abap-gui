@@ -8,7 +8,7 @@ import { leadingWords, statementAst } from "./abap/ast.js";
 import { assignTarget, bindsStatically, declaredFieldSymbols, dynamicAssignOperand, dynamicPerformOperand, fieldSymbolsIn, hasDynamicPerform, performedForm } from "./abap/statements.js";
 import type { Diagnostic, ReportIR, Statement } from "./types.js";
 import { LOOP_BLOCKS } from "./passes/blocks.js";
-import { isSuspendingStatement } from "./passes/lower-continuations.js";
+import { isReplayedStatement, isSuspendingStatement } from "./passes/lower-continuations.js";
 import { headerLinesOf } from "./passes/header-lines.js";
 
 export const ACTIONABLE_DIAGNOSTIC_CODES = Object.freeze({
@@ -191,7 +191,7 @@ export function scanCapabilities(ir: ReportIR, statements: Statement[], { mode =
     const hasDynproFrontend = ir.programKind === "module-pool" && ir.dynproMetadata
       || ir.programKind === "report" && ir.screenMetadata;
     if (hasDynproFrontend && ["Module", "EndModule", "SetScreen", "LeaveScreen", "LeaveToScreen"].includes(statement.kind)) continue;
-    if (isSuspendingStatement(statement)) {
+    if (isSuspendingStatement(statement) && !isReplayedStatement(statement)) {
       interfaces.add("zif_gg_resumable_v1");
       ir.features.push("continuation");
     }

@@ -1,0 +1,5 @@
+INTERFACE if_salv_c_alignment PUBLIC.
+  CONSTANTS left     TYPE i VALUE 1.
+  CONSTANTS right    TYPE i VALUE 2.
+  CONSTANTS centered TYPE i VALUE 3.
+ENDINTERFACE.

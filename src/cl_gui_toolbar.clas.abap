@@ -1,4 +1,4 @@
-CLASS cl_gui_toolbar DEFINITION PUBLIC INHERITING FROM cl_gui_control.
+CLASS cl_gui_toolbar DEFINITION PUBLIC INHERITING FROM cl_gui_control GLOBAL FRIENDS cl_gui_control.
   PUBLIC SECTION.
 
     CONSTANTS m_id_function_selected TYPE i VALUE 1.
@@ -111,6 +111,7 @@ CLASS cl_gui_toolbar DEFINITION PUBLIC INHERITING FROM cl_gui_control.
   PROTECTED SECTION.
     METHODS dispatch_frontend_event REDEFINITION.
     METHODS is_application_event REDEFINITION.
+    METHODS leave_page REDEFINITION.
 
   PRIVATE SECTION.
     METHODS press_button
@@ -123,108 +124,171 @@ CLASS cl_gui_toolbar DEFINITION PUBLIC INHERITING FROM cl_gui_control.
         posx  TYPE i DEFAULT 0
         posy  TYPE i DEFAULT 0.
 
-    DATA mt_hidden_buttons TYPE ttb_button.
-    DATA mt_context_items TYPE zcl_gg_context_menu_state=>ty_items.
-    DATA mv_context_fcode TYPE ui_func.
-    DATA mv_context_left TYPE i.
-    DATA mv_context_top TYPE i.
+* A hidden button keeps its place among the others.
+    DATA mt_buttons TYPE ttb_button.
+    DATA mv_vertical TYPE abap_bool.
+    DATA mt_hidden TYPE HASHED TABLE OF ui_func WITH UNIQUE KEY table_line.
+    TYPES: BEGIN OF ty_menu,
+             fcode TYPE ui_func,
+             items TYPE zcl_gg_context_menu_state=>ty_items,
+           END OF ty_menu.
+    DATA mt_menus TYPE HASHED TABLE OF ty_menu WITH UNIQUE KEY fcode.
+* The menu the program opened with track_context_menu. It belongs to the
+* button whose arrow was pressed, and is open on the next page only. Its
+* functions are still valid in the request that page sends.
+    DATA mv_dropdown_fcode TYPE ui_func.
+    DATA ms_tracked_menu TYPE ty_menu.
+    DATA ms_open_menu TYPE ty_menu.
 
-    METHODS render_context_items.
+    METHODS refresh_buttons.
+
+    METHODS render_buttons
+      IMPORTING
+        iv_alv         TYPE abap_bool
+      RETURNING
+        VALUE(rv_html) TYPE string.
+
+    METHODS render_button
+      IMPORTING
+        is_button      TYPE stb_button
+        iv_alv         TYPE abap_bool
+      RETURNING
+        VALUE(rv_html) TYPE string.
+
+* The menu of a button, or the button that asks the program for it.
+    METHODS render_menu
+      IMPORTING
+        is_button      TYPE stb_button
+        iv_content     TYPE string
+      RETURNING
+        VALUE(rv_html) TYPE string.
 ENDCLASS.
 
 CLASS cl_gui_toolbar IMPLEMENTATION.
-  METHOD set_button_visible.
-    DATA lv_hidden_index TYPE sy-tabix.
-
-    READ TABLE m_table_button INTO DATA(ls_button) WITH KEY function = fcode.
-    IF visible IS INITIAL.
-      IF sy-subrc = 0.
-        APPEND ls_button TO mt_hidden_buttons.
-        DELETE m_table_button INDEX sy-tabix.
-      ENDIF.
-    ELSE.
-      READ TABLE mt_hidden_buttons INTO ls_button WITH KEY function = fcode.
-      IF sy-subrc = 0.
-        lv_hidden_index = sy-tabix.
+  METHOD refresh_buttons.
+    CLEAR m_table_button.
+    LOOP AT mt_buttons INTO DATA(ls_button).
+      IF NOT line_exists( mt_hidden[ table_line = ls_button-function ] ).
         APPEND ls_button TO m_table_button.
-        DELETE mt_hidden_buttons INDEX lv_hidden_index.
       ENDIF.
-    ENDIF.
+    ENDLOOP.
     cl_gui_control=>set_buttons( control = me
                                  buttons = m_table_button ).
+  ENDMETHOD.
+
+  METHOD set_button_visible.
+    IF NOT line_exists( mt_buttons[ function = fcode ] ).
+      RAISE cntb_error_fcode.
+    ENDIF.
+    IF visible IS INITIAL.
+      INSERT fcode INTO TABLE mt_hidden.
+    ELSE.
+      DELETE TABLE mt_hidden FROM fcode.
+    ENDIF.
+    refresh_buttons( ).
   ENDMETHOD.
 
   METHOD delete_button.
-    DELETE m_table_button WHERE function = fcode.
-    DELETE mt_hidden_buttons WHERE function = fcode.
-    cl_gui_control=>set_buttons( control = me
-                                 buttons = m_table_button ).
+    IF NOT line_exists( mt_buttons[ function = fcode ] ).
+      RAISE cntb_error_fcode.
+    ENDIF.
+    DELETE mt_buttons WHERE function = fcode.
+    DELETE TABLE mt_hidden FROM fcode.
+    DELETE mt_menus WHERE fcode = fcode.
+    refresh_buttons( ).
   ENDMETHOD.
 
   METHOD set_button_state.
-    READ TABLE m_table_button ASSIGNING FIELD-SYMBOL(<button>)
+    READ TABLE mt_buttons ASSIGNING FIELD-SYMBOL(<button>)
       WITH KEY function = fcode.
-    IF sy-subrc = 0.
-      <button>-disabled = COND #( WHEN enabled IS INITIAL THEN 'X' ELSE ' ' ).
-      <button>-checked = checked.
-      cl_gui_control=>set_buttons( control = me
-                                   buttons = m_table_button ).
-      RETURN.
+    IF sy-subrc <> 0.
+      RAISE cntb_error_fcode.
     ENDIF.
-    READ TABLE mt_hidden_buttons ASSIGNING <button> WITH KEY function = fcode.
-    IF sy-subrc = 0.
-      <button>-disabled = COND #( WHEN enabled IS INITIAL THEN 'X' ELSE ' ' ).
-      <button>-checked = checked.
-    ENDIF.
+    <button>-disabled = COND #( WHEN enabled IS INITIAL THEN 'X' ELSE ' ' ).
+    <button>-checked = checked.
+    refresh_buttons( ).
   ENDMETHOD.
 
   METHOD track_context_menu.
-    CLEAR mt_context_items.
-    IF context_menu IS BOUND.
-      mt_context_items = zcl_gg_context_menu_state=>get_items( context_menu ).
+    IF context_menu IS NOT BOUND.
+      RAISE ctmenu_error.
     ENDIF.
-    mv_context_left = posx.
-    mv_context_top = posy.
-    cl_gui_control=>set_payload(
-      control = me
-      payload = |buttons={ lines( m_table_button ) }; context-items={ lines( mt_context_items ) }; context-left={ mv_context_left }; context-top={ mv_context_top }| ).
-    render_context_items( ).
+    ms_tracked_menu = VALUE #( fcode = mv_dropdown_fcode
+                               items = zcl_gg_context_menu_state=>get_items( context_menu ) ).
+  ENDMETHOD.
+
+  METHOD leave_page.
+    ms_open_menu = ms_tracked_menu.
+    CLEAR ms_tracked_menu.
   ENDMETHOD.
 
   METHOD dispatch_frontend_event.
-* function_selected reaches the program only when it registered the event.
-    IF event = 'FUNCTION'
-        AND line_exists( mt_frontend_events[ eventid = m_id_function_selected ] ).
-      press_button( CONV #( VALUE string( params[ 1 ] OPTIONAL ) ) ).
-    ENDIF.
+    DATA(lv_fcode) = CONV ui_func( VALUE string( params[ 1 ] OPTIONAL ) ).
+* An event reaches the program only when the program registered it.
+    CASE event.
+      WHEN 'FUNCTION'.
+        IF line_exists( mt_frontend_events[ eventid = m_id_function_selected ] ).
+          press_button( lv_fcode ).
+        ENDIF.
+      WHEN 'DROPDOWN'.
+        IF line_exists( mt_frontend_events[ eventid = m_id_dropdown_clicked ] ).
+          press_dropdown( lv_fcode ).
+        ENDIF.
+    ENDCASE.
   ENDMETHOD.
 
   METHOD is_application_event.
-    READ TABLE mt_frontend_events INTO DATA(ls_event) WITH KEY eventid = m_id_function_selected.
+    DATA(lv_eventid) = COND i( WHEN event = 'DROPDOWN'
+                               THEN m_id_dropdown_clicked
+                               ELSE m_id_function_selected ).
+    READ TABLE mt_frontend_events INTO DATA(ls_event) WITH KEY eventid = lv_eventid.
     result = xsdbool( sy-subrc = 0 AND ls_event-appl_event = abap_true ).
   ENDMETHOD.
 
   METHOD press_button.
-* A function of the static context menu of a button is selected like a button.
-    READ TABLE mt_context_items INTO DATA(ls_item) WITH KEY fcode = fcode.
-    IF sy-subrc = 0.
-      IF ls_item-disabled = abap_false.
-        RAISE EVENT function_selected EXPORTING fcode = fcode.
+    DATA lt_functions TYPE string_table.
+
+* A function of a menu is selected like a button.
+    LOOP AT mt_menus INTO DATA(ls_menu).
+      APPEND LINES OF menu_functions( ls_menu-items ) TO lt_functions.
+    ENDLOOP.
+    APPEND LINES OF menu_functions( ms_open_menu-items ) TO lt_functions.
+    APPEND LINES OF menu_functions( ms_tracked_menu-items ) TO lt_functions.
+    IF NOT line_exists( lt_functions[ table_line = fcode ] ).
+      READ TABLE m_table_button INTO DATA(ls_button)
+        WITH KEY function = fcode.
+      IF sy-subrc <> 0 OR ls_button-disabled IS NOT INITIAL.
+        RETURN.
       ENDIF.
-      RETURN.
+      DATA(lv_index) = sy-tabix.
+      CASE ls_button-butn_type.
+        WHEN cntb_btype_check.
+          mt_buttons[ function = fcode ]-checked = COND #( WHEN ls_button-checked IS INITIAL THEN 'X' ELSE ' ' ).
+          refresh_buttons( ).
+        WHEN cntb_btype_group.
+* The adjacent buttons of the type are one group: only the last one pressed
+* is checked.
+          WHILE lv_index > 1 AND m_table_button[ lv_index - 1 ]-butn_type = cntb_btype_group.
+            lv_index = lv_index - 1.
+          ENDWHILE.
+          LOOP AT m_table_button INTO DATA(ls_member) FROM lv_index.
+            IF ls_member-butn_type <> cntb_btype_group.
+              EXIT.
+            ENDIF.
+            mt_buttons[ function = ls_member-function ]-checked = COND #( WHEN ls_member-function = fcode THEN 'X' ELSE ' ' ).
+          ENDLOOP.
+          refresh_buttons( ).
+      ENDCASE.
     ENDIF.
-    READ TABLE m_table_button INTO DATA(ls_button)
-      WITH KEY function = fcode.
-    IF sy-subrc = 0 AND ls_button-disabled IS INITIAL.
-      RAISE EVENT function_selected EXPORTING fcode = fcode.
-    ENDIF.
+    RAISE EVENT function_selected EXPORTING fcode = fcode.
   ENDMETHOD.
 
   METHOD press_dropdown.
     READ TABLE m_table_button INTO DATA(ls_button)
       WITH KEY function = fcode.
     IF sy-subrc = 0 AND ls_button-disabled IS INITIAL
-        AND ( ls_button-butn_type = 1 OR ls_button-butn_type = 2 ).
+        AND ( ls_button-butn_type = cntb_btype_dropdown OR ls_button-butn_type = cntb_btype_menu ).
+      mv_dropdown_fcode = fcode.
       RAISE EVENT dropdown_clicked
         EXPORTING
           fcode = fcode
@@ -233,41 +297,81 @@ CLASS cl_gui_toolbar IMPLEMENTATION.
     ENDIF.
   ENDMETHOD.
 
-  METHOD render_context_items.
-    DATA lv_html TYPE string.
+  METHOD render_buttons.
+    LOOP AT m_table_button INTO DATA(ls_button).
+      rv_html = rv_html && render_button( is_button = ls_button
+                                          iv_alv    = iv_alv ).
+    ENDLOOP.
+  ENDMETHOD.
 
-    IF mt_context_items IS INITIAL.
-      cl_gui_control=>set_html(
-        control = me
-        html    = `` ).
+  METHOD render_button.
+    IF is_button-butn_type = cntb_btype_sep OR is_button-function IS INITIAL.
+      rv_html = |<span class="gg-toolbar-separator" role="separator" aria-orientation="vertical"></span>|.
       RETURN.
     ENDIF.
-    READ TABLE m_table_button INTO DATA(ls_button) WITH KEY function = mv_context_fcode.
-    DATA(lv_label) = COND string( WHEN ls_button-text IS INITIAL THEN 'Menu' ELSE ls_button-text ).
-    lv_html = |<details class="gg-toolbar-dropdown"><summary aria-haspopup="menu">{ zcl_gg_gui_runtime=>escape_html( lv_label ) }</summary><ul class="gg-toolbar-menu" id="{ control_id }-menu" role="menu" |
-              && |aria-label="Toolbar menu">|.
-    LOOP AT mt_context_items INTO DATA(ls_item).
-      IF ls_item-hidden = abap_true.
-        CONTINUE.
-      ENDIF.
-      IF ls_item-separator = abap_true.
-        lv_html = lv_html && '<li role="separator" class="gg-toolbar-menu-separator"></li>'.
-        CONTINUE.
-      ENDIF.
-      IF ls_item-fcode IS INITIAL.
-        lv_html = lv_html && |<li role="none" class="gg-toolbar-menu-label">{ zcl_gg_gui_runtime=>escape_html( ls_item-text ) }</li>|.
-        CONTINUE.
-      ENDIF.
-      DATA(lv_event) = frontend_event_value( event  = 'FUNCTION'
-                                             params = VALUE #( ( ls_item-fcode ) ) ).
-      lv_html = lv_html
-                && |<li role="none"><button type="submit" role="menuitem" name="gg_control_event" value="{ lv_event }" |
-                && |formnovalidate{ COND string( WHEN ls_item-disabled = abap_true THEN ' disabled aria-disabled="true"' ELSE '' ) }>{ zcl_gg_gui_runtime=>escape_html( ls_item-text ) }</button></li>|.
-    ENDLOOP.
-    lv_html = lv_html && '</ul></details>'.
-    cl_gui_control=>set_html(
-      control = me
-      html    = lv_html ).
+    DATA(lv_icon) = COND string(
+      WHEN is_button-icon IS NOT INITIAL
+        THEN zcl_gg_host_icons=>icon( iv_name = CONV string( is_button-icon ) ) ).
+    DATA(lv_content) = lv_icon && escape_html( CONV string( is_button-text ) ).
+    IF is_button-butn_type = cntb_btype_menu.
+      rv_html = render_menu( is_button  = is_button
+                             iv_content = lv_content ).
+      RETURN.
+    ENDIF.
+    DATA(lv_label) = escape_html( CONV string( COND #( WHEN is_button-text IS INITIAL
+                                                       THEN is_button-quickinfo
+                                                       ELSE is_button-text ) ) ).
+    DATA(lv_class) = state_class( iv_disabled = xsdbool( is_button-disabled IS NOT INITIAL ) ).
+    IF iv_alv = abap_true AND is_button-text IS INITIAL.
+      lv_class = lv_class && ` gg-alv-tool-button`.
+    ENDIF.
+    DATA(lv_attributes) = COND string(
+      WHEN is_button-checked IS NOT INITIAL THEN ` aria-pressed="true"`
+      WHEN is_button-butn_type = cntb_btype_check OR is_button-butn_type = cntb_btype_group THEN ` aria-pressed="false"` ).
+    IF is_button-disabled IS NOT INITIAL.
+      lv_attributes = lv_attributes && ` disabled aria-disabled="true"`.
+    ENDIF.
+    rv_html = |<button class="{ lv_class }" type="submit" name="gg_control_event" value="{ frontend_event_value(
+                event  = 'FUNCTION'
+                params = VALUE #( ( CONV string( is_button-function ) ) ) ) }" formnovalidate |
+              && |title="{ escape_html( CONV string( is_button-quickinfo ) ) }" aria-label="{ lv_label }" aria-keyshortcuts="Enter" |
+              && |data-toolbar-button-type="{ is_button-butn_type }"{ lv_attributes }>{ lv_content }</button>|.
+    IF is_button-butn_type = cntb_btype_dropdown.
+      rv_html = |<span class="gg-toolbar-split">{ rv_html }{ render_menu( is_button  = is_button
+                                                                          iv_content = `` ) }</span>|.
+    ENDIF.
+  ENDMETHOD.
+
+  METHOD render_menu.
+    DATA ls_menu TYPE ty_menu.
+    DATA lv_open TYPE string.
+
+    DATA(lv_label) = escape_html( COND string( WHEN is_button-text IS INITIAL
+                                               THEN is_button-quickinfo
+                                               ELSE is_button-text ) ).
+    IF iv_content IS INITIAL.
+      lv_label = |{ lv_label } menu|.
+    ENDIF.
+    DATA(lv_attributes) = |title="{ escape_html( CONV string( is_button-quickinfo ) ) }" aria-label="{ lv_label }" aria-haspopup="menu"|.
+    IF ms_tracked_menu-fcode = is_button-function AND ms_tracked_menu-items IS NOT INITIAL.
+      ls_menu = ms_tracked_menu.
+      lv_open = ` open`.
+    ELSE.
+      READ TABLE mt_menus INTO ls_menu WITH TABLE KEY fcode = is_button-function.
+    ENDIF.
+    DATA(lv_content) = |{ iv_content }<span class="gg-toolbar-arrow" aria-hidden="true">&#9662;</span>|.
+    IF ls_menu-items IS INITIAL OR is_button-disabled IS NOT INITIAL.
+      rv_html = |<button class="gg-toolbar-menu-button" type="submit" name="gg_control_event" value="{ frontend_event_value(
+                  event  = 'DROPDOWN'
+                  params = VALUE #( ( CONV string( is_button-function ) ) ) ) }" formnovalidate { lv_attributes }|
+                && |{ COND string( WHEN is_button-disabled IS NOT INITIAL THEN ` disabled aria-disabled="true"` ) }>{ lv_content }</button>|.
+      RETURN.
+    ENDIF.
+    rv_html = |<details class="gg-toolbar-dropdown"{ lv_open }><summary { lv_attributes }>{ lv_content }</summary>|
+              && menu_html( items = ls_menu-items
+                            event = 'FUNCTION'
+                            label = CONV string( is_button-text ) )
+              && `</details>`.
   ENDMETHOD.
 
   METHOD fill_buttons_data_table.
@@ -282,32 +386,36 @@ CLASS cl_gui_toolbar IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD assign_static_ctxmenu_table.
-    FIELD-SYMBOLS <table> TYPE ttb_button.
+* Each line names a button and its context menu.
+    FIELD-SYMBOLS <table> TYPE ANY TABLE.
+    FIELD-SYMBOLS <line> TYPE any.
+    FIELD-SYMBOLS <fcode> TYPE any.
+    FIELD-SYMBOLS <menu> TYPE any.
+
     ASSIGN table_ctxmenu TO <table>.
-    IF sy-subrc = 0.
-      CLEAR mt_context_items.
-      LOOP AT <table> INTO DATA(ls_button).
-        APPEND VALUE #( fcode    = ls_button-function
-                        text     = ls_button-text
-                        icon     = ls_button-icon
-                        disabled = xsdbool( ls_button-disabled IS NOT INITIAL )
-                        hidden   = abap_false ) TO mt_context_items.
-      ENDLOOP.
-      cl_gui_control=>set_payload(
-        control = me
-        payload = |buttons={ lines( m_table_button ) }; context-items={ lines( mt_context_items ) }| ).
-      render_context_items( ).
+    IF sy-subrc <> 0.
+      RETURN.
     ENDIF.
+    LOOP AT <table> ASSIGNING <line>.
+      ASSIGN COMPONENT 'FUNCTION' OF STRUCTURE <line> TO <fcode>.
+      IF sy-subrc <> 0.
+        CONTINUE.
+      ENDIF.
+      ASSIGN COMPONENT 'CTMENU' OF STRUCTURE <line> TO <menu>.
+      IF sy-subrc = 0.
+        set_static_ctxmenu( fcode   = <fcode>
+                            ctxmenu = <menu> ).
+      ENDIF.
+    ENDLOOP.
   ENDMETHOD.
 
   METHOD add_button_group.
-    APPEND LINES OF data_table TO m_table_button.
-    cl_gui_control=>set_buttons( control = me
-                                 buttons = m_table_button ).
+    APPEND LINES OF data_table TO mt_buttons.
+    refresh_buttons( ).
   ENDMETHOD.
 
   METHOD set_button_info.
-    READ TABLE m_table_button ASSIGNING FIELD-SYMBOL(<button>)
+    READ TABLE mt_buttons ASSIGNING FIELD-SYMBOL(<button>)
       WITH KEY function = fcode.
     IF sy-subrc <> 0.
       RETURN.
@@ -321,12 +429,12 @@ CLASS cl_gui_toolbar IMPLEMENTATION.
     IF quickinfo IS SUPPLIED.
       <button>-quickinfo = quickinfo.
     ENDIF.
-    cl_gui_control=>set_buttons( control = me
-                                 buttons = m_table_button ).
+    refresh_buttons( ).
   ENDMETHOD.
 
   METHOD constructor.
     super->constructor( ).
+    mv_vertical = xsdbool( display_mode = m_mode_vertical ).
     zcl_gg_gui_runtime=>initialize(
       control = me
       parent  = parent
@@ -335,20 +443,17 @@ CLASS cl_gui_toolbar IMPLEMENTATION.
 
   METHOD set_static_ctxmenu.
     DATA lo_menu TYPE REF TO cl_ctmenu.
-    mv_context_fcode = fcode.
 
     TRY.
         lo_menu ?= ctxmenu.
       CATCH cx_root.
         CLEAR lo_menu.
     ENDTRY.
+    DELETE mt_menus WHERE fcode = fcode.
     IF lo_menu IS BOUND.
-      mt_context_items = zcl_gg_context_menu_state=>get_items( lo_menu ).
+      INSERT VALUE #( fcode = fcode
+                      items = zcl_gg_context_menu_state=>get_items( lo_menu ) ) INTO TABLE mt_menus.
     ENDIF.
-    cl_gui_control=>set_payload(
-      control = me
-      payload = |static-context={ fcode }; items={ lines( mt_context_items ) }; type={ btntype }| ).
-    render_context_items( ).
   ENDMETHOD.
 
   METHOD free.
@@ -366,12 +471,8 @@ CLASS cl_gui_toolbar IMPLEMENTATION.
         quickinfo  = quickinfo
         checked    = is_checked
       CHANGING
-        data_table = m_table_button ).
-    cl_gui_control=>set_payload(
-      control = me
-      payload = |{ fcode } { text }| ).
-    cl_gui_control=>set_buttons( control = me
-                                 buttons = m_table_button ).
+        data_table = mt_buttons ).
+    refresh_buttons( ).
   ENDMETHOD.
 
 ENDCLASS.

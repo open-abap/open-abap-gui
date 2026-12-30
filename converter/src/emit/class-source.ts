@@ -1,10 +1,10 @@
 import { textLiteral } from "./abap-text.js";
-import { bindsStatically, controlObjectTypes, iconWrite, literalAssignment, lowerStatements, rebindingCall, restoreFieldSymbols, selectionExpression, selectionType, startValueAssignment, systemFieldStartValue } from "../passes/lower-statements.js";
+import { bindsStatically, controlObjectTypes, guiStatusFields, iconWrite, literalAssignment, lowerPerformCall, lowerStatements, rebindingCall, restoreFieldSymbols, selectionExpression, selectionType, startValueAssignment, systemFieldStartValue } from "../passes/lower-statements.js";
 import { dynproStatesSetter, routineScreenStates, screenStateMembers, screenStatePlan, screenWorkAreaKinds, selectionStatesSetter, storedScreenStates } from "../passes/screen-states.js";
 import { scaffoldIR } from "../ir/scaffold-ir.js";
 import { hasProgramMetadata } from "../passes/select-interfaces.js";
-import { BLOCK_BRANCHES, BLOCK_ENDS, BLOCK_OPENERS, closesBlock } from "../passes/blocks.js";
-import { isPopupStatement, isSuspendingStatement } from "../passes/lower-continuations.js";
+import { BLOCK_BRANCHES, BLOCK_ENDS, BLOCK_OPENERS } from "../passes/blocks.js";
+import { isPopupStatement, isSuspendingStatement, resumeTail } from "../passes/lower-continuations.js";
 import { screenOkCode } from "../dynpro-metadata.js";
 import { methodParameterTyping, uniqueName } from "../passes/collect-routines.js";
 import { DEFAULT_SELECTION_SCREEN, selectionOptions } from "../passes/collect-selection-screens.js";
@@ -19,7 +19,7 @@ import { hasHeaderLine, headerLineDeclarations, headerLinesIn, withoutHeaderLine
 import { likeHeads, likeTyping, scopedMember } from "../passes/like-typing.js";
 import { isReportGlobal } from "../passes/lower-state.js";
 import type { LoweringContext, Replacement } from "../passes/lower-statements.js";
-import type { ControlFrame, Declaration, Diagnostic, HelperSource, LocalClass, LocalClassMethod, Metadata, NormalizedOptions, ReportIR, Routine, RoutineParameter, SelectionElement, SelectionState, SourceMapSegment, Statement } from "../types.js";
+import type { Declaration, Diagnostic, HelperSource, LocalClass, LocalClassMethod, Metadata, NormalizedOptions, ReportIR, Routine, RoutineParameter, SelectionElement, SelectionState, SourceMapSegment, Statement } from "../types.js";
 
 /** A generated method; its string form is the METHOD ... ENDMETHOD block. */
 interface GeneratedMethod {
@@ -266,7 +266,7 @@ function programMethod(ir: ReportIR, description = ir.description): GeneratedMet
 }
 
 function interfaceOrder(ir: ReportIR): string[] {
-  const order = ["zif_gg_report_v1", "zif_gg_screen_provider_v1", "zif_gg_dynpro_v1", "zif_gg_context_menu_v1", "zif_gg_transaction_v1", "zif_gg_program_v1", "zif_gg_list_processing_v1", "zif_gg_resumable_v1"];
+  const order = ["zif_gg_report_v1", "zif_gg_screen_provider_v1", "zif_gg_dynpro_v1", "zif_gg_context_menu_v1", "zif_gg_transaction_v1", "zif_gg_program_v1", "zif_gg_list_processing_v1", "zif_gg_resumable_v1", "zif_gg_alv_callback_v1"];
   return order.filter((name) => ir.interfaces.includes(name));
 }
 
@@ -371,9 +371,21 @@ function typedComponent(component: string): string {
 function structuredDeclaration(keyword: string, beginName: string | undefined, components: string[], endName: string | undefined): string {
   const statements: string[] = [];
   let chain = [`BEGIN OF ${beginName}`];
+  const joined = (): string => {
+    const line = `${keyword}: ${chain.join(", ")}.`;
+    if (line.length <= 200) return line;
+    // Too long for a source line: one component per line, their types aligned.
+    const names = chain.map((part) => /^([\w/]+)\s+((?:TYPE|LIKE)\b[\s\S]*)$/i.exec(part));
+    const width = Math.max(...names.map((match) => match?.[1].length ?? 0));
+    const parts = chain.map((part, index) => names[index] ? `${names[index]![1].padEnd(width)} ${names[index]![2]}` : part);
+    return parts.map((part, index) => {
+      const indent = index === 0 ? `${keyword}: ` : " ".repeat(keyword.length + (/^END OF/i.test(part) ? 2 : 4));
+      return `${indent}${part}`;
+    }).join(",\n") + ".";
+  };
   for (const component of components) {
     if (/^INCLUDE\s+(?:TYPE|STRUCTURE)\b/i.test(component)) {
-      if (chain.length) statements.push(`${keyword}: ${chain.join(", ")}.`);
+      if (chain.length) statements.push(joined());
       statements.push(`${component}.`);
       chain = [];
     } else {
@@ -381,8 +393,8 @@ function structuredDeclaration(keyword: string, beginName: string | undefined, c
     }
   }
   chain.push(`END OF ${endName}`);
-  statements.push(`${keyword}: ${chain.join(", ")}.`);
-  return statements.join(" ");
+  statements.push(joined());
+  return statements.join("\n    ");
 }
 
 function isGlobalDeclaration(ir: ReportIR): (item: Declaration) => boolean {
@@ -863,6 +875,7 @@ function methodContext(ir: ReportIR, event: string, {parameters = [], statements
   });
   return {
     event,
+    namedWrites: (ir.statements ?? []).some((statement) => ["GetCursor", "ReadLine", "ModifyLine"].includes(statement.kind)),
     selections: values,
     // A FORM sees its own header-line tables too; routineBody adds them.
     headerLines: headerLinesIn(ir),
@@ -905,6 +918,7 @@ function methodContext(ir: ReportIR, event: string, {parameters = [], statements
         : []),
     ],
     hiddenNames: ir.hiddenNames ?? [],
+    hiddenGlobals: (ir.hiddenNames ?? []).filter((name) => hiddenGlobal(ir, name)),
     continuations: (ir.continuations ?? []).map((continuation) => ({
       ...continuation,
       capturedVariables: (continuation.liveVariables ?? []).map((name) =>
@@ -924,10 +938,9 @@ function methodContext(ir: ReportIR, event: string, {parameters = [], statements
     dynamicCommentNames,
     localClassStaticMethods: Object.fromEntries((ir.localClasses ?? []).map((localClass) => [
       String(localClass.name ?? "").toUpperCase(),
-      new Set((localClass.definition ?? [])
-        .map((statement) => methodDefinition(statement.text))
-        .filter((definition) => definition?.isStatic && !definition.isEventHandler)
-        .map((definition) => definition!.name.toUpperCase())),
+      new Set(lineageMethods(ir, localClass)
+        .filter((definition) => definition.isStatic && !definition.isEventHandler)
+        .map((definition) => definition.name.toUpperCase())),
     ])),
     localClassStaticEventHandlers: Object.fromEntries((ir.localClasses ?? []).map((localClass) => [
       String(localClass.name ?? "").toUpperCase(),
@@ -935,17 +948,16 @@ function methodContext(ir: ReportIR, event: string, {parameters = [], statements
     ])),
     localClassStaticParameters: Object.fromEntries((ir.localClasses ?? []).map((localClass) => [
       String(localClass.name ?? "").toUpperCase(),
-      Object.fromEntries((localClass.definition ?? [])
-        .map((statement) => methodDefinition(statement.text))
-        .filter((definition) => definition?.isStatic && !definition.isEventHandler && definition.importing.length)
-        .map((definition) => [definition!.name.toUpperCase(), definition!.importing[0].toUpperCase()])),
+      Object.fromEntries(lineageMethods(ir, localClass)
+        .filter((definition) => definition.isStatic && !definition.isEventHandler && definition.importing.length)
+        .map((definition) => [definition.name.toUpperCase(), definition.importing[0].toUpperCase()])),
     ])),
     localClassConstructorParameters: Object.fromEntries((ir.localClasses ?? []).flatMap((localClass) => {
-      const constructor = (localClass.definition ?? []).map((statement) => methodDefinition(statement.text))
-        .find((definition) => !definition?.isStatic && definition?.name.toUpperCase() === "CONSTRUCTOR");
-      return constructor?.importing.length ? [[String(localClass.name ?? "").toUpperCase(), constructor.importing[0].toUpperCase()]] : [];
+      const parameter = constructorParameter(ir, localClass);
+      return parameter ? [[String(localClass.name ?? "").toUpperCase(), parameter]] : [];
     })),
     localClassUnbridged: localExceptionClasses(ir),
+    alvCallbacks: ir.alvCallbacks !== undefined,
     localClassRenames: Object.fromEntries(Object.entries(ir.localClassRenames ?? {})
       .map(([name, value]) => [String(name).toUpperCase(), String(value).toLowerCase()])),
     controlObjectTypes: controlObjectTypes(ir.declarations ?? [], ir.localClasses ?? [], {
@@ -1099,84 +1111,6 @@ function removePromotedDeclarations(ir: ReportIR, lines: string[]): string[] {
   if (!promoted.size) return lines;
   return lines.flatMap((line) => String(line).split('\n'))
     .filter((line) => ![...promoted].some((name) => new RegExp(`^\\s*DATA\\s+${name}\\b`, 'i').test(line)));
-}
-
-// The blocks open at statements[index], outermost first, with the branch of
-// each that the statement is in.
-function enclosingBlocks(statements: Statement[], index: number): (ControlFrame & { statement: Statement })[] {
-  const stack: (ControlFrame & { statement: Statement })[] = [];
-  for (let cursor = 0; cursor < index; cursor++) {
-    const statement = statements[cursor];
-    if (BLOCK_OPENERS.has(statement.kind)) {
-      stack.push({ kind: statement.kind, statement, branch: "body" });
-    } else if (BLOCK_BRANCHES.has(statement.kind) && stack.length) {
-      stack.at(-1)!.branch = statement.kind;
-    } else if (BLOCK_ENDS.has(statement.kind)) {
-      const open = stack.findLastIndex((item) => closesBlock(item.kind, statement.kind));
-      if (open >= 0) stack.splice(open);
-    }
-  }
-  return stack;
-}
-
-// What runs after a suspension returns, as statements of the owning block.
-// Suspending unwinds the ABAP call stack, so the continuation is the rest of
-// the block the suspension is in, then the rest of each enclosing block,
-// outward. Sibling ELSE/WHEN/CATCH branches of an enclosing block are not on
-// that path and are skipped with the block's closer, except for a TRY whose
-// protected body is resumed: that TRY is opened again, so its CATCH and
-// CLEANUP branches still handle the rest of the body. Blocks that start after
-// the suspension are ordinary ABAP and are kept as written.
-function resumeTail(statements: Statement[], index: number): Statement[] {
-  const frames = enclosingBlocks(statements, index)
-    .map((frame) => ({ ...frame, reopened: frame.kind === "Try" && frame.branch === "body" }));
-  const output = frames.filter((frame) => frame.reopened).map((frame) => frame.statement);
-  let nested = 0;
-  let skipping = false;
-  let skippedDepth = 0;
-  for (let cursor = index + 1; cursor < statements.length; cursor++) {
-    const statement = statements[cursor];
-    const kind = statement.kind;
-    if (skipping) {
-      if (BLOCK_OPENERS.has(kind)) skippedDepth++;
-      else if (BLOCK_ENDS.has(kind)) {
-        if (skippedDepth > 0) skippedDepth--;
-        else {
-          frames.pop();
-          skipping = false;
-        }
-      }
-      continue;
-    }
-    if (nested > 0) {
-      if (BLOCK_OPENERS.has(kind)) nested++;
-      else if (BLOCK_ENDS.has(kind)) nested--;
-      output.push(statement);
-      continue;
-    }
-    if (BLOCK_OPENERS.has(kind)) {
-      nested++;
-      output.push(statement);
-      continue;
-    }
-    const frame = frames.at(-1);
-    if (BLOCK_ENDS.has(kind)) {
-      if (!frame) continue;
-      frames.pop();
-      if (frame.reopened) output.push(statement);
-      continue;
-    }
-    if (BLOCK_BRANCHES.has(kind) && frame) {
-      if (frame.reopened) output.push(statement);
-      else {
-        skipping = true;
-        skippedDepth = 0;
-      }
-      continue;
-    }
-    output.push(statement);
-  }
-  return output;
 }
 
 // The statements after which the program does not go on: STOP, SUBMIT
@@ -1373,6 +1307,7 @@ function reportMethods(ir: ReportIR): GeneratedMethod[] {
       if (event === "load_of_program" && ir.reportTitle) {
         body.unshift(`io_session->get_list( )->set_title( ${textLiteral(ir.reportTitle ?? ir.targetClassName)} ).`);
       }
+      if (event === "load_of_program") body.unshift(...registeredStatuses(ir));
       if (event === "at_selection_screen") body.unshift(...activeTabCapture(ir));
       if (event === "at_selection_screen" && ir.continuations?.length) body.push(...nestedSelectionCaptures(ir));
       if (event === "at_selection_screen_output") body.unshift(...selectionStatesSetter(ir));
@@ -1381,6 +1316,23 @@ function reportMethods(ir: ReportIR): GeneratedMethod[] {
     }
   }
   return methods;
+}
+
+// SET_SCREEN_STATUS of a SALV list and LOAD_GUI_STATUS of a context menu name a
+// status of the program at runtime, so the program makes its statuses known when
+// it is loaded.
+function registeredStatuses(ir: ReportIR): string[] {
+  if (!(ir.statements ?? []).some((statement) => /->\s*set_screen_status\b|=>\s*load_gui_status\b/i.test(statement.text))) return [];
+  return Object.entries<Metadata>(ir.guiStatusMetadata ?? {}).flatMap(([name, status]) => {
+    if (!status || typeof status !== "object") return [];
+    const active = [...new Set<string>((status.activeUcomm ?? []).map((code: unknown) => String(code).toUpperCase()))];
+    const fields = [
+      `status = ${literal(name.toUpperCase())}`,
+      ...(active.length ? [`active_ucomm = VALUE #( ${active.map((code) => `( ${literal(code)} )`).join(" ")} )`] : []),
+      ...guiStatusFields(status),
+    ];
+    return [`zcl_gg_gui_runtime=>register_status( iv_program = io_session->get_context( )-program-program is_status = VALUE #( ${fields.join(" ")} ) ).`];
+  });
 }
 
 function listMethods(ir: ReportIR): GeneratedMethod[] {
@@ -2302,7 +2254,7 @@ function dynproMethods(ir: ReportIR, metadata: Metadata | undefined = ir.dynproM
     if (guiStatus?.menus?.length) {
       fields.push(`menus = VALUE #( ${guiStatus.menus.map((menu: Metadata) => `( code = ${literal(String(menu.code ?? ""))} text = ${literal(String(menu.text ?? ""))} path = ${literal(String(menu.path ?? ""))} items = VALUE #( ${(
         menu.items ?? []
-      ).map((item: Metadata) => `( ucomm = '${String(item.ucomm ?? "").toUpperCase()}' text = ${literal(String(item.text ?? ""))}${item.separator ? " separator = abap_true" : ""} )`).join(" ")} ) )`).join(" ")} )`);
+      ).map((item: Metadata) => `( ucomm = '${String(item.ucomm ?? "").toUpperCase()}' text = ${literal(String(item.text ?? ""))}${item.separator ? " separator = abap_true" : ""}${item.submenu ? ` submenu = ${literal(String(item.submenu))}` : ""} )`).join(" ")} ) )`).join(" ")} )`);
     }
     statusLines.push(`IF is_context-screen = '${screenNumber(screen)}'.`);
     statusLines.push(`io_session->get_dialog( )->set_status( VALUE #( ${fields.join(" ")} ) ).`);
@@ -2426,11 +2378,75 @@ function contextMenuMethod(ir: ReportIR): GeneratedMethod | undefined {
   return method("zif_gg_context_menu_v1~get_context_menu", body);
 }
 
+// The FORMs the REUSE_ALV_* function modules call by name, one branch each.
+function alvCallbackMethods(ir: ReportIR): GeneratedMethod[] {
+  const callbacks = ir.alvCallbacks;
+  if (!callbacks) return [];
+  const dispatch = (name: string, forms: string[], parameters: string[]) => {
+    const context = methodContext(ir, "alv_callback");
+    const branches = forms.flatMap((form) => {
+      const routine = ir.routines.find((item) => item.name === form);
+      const call = lowerPerformCall(`PERFORM ${form}${performSections(routine, parameters)}.`, routine, context);
+      const condition = forms.length > 1 ? `WHEN '${form.toUpperCase()}'.` : `IF iv_form = '${form.toUpperCase()}'.`;
+      return [condition, call];
+    });
+    return method(`zif_gg_alv_callback_v1~${name}`, forms.length > 1 ? ["CASE iv_form.", ...branches, "ENDCASE."]
+      : forms.length ? [...branches, "ENDIF."] : ["RETURN."]);
+  };
+  return [
+    dispatch("user_command", callbacks.userCommand, ["cv_ucomm", "cs_selfield"]),
+    dispatch("set_pf_status", callbacks.pfStatus, ["ct_extab"]),
+    dispatch("write_text", callbacks.text, []),
+    dispatch("write_document", callbacks.document, ["io_document"]),
+  ];
+}
+
+// The actual parameters of a PERFORM, each in the section of its parameter.
+function performSections(routine: Routine | undefined, actuals: string[]): string {
+  return ["USING", "CHANGING"].map((section) => {
+    const values = actuals.filter((_, index) => routine?.parameters?.[index]?.section === section);
+    return values.length ? ` ${section} ${values.join(" ")}` : "";
+  }).join("");
+}
+
 // The class a local class inherits from, as written in its definition.
 function localSuperClass(localClass: LocalClass): string | undefined {
   const ast = statementAst((localClass.definitionHeader ?? "").trim());
   const parent = ast?.find(Expressions.SuperClassName);
   return parent ? ast!.source(parent).toUpperCase() : undefined;
+}
+
+// The local class a local class inherits from, which hands its owner, its
+// session and its constructor down.
+function localParent(ir: ReportIR, localClass: LocalClass): LocalClass | undefined {
+  const parent = localSuperClass(localClass);
+  return (ir.localClasses ?? []).find((item) => item !== localClass && String(item.name ?? "").toUpperCase() === parent);
+}
+
+/** The global class a local class inherits from, upper case. */
+export function globalSuperClass(ir: ReportIR, localClass: LocalClass): string | undefined {
+  return localParent(ir, localClass) ? undefined : localSuperClass(localClass);
+}
+
+// The class and the local classes it inherits from, the nearest first.
+function localLineage(ir: ReportIR, localClass: LocalClass): LocalClass[] {
+  const lineage: LocalClass[] = [];
+  for (let item: LocalClass | undefined = localClass; item && !lineage.includes(item); item = localParent(ir, item)) lineage.push(item);
+  return lineage;
+}
+
+// The METHODS definitions of a class, those it inherits from local classes included.
+function lineageMethods(ir: ReportIR, localClass: LocalClass): NonNullable<ReturnType<typeof methodDefinition>>[] {
+  return localLineage(ir, localClass).flatMap((item) => item.definition ?? [])
+    .flatMap((statement) => methodDefinition(statement.text) ?? []);
+}
+
+// The first IMPORTING parameter of the constructor that creates the class:
+// its own, or the one it inherits.
+function constructorParameter(ir: ReportIR, localClass: LocalClass): string | undefined {
+  const constructor = lineageMethods(ir, localClass).find((definition) => !definition.isStatic && definition.name.toUpperCase() === "CONSTRUCTOR")
+    ?? methodDefinition(localLineage(ir, localClass).at(-1)?.superConstructor);
+  return constructor?.importing[0]?.toUpperCase();
 }
 
 // The local exception classes: those inheriting from an exception class, by
@@ -2531,12 +2547,18 @@ function helperMethodContext(ir: ReportIR, localClass: LocalClass, localMethod: 
     return definition?.isStatic && definition.name.toUpperCase() === String(localMethod?.name ?? "").toUpperCase();
   });
   const isEventHandler = staticEventHandlerNames(localClass).has(String(localMethod?.name ?? "").toUpperCase());
+  // Before super->constructor( ) a constructor has no attributes yet, so that
+  // of a subclass reads its parameters.
+  const isSubclassConstructor = String(localMethod?.name ?? "").toUpperCase() === "CONSTRUCTOR"
+    && localSuperClass(localClass) !== undefined && !localExceptionClasses(ir).has(String(localClass.name ?? "").toUpperCase());
+  const parent = isSubclassConstructor ? localParent(ir, localClass) : undefined;
   const context = methodContext(ir, "local_class", {
     statements: localMethod?.statements ?? ir.statements ?? [],
   });
+  if (parent) context.superConstructorParameter = constructorParameter(ir, parent) ?? "";
   const [owner, session] = isEventHandler
     ? ["go_owner", "go_session"]
-    : isStaticMethod ? ["io_owner", "io_session"] : ["mo_owner", "mo_session"];
+    : isStaticMethod || isSubclassConstructor ? ["io_owner", "io_session"] : ["mo_owner", "mo_session"];
   context.ucomm = "sy-ucomm";
   context.sessionVariable = session;
   context.ownerPrefix = `${owner}->`;
@@ -2671,7 +2693,8 @@ function helperDefinitionBody(statements: Statement[], rename: (text: string) =>
 // parameters close an existing IMPORTING or open one ahead of those. A chained
 // definition ends in a comma, which becomes a period like other chain elements.
 function withImportingParameters(definition: string, parameters: string): string {
-  const text = definition.replace(/\s*[.,]\s*$/, "");
+  // A PREFERRED PARAMETER needs all parameters to be optional; the owner is not.
+  const text = definition.replace(/\s*[.,]\s*$/, "").replace(/\s+PREFERRED\s+PARAMETER\s+\S+/i, "");
   const masked = text.replace(/'(?:''|[^'])*'|`(?:``|[^`])*`|"[^\n]*/g, (part) => " ".repeat(part.length));
   const importing = /\bIMPORTING\b/i.exec(masked);
   const from = importing ? importing.index + importing[0].length : 0;
@@ -2736,6 +2759,50 @@ function ownerTypeReplacementsFor(ir: ReportIR, localClass: LocalClass, used: Re
     .map((name): Replacement => [name, `${owner}=>${name.toLowerCase()}`]);
 }
 
+// The call of the superclass's constructor from the one generated for a class
+// that has none of its own: every parameter is passed on, and so is a classic
+// exception.
+function superConstructorCall(definition: string | undefined): string[] {
+  const ast = statementAst(String(definition ?? "").trim());
+  const names = (methodDefinition(definition)?.importing ?? []).map((name) => name.replace(/^!/, "").toLowerCase());
+  const exceptions = (ast?.findDirect(Expressions.MethodDefExceptions)?.findAllExpressions(Expressions.NamespaceSimpleName) ?? [])
+    .map((name) => ast!.source(name).toLowerCase());
+  if (!names.length && !exceptions.length) return ["super->constructor( )."];
+  const width = Math.max(...names.map((name) => name.length));
+  const parameters = names.map((name) => `${name.padEnd(width, " ")} = ${name}`);
+  if (!exceptions.length) {
+    return names.length === 1 ? [`super->constructor( ${names[0]} ).`] : [["super->constructor(", ...parameters.map((line) => `  ${line}`)].join("\n") + " )."];
+  }
+  const codes = Math.max(6, ...exceptions.map((name) => name.length));
+  return [
+    [
+      "super->constructor(",
+      ...(names.length ? ["  EXPORTING", ...parameters.map((line) => `    ${line}`)] : []),
+      "  EXCEPTIONS",
+      ...exceptions.map((name, index) => `    ${name.padEnd(codes, " ")} = ${index + 1}`),
+      `    ${"OTHERS".padEnd(codes, " ")} = ${exceptions.length + 1} ).`,
+    ].join("\n"),
+    ...exceptions.flatMap((name, index) => [`${index ? "ELSEIF" : "IF"} sy-subrc = ${index + 1}.`, `RAISE ${name}.`]),
+    "ENDIF.",
+  ];
+}
+
+// The generated constructor of a helper class. A class inheriting from a
+// local class leaves owner and session to its superclass, and needs no
+// constructor unless it has one; one inheriting from a global class stores
+// them once the superclass's constructor ran.
+function helperConstructor(ir: ReportIR, localClass: LocalClass, original: LocalClassMethod | undefined): GeneratedMethod[] {
+  const body = original ? helperMethodBody(ir, localClass, original) : [];
+  if (localParent(ir, localClass)) return original ? [method("constructor", body)] : [];
+  const stored = ["mo_owner = io_owner.", "mo_session = io_session."];
+  if (localSuperClass(localClass) && !original) body.push(...superConstructorCall(localClass.superConstructor));
+  const after = localSuperClass(localClass)
+    ? body.findIndex((line) => /^\s*(?:CALL\s+METHOD\s+)?super->constructor\b/i.test(line)) : -1;
+  // The classic exceptions of a generated call are handled right behind it.
+  const at = after < 0 ? 0 : original ? after + 1 : body.length;
+  return [method("constructor", [...body.slice(0, at), ...stored, ...body.slice(at)])];
+}
+
 function helperSource(ir: ReportIR, options: ClassOptions, localClass: LocalClass): string {
   const generatedName = localClass.generatedName!;
   const rename = (text: string) => ownerTypeQualifications(ir, localClass, renameIdentifiers(text, allRenames(ir)));
@@ -2745,17 +2812,23 @@ function helperSource(ir: ReportIR, options: ClassOptions, localClass: LocalClas
   // An exception class keeps its own constructor, or inherits its
   // superclass's, unchanged: no owner or session is passed to it.
   const bridged = !localExceptionClasses(ir).has(String(localClass.name ?? "").toUpperCase());
+  // Owner and session, and a constructor without one here, come from a local
+  // superclass.
+  const inherits = localParent(ir, localClass) !== undefined;
   const constructorSignature = originalConstructor?.definition?.text
     ? withImportingParameters(rename(originalConstructor.definition.text), ownerSessionParameters)
+    : localClass.superConstructor ? withImportingParameters(localClass.superConstructor.replaceAll("!", ""), ownerSessionParameters)
     : `METHODS constructor\n      IMPORTING\n        ${ownerSessionParameters}.`;
   const eventHandlers = staticEventHandlerNames(localClass);
+  const ownsHandlerBridge = eventHandlers.size > 0
+    && !localLineage(ir, localClass).slice(1).some((item) => staticEventHandlerNames(item).size > 0);
   const bridge = [
-    ...(bridged ? [
-      `    ${constructorSignature}`,
+    ...(bridged && (originalConstructor || !inherits) ? [`    ${constructorSignature}`] : []),
+    ...(bridged && !inherits ? [
       `    DATA mo_owner TYPE REF TO ${ir.targetClassName!.toLowerCase()}.`,
       "    DATA mo_session TYPE REF TO zif_gg_session_v1.",
     ] : []),
-    ...(eventHandlers.size ? [
+    ...(ownsHandlerBridge ? [
       `    CLASS-DATA go_owner TYPE REF TO ${ir.targetClassName!.toLowerCase()}.`,
       "    CLASS-DATA go_session TYPE REF TO zif_gg_session_v1.",
     ] : []),
@@ -2792,11 +2865,7 @@ function helperSource(ir: ReportIR, options: ClassOptions, localClass: LocalClas
     "",
   ];
   const implementations = [
-    ...(bridged ? [method("constructor", [
-      "mo_owner = io_owner.",
-      "mo_session = io_session.",
-      ...(originalConstructor ? helperMethodBody(ir, localClass, originalConstructor) : []),
-    ])] : []),
+    ...(bridged ? helperConstructor(ir, localClass, originalConstructor) : []),
     ...(localClass.methods ?? [])
     .filter((localMethod) => localMethod.statement && (!bridged || localMethod.name?.toUpperCase() !== "CONSTRUCTOR"))
     .map((localMethod) => method(localMethod.name.toLowerCase(), helperMethodBody(ir, localClass, localMethod))),
@@ -2841,6 +2910,7 @@ export function emitClassSource(ir: ReportIR, options: ClassOptions): string {
   if (ir.interfaces.includes("zif_gg_resumable_v1")) implementation.push(resumeMethod(ir));
   const contextMethod = contextMenuMethod(ir);
   if (contextMethod) implementation.push(contextMethod);
+  implementation.push(...alvCallbackMethods(ir));
   for (const routine of ir.routines) {
     implementation.push(method(routine.methodName!, routineBody(ir, routine)));
   }

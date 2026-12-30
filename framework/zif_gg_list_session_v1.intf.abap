@@ -25,10 +25,13 @@ INTERFACE zif_gg_list_session_v1 PUBLIC.
     IMPORTING
       iv_level TYPE i.
 
+  "! READ LINE, with iv_select, makes the line the current one: sy-lilli,
+  "! sy-lisel and MODIFY CURRENT LINE.
   METHODS read_line
     IMPORTING
       iv_level       TYPE i OPTIONAL
       iv_index       TYPE i
+      iv_select      TYPE abap_bool DEFAULT abap_false
     RETURNING
       VALUE(rs_line) TYPE zif_gg_list_proc_types_v1=>ty_line.
 

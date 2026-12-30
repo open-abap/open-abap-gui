@@ -57,6 +57,7 @@ CLASS zcl_gg_http_router DEFINITION PUBLIC FINAL CREATE PUBLIC.
              gg_token        TYPE string,
              cursor_field    TYPE string,
              cursor_value    TYPE string,
+             cursor_column   TYPE string,
              gg_tree_event   TYPE string,
              gg_tree_node    TYPE string,
              gg_tree_field   TYPE string,
@@ -786,6 +787,8 @@ CLASS zcl_gg_http_router IMPLEMENTATION.
                                           iv_name   = 'cursor_field' ).
     ls_payload-cursor_value = form_value( it_fields = lt_fields
                                           iv_name   = 'cursor_value' ).
+    ls_payload-cursor_column = form_value( it_fields = lt_fields
+                                           iv_name   = 'cursor_column' ).
     ls_payload-gg_tree_event = form_value( it_fields = lt_fields
                                            iv_name   = 'gg_tree_event' ).
     ls_payload-gg_tree_node = form_value( it_fields = lt_fields
@@ -832,6 +835,7 @@ CLASS zcl_gg_http_router IMPLEMENTATION.
     rs_request-token = is_payload-token.
     rs_request-cursor_field = is_payload-cursor_field.
     rs_request-cursor_value = is_payload-cursor_value.
+    rs_request-cursor_column = COND #( WHEN is_payload-cursor_column CO '0123456789' THEN is_payload-cursor_column ).
     rs_request-tree_event = is_payload-gg_tree_event.
     rs_request-tree_node = is_payload-gg_tree_node.
     rs_request-tree_field = is_payload-gg_tree_field.
@@ -990,6 +994,7 @@ CLASS zcl_gg_http_router IMPLEMENTATION.
           OR ls_field-name = 'gg_token'
           OR ls_field-name = 'cursor_field'
           OR ls_field-name = 'cursor_value'
+          OR ls_field-name = 'cursor_column'
           OR ls_field-name CP 'gg_*'
           OR ls_field-name CP 'gg-*'.
         CONTINUE.
@@ -1215,6 +1220,7 @@ CLASS zcl_gg_http_router IMPLEMENTATION.
           OR ls_field-name = 'gg_token'
           OR ls_field-name = 'cursor_field'
           OR ls_field-name = 'cursor_value'
+          OR ls_field-name = 'cursor_column'
           OR ls_field-name CP 'gg-popup-*'
           OR ls_field-name CP 'gg-ctl:*'
           OR ls_field-name CP 'gg_*'.

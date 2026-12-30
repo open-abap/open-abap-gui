@@ -47,10 +47,10 @@ CLASS ltcl_gg_html_report IMPLEMENTATION.
       iv_value_request = 'P_CARR' ).
 
     cl_abap_unit_assert=>assert_equals(
-      act = lines( ls_result-values[ name = 'P_CARR' ]-ranges )
+      act = lines( ls_result-help_values )
       exp = 3 ).
     cl_abap_unit_assert=>assert_equals(
-      act = ls_result-values[ name = 'P_CARR' ]-ranges[ 1 ]-low
+      act = ls_result-help_values[ 1 ]-value
       exp = 'AA' ).
   ENDMETHOD.
 
@@ -116,7 +116,8 @@ CLASS ltcl_gg_html_report IMPLEMENTATION.
       action     = zif_gg_host_html_v1=>action_value_help
       target     = 'P_CARR' ) ).
     cl_abap_unit_assert=>assert_equals(
-      act = lines( ls_values-compatibility-values[ name = 'P_CARR' ]-ranges )
+      act = count( val = ls_values-html
+                   sub = `role="option"` )
       exp = 3 ).
 
     DATA(ls_help) = zcl_gg_host_runtime=>dispatch( VALUE #(

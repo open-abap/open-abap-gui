@@ -8,11 +8,20 @@ CLASS cl_gui_frontend_services DEFINITION PUBLIC.
     CONSTANTS action_cancel TYPE i VALUE 9.
     CONSTANTS action_ok     TYPE i VALUE 0.
 
+    CONSTANTS platform_unknown TYPE i VALUE -1.
     CONSTANTS platform_windows95 TYPE i VALUE 1.
     CONSTANTS platform_windows98 TYPE i VALUE 2.
     CONSTANTS platform_nt351 TYPE i VALUE 3.
     CONSTANTS platform_nt40 TYPE i VALUE 4.
     CONSTANTS platform_nt50 TYPE i VALUE 5.
+    CONSTANTS platform_mac TYPE i VALUE 6.
+    CONSTANTS platform_os2 TYPE i VALUE 7.
+    CONSTANTS platform_linux TYPE i VALUE 8.
+    CONSTANTS platform_hpux TYPE i VALUE 9.
+    CONSTANTS platform_tru64 TYPE i VALUE 10.
+    CONSTANTS platform_aix TYPE i VALUE 11.
+    CONSTANTS platform_solaris TYPE i VALUE 12.
+    CONSTANTS platform_macosx TYPE i VALUE 13.
     CONSTANTS platform_windowsxp TYPE i VALUE 14.
 
     CONSTANTS hkey_classes_root TYPE i VALUE 0.
@@ -22,7 +31,11 @@ CLASS cl_gui_frontend_services DEFINITION PUBLIC.
 
     CLASS-METHODS get_temp_directory
       CHANGING
-        temp_dir TYPE string.
+        temp_dir TYPE string
+      EXCEPTIONS
+        cntl_error
+        error_no_gui
+        not_supported_by_gui.
 
     CLASS-METHODS get_computer_name
       CHANGING
@@ -114,7 +127,12 @@ CLASS cl_gui_frontend_services DEFINITION PUBLIC.
       IMPORTING
         file          TYPE string
       RETURNING
-        VALUE(result) TYPE abap_bool.
+        VALUE(result) TYPE abap_bool
+      EXCEPTIONS
+        cntl_error
+        error_no_gui
+        wrong_parameter
+        not_supported_by_gui.
 
     CLASS-METHODS file_get_size
       IMPORTING
@@ -134,10 +152,16 @@ CLASS cl_gui_frontend_services DEFINITION PUBLIC.
           directory        TYPE string
           files_only       TYPE abap_bool OPTIONAL
           directories_only TYPE abap_bool OPTIONAL
-          filter           TYPE any OPTIONAL
+          filter           TYPE string DEFAULT '*.*'
         CHANGING
-          file_table       TYPE any
-          count            TYPE i.
+          file_table       TYPE STANDARD TABLE
+          count            TYPE i
+        EXCEPTIONS
+          cntl_error
+          directory_list_files_failed
+          wrong_parameter
+          error_no_gui
+          not_supported_by_gui.
 
     CLASS-METHODS
       gui_upload
@@ -231,7 +255,11 @@ CLASS cl_gui_frontend_services DEFINITION PUBLIC.
           window_title    TYPE string OPTIONAL
           initial_folder  TYPE string OPTIONAL
         CHANGING
-          selected_folder TYPE string.
+          selected_folder TYPE string
+        EXCEPTIONS
+          cntl_error
+          error_no_gui
+          not_supported_by_gui.
 
     CLASS-METHODS
       execute
@@ -265,14 +293,29 @@ CLASS cl_gui_frontend_services DEFINITION PUBLIC.
         IMPORTING
           directory     TYPE string
         RETURNING
-          VALUE(result) TYPE abap_bool.
+          VALUE(result) TYPE abap_bool
+        EXCEPTIONS
+          cntl_error
+          error_no_gui
+          wrong_parameter
+          not_supported_by_gui.
 
     CLASS-METHODS
       directory_create
         IMPORTING
           directory TYPE string
         CHANGING
-          rc        TYPE i.
+          rc        TYPE i
+        EXCEPTIONS
+          directory_create_failed
+          cntl_error
+          error_no_gui
+          path_not_found
+          directory_access_denied
+          directory_already_exists
+          unknown_error
+          not_supported_by_gui
+          wrong_parameter.
 
     CLASS-METHODS
       clipboard_export
@@ -330,11 +373,25 @@ CLASS cl_gui_frontend_services DEFINITION PUBLIC.
       IMPORTING
         filename TYPE string
       CHANGING
-        rc       TYPE i.
+        rc       TYPE i
+      EXCEPTIONS
+        file_delete_failed
+        cntl_error
+        error_no_gui
+        file_not_found
+        access_denied
+        unknown_error
+        not_supported_by_gui
+        wrong_parameter.
 
     CLASS-METHODS get_sapgui_workdir
       CHANGING
-        sapworkdir TYPE string.
+        sapworkdir TYPE string
+      EXCEPTIONS
+        get_sapworkdir_failed
+        cntl_error
+        error_no_gui
+        not_supported_by_gui.
 
     CLASS-METHODS registry_get_value
       IMPORTING
@@ -444,6 +501,10 @@ CLASS cl_gui_frontend_services DEFINITION PUBLIC.
         cannot_initialize_globalstate.
 
   PRIVATE SECTION.
+* The files of the frontend; unbound while no screen is processed.
+    CLASS-METHODS files
+      RETURNING
+        VALUE(result) TYPE REF TO zcl_gg_host_files.
 * A browser saves a download under the last segment of the path only.
     CLASS-METHODS file_name_only
       IMPORTING
@@ -470,28 +531,65 @@ CLASS cl_gui_frontend_services IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD get_desktop_directory.
-    CLEAR desktop_directory.
+    desktop_directory = zcl_gg_host_files=>c_desktop.
   ENDMETHOD.
 
   METHOD get_upload_download_path.
-    CLEAR upload_path.
-    CLEAR download_path.
+    upload_path = zcl_gg_host_files=>c_work.
+    download_path = zcl_gg_host_files=>c_work.
   ENDMETHOD.
 
   METHOD directory_get_current.
     CLEAR current_directory.
+    IF files( ) IS BOUND.
+      current_directory = files( )->get_current( ).
+    ENDIF.
   ENDMETHOD.
 
   METHOD file_copy.
-    RETURN.
+    IF files( ) IS NOT BOUND.
+      RETURN.
+    ENDIF.
+    IF file_exist( source ) = abap_false.
+      RAISE file_not_found.
+    ENDIF.
+    IF file_exist( destination ) = abap_true AND overwrite = abap_false.
+      RAISE destination_exists.
+    ENDIF.
+    IF directory_exist( |{ destination }/..| ) = abap_false.
+      RAISE path_not_found.
+    ENDIF.
+    IF files( )->write( iv_path    = destination
+                        iv_content = files( )->find( source )-content ) = abap_false.
+      RAISE disk_full.
+    ENDIF.
   ENDMETHOD.
 
   METHOD directory_delete.
     rc = action_cancel.
+    IF files( ) IS NOT BOUND.
+      RETURN.
+    ENDIF.
+    IF directory_exist( directory ) = abap_false.
+      RAISE path_not_found.
+    ENDIF.
+* Only an empty directory can be deleted.
+    IF files( )->list( directory ) IS NOT INITIAL.
+      RAISE directory_delete_failed.
+    ENDIF.
+    files( )->remove( directory ).
+    rc = 0.
   ENDMETHOD.
 
   METHOD file_get_size.
     CLEAR file_size.
+    IF files( ) IS NOT BOUND.
+      RETURN.
+    ENDIF.
+    IF file_exist( file_name ) = abap_false.
+      RAISE file_get_size_failed.
+    ENDIF.
+    file_size = xstrlen( files( )->find( file_name )-content ).
   ENDMETHOD.
 
   METHOD registry_get_value.
@@ -499,24 +597,39 @@ CLASS cl_gui_frontend_services IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD get_temp_directory.
-* This is an application namespace, not a claimed operating-system path.
-    temp_dir = '/browser/session-owned'.
+    temp_dir = zcl_gg_host_files=>c_temp.
   ENDMETHOD.
 
   METHOD directory_exist.
     CLEAR result.
+    IF files( ) IS BOUND.
+      result = files( )->exists( iv_path      = directory
+                                 iv_directory = abap_true ).
+    ENDIF.
   ENDMETHOD.
 
   METHOD get_sapgui_workdir.
-    CLEAR sapworkdir.
+    sapworkdir = zcl_gg_host_files=>c_work.
   ENDMETHOD.
 
   METHOD file_exist.
     CLEAR result.
+    IF files( ) IS BOUND.
+      result = files( )->exists( iv_path      = file
+                                 iv_directory = abap_false ).
+    ENDIF.
   ENDMETHOD.
 
   METHOD file_delete.
     rc = action_cancel.
+    IF files( ) IS NOT BOUND.
+      RETURN.
+    ENDIF.
+    IF file_exist( filename ) = abap_false.
+      RAISE file_not_found.
+    ENDIF.
+    files( )->remove( filename ).
+    rc = 0.
   ENDMETHOD.
 
   METHOD get_sapgui_directory.
@@ -525,6 +638,14 @@ CLASS cl_gui_frontend_services IMPLEMENTATION.
 
   METHOD directory_set_current.
     rc = action_cancel.
+    IF files( ) IS NOT BOUND.
+      RETURN.
+    ENDIF.
+    IF directory_exist( current_directory ) = abap_false.
+      RAISE directory_set_current_failed.
+    ENDIF.
+    files( )->set_current( current_directory ).
+    rc = 0.
   ENDMETHOD.
 
   METHOD clipboard_import.
@@ -550,12 +671,59 @@ CLASS cl_gui_frontend_services IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD directory_list_files.
+    FIELD-SYMBOLS <ls_file> TYPE any.
+    FIELD-SYMBOLS <lv_name> TYPE any.
+
     CLEAR file_table.
-    CLEAR count.
+    count = 0.
+    IF files( ) IS NOT BOUND.
+      RETURN.
+    ENDIF.
+    IF directory_exist( directory ) = abap_false.
+      count = -1.
+      RAISE directory_list_files_failed.
+    ENDIF.
+    DATA(lv_pattern) = COND string( WHEN filter = '*.*' OR filter IS INITIAL THEN `*` ELSE to_upper( filter ) ).
+    LOOP AT files( )->list( directory ) INTO DATA(ls_entry).
+      IF ( ls_entry-directory = abap_true AND files_only = abap_true )
+          OR ( ls_entry-directory = abap_false AND directories_only = abap_true )
+          OR to_upper( ls_entry-name ) NP lv_pattern.
+        CONTINUE.
+      ENDIF.
+      count = count + 1.
+      DATA(ls_info) = VALUE file_info( filename   = ls_entry-name
+                                       filelength = xstrlen( ls_entry-content )
+                                       isdir      = COND #( WHEN ls_entry-directory = abap_true THEN 1 )
+                                       isnormal   = COND #( WHEN ls_entry-directory = abap_false THEN 1 )
+                                       createdate = ls_entry-date
+                                       createtime = ls_entry-time
+                                       accessdate = ls_entry-date
+                                       accesstime = ls_entry-time
+                                       writedate  = ls_entry-date
+                                       writetime  = ls_entry-time ).
+      APPEND INITIAL LINE TO file_table ASSIGNING <ls_file>.
+      ASSIGN COMPONENT 'FILENAME' OF STRUCTURE <ls_file> TO <lv_name>.
+      IF sy-subrc = 0.
+        MOVE-CORRESPONDING ls_info TO <ls_file>.
+      ELSE.
+        <ls_file> = ls_info-filename.
+      ENDIF.
+    ENDLOOP.
   ENDMETHOD.
 
   METHOD directory_create.
     rc = action_cancel.
+    IF files( ) IS NOT BOUND.
+      RETURN.
+    ENDIF.
+    IF directory_exist( directory ) = abap_true OR file_exist( directory ) = abap_true.
+      RAISE directory_already_exists.
+    ENDIF.
+    IF directory_exist( |{ directory }/..| ) = abap_false.
+      RAISE path_not_found.
+    ENDIF.
+    files( )->create_directory( directory ).
+    rc = 0.
   ENDMETHOD.
 
   METHOD gui_download.
@@ -597,9 +765,28 @@ CLASS cl_gui_frontend_services IMPLEMENTATION.
         CONCATENATE cl_abap_char_utilities=>byte_order_mark_utf8 lv_content INTO lv_content IN BYTE MODE.
       ENDIF.
     ENDIF.
-    lo_host->add_download( iv_filename = file_name_only( filename )
-                           iv_content  = lv_content ).
+* The browser gets the file, and the session keeps it when it is written to a
+* directory of its own.
+    IF append = abap_true AND file_exist( filename ) = abap_true.
+      lo_host->files( )->write( iv_path    = filename
+                                iv_content = lv_content
+                                iv_append  = abap_true ).
+      lo_host->add_download( iv_filename = file_name_only( filename )
+                             iv_content  = lo_host->files( )->find( filename )-content ).
+    ELSE.
+      lo_host->files( )->write( iv_path    = filename
+                                iv_content = lv_content ).
+      lo_host->add_download( iv_filename = file_name_only( filename )
+                             iv_content  = lv_content ).
+    ENDIF.
     filelength = xstrlen( lv_content ).
+  ENDMETHOD.
+
+  METHOD files.
+    DATA(lo_host) = zcl_gg_host_compatibility=>current( ).
+    IF lo_host IS BOUND.
+      result = lo_host->files( ).
+    ENDIF.
   ENDMETHOD.
 
   METHOD file_name_only.
@@ -657,6 +844,15 @@ CLASS cl_gui_frontend_services IMPLEMENTATION.
         OR ( operation IS NOT INITIAL AND to_upper( operation ) <> 'OPEN' ).
       RAISE not_supported_by_gui.
     ENDIF.
+* A file the session keeps goes to the browser, which opens it or saves it.
+    IF lo_host->files( )->owns( lv_document ) = abap_true.
+      IF file_exist( lv_document ) = abap_false.
+        RAISE file_not_found.
+      ENDIF.
+      lo_host->add_download( iv_filename = file_name_only( lv_document )
+                             iv_content  = lo_host->files( )->find( lv_document )-content ).
+      RETURN.
+    ENDIF.
 * A path, a drive letter or file: is a local file; any other scheme than http
 * and https, javascript: and data: among them, is nothing a tab should open.
     SPLIT lv_document AT ':' INTO lv_scheme lv_rest.
@@ -681,7 +877,13 @@ CLASS cl_gui_frontend_services IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD directory_browse.
+    DATA(lo_host) = zcl_gg_host_compatibility=>current( ).
     CLEAR selected_folder.
+    IF lo_host IS BOUND.
+      selected_folder = lo_host->file_dialog( iv_kind         = 'DIRECTORY'
+                                              iv_title        = COND #( WHEN window_title IS INITIAL THEN `Browse For Folder` ELSE window_title )
+                                              iv_default_name = initial_folder ).
+    ENDIF.
   ENDMETHOD.
 
   METHOD gui_upload.
@@ -697,7 +899,9 @@ CLASS cl_gui_frontend_services IMPLEMENTATION.
       RAISE not_supported_by_gui.
     ENDIF.
     DATA(lv_content) = lo_host->uploaded_file( filename ).
-    IF lv_content IS INITIAL.
+    IF lv_content IS INITIAL AND file_exist( filename ) = abap_true.
+      lv_content = lo_host->files( )->find( filename )-content.
+    ELSEIF lv_content IS INITIAL.
       RAISE file_open_error.
     ENDIF.
     filelength = xstrlen( lv_content ).
@@ -776,7 +980,7 @@ CLASS cl_gui_frontend_services IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD get_platform.
-    CLEAR platform.
+    platform = platform_unknown.
   ENDMETHOD.
 
   METHOD clipboard_export.

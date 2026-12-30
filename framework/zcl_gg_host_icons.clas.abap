@@ -144,6 +144,9 @@ CLASS zcl_gg_host_icons IMPLEMENTATION.
       ( name = 'change_text'         code = '0Q' symbol = 'file-pencil'       tone = ''         label = 'Change text' )
       ( name = 'select_all'          code = '4B' symbol = 'select-all'        tone = ''         label = 'Select all' )
       ( name = 'deselect_all'        code = '4D' symbol = 'deselect'          tone = ''         label = 'Deselect all' )
+      ( name = 'sort_up'             code = '3E' symbol = 'sort-up'           tone = ''         label = 'Sort in ascending order' )
+      ( name = 'sort_down'           code = '3F' symbol = 'sort-down'         tone = ''         label = 'Sort in descending order' )
+      ( name = 'intermediate_sum'    symbol = 'sum-parts'                     tone = ''         label = 'Subtotal' )
       ( name = 'filter'              code = '4G' symbol = 'filter'            tone = ''         label = 'Filter' )
       ( name = 'filter_undo'         code = 'GD' symbol = 'filter-off'        tone = ''         label = 'Remove filter' )
       ( name = 'set_sum'             code = '8B' symbol = 'sum'               tone = ''         label = 'Total' )
@@ -515,6 +518,7 @@ CLASS zcl_gg_host_icons IMPLEMENTATION.
       ( name = 'go'                  symbol = 'player-play' )
       ( name = 'find-more'           symbol = 'binoculars' )
       ( name = 'find-next'           symbol = 'search-plus' )
+      ( name = 'scissors'            symbol = 'scissors' )
       ( name = 'binoculars-plus'     symbol = 'search-plus' )
       ( name = 'first-page'          symbol = 'arrow-bar-to-up' )
       ( name = 'previous-page'       symbol = 'file-arrow-up' )
@@ -640,6 +644,8 @@ CLASS zcl_gg_host_icons IMPLEMENTATION.
       && '<path d="M12 9h.01" /><path d="M11 12h1v4h1" /></symbol>' &&
       '<symbol id="wb-icon-trash" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7l16 0" /><path d="M10 11l0 6" />'
       && '<path d="M14 11l0 6" /><path d="M5 7l1 12a2 2 0 0 0 2 2h8a2 2 0 0 0 2 -2l1 -12" /><path d="M9 7v-3a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v3" /></symbol>' &&
+      '<symbol id="wb-icon-scissors" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a3 3 0 1 0 6 0a3 3 0 1 0 -6 0" />'
+      && '<path d="M3 17a3 3 0 1 0 6 0a3 3 0 1 0 -6 0" /><path d="M8.6 8.6l10.4 10.4" /><path d="M8.6 15.4l10.4 -10.4" /></symbol>' &&
       '<symbol id="wb-icon-search-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10a7 7 0 1 0 14 0a7 7 0 1 0 -14 0" />'
       && '<path d="M21 21l-6 -6" /><path d="M19 3v4" /><path d="M17 5h4" /></symbol>' &&
       '<symbol id="wb-icon-eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 12a2 2 0 1 0 4 0a2 2 0 0 0 -4 0" />'
@@ -664,6 +670,16 @@ CLASS zcl_gg_host_icons IMPLEMENTATION.
       && '8.5l-4.48 -4.928a2 2 0 0 1 -.52 -1.345v-2.227" /></symbol>' &&
       '<symbol id="wb-icon-filter-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 4h12v2.172a2 2 0 0 1 -.586 1.414l-3.914 3.914m-.5'
       && ' 3.5v4l-6 2v-8.5l-4.48 -4.928a2 2 0 0 1 -.52 -1.345v-2.227" /><path d="M3 3l18 18" /></symbol>' &&
+      '<symbol id="wb-icon-table-export" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.5 21h-7.5a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2h14'
+      && 'a2 2 0 0 1 2 2v7.5" /><path d="M3 10h18" /><path d="M10 3v18" /><path d="M16 19h6" /><path d="M19 16l3 3l-3 3" /></symbol>' &&
+      '<symbol id="wb-icon-table-import" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.5 21h-7.5a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2h14'
+      && 'a2 2 0 0 1 2 2v7.5" /><path d="M3 10h18" /><path d="M10 3v18" /><path d="M16 19h6" /><path d="M19 16l-3 3l3 3" /></symbol>' &&
+* Three bars that grow or shrink, as the sort icons of SAP GUI, and the sum of
+* some rows.
+      '<symbol id="wb-icon-sort-up" viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="M9 4h6l1 4h-8z" /><path d="M7 10h10l1 4h-12z" /><path d="M4 16h16l1 4h-18z" /></symbol>' &&
+      '<symbol id="wb-icon-sort-down" viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="M3 4h18l-1 4h-16z" /><path d="M6 10h12l-1 4h-10z" /><path d="M8 16h8l-1 4h-6z" /></symbol>' &&
+      '<symbol id="wb-icon-sum-parts" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 9v-1h-8l4 5l-4 5h8v-1" />'
+      && '<path d="M21 5v-1h-6l3 4l-3 4h6v-1" /><path d="M15 17h6" /></symbol>' &&
       '<symbol id="wb-icon-sum" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 16v2a1 1 0 0 1 -1 1h-11l6 -7l-6 -7h11a1 1 0 0 1 1 1v2" /'
       && '></symbol>' &&
       '<symbol id="wb-icon-list-details" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 5h8" /><path d="M13 9h5" />'

@@ -1,4 +1,4 @@
-CLASS cl_salv_nodes DEFINITION PUBLIC.
+CLASS cl_salv_nodes DEFINITION PUBLIC GLOBAL FRIENDS cl_salv_tree.
   PUBLIC SECTION.
 
     METHODS add_node
@@ -41,6 +41,17 @@ CLASS cl_salv_nodes DEFINITION PUBLIC.
 
   PRIVATE SECTION.
     DATA mt_nodes TYPE salv_t_nodes.
+* The nodes without a parent, in the order they are shown.
+    DATA mt_roots TYPE salv_t_nodes.
+    DATA mv_last_number TYPE i.
+
+    METHODS insert_sibling
+      IMPORTING
+        node         TYPE REF TO cl_salv_node
+        related_node TYPE salv_de_node_key OPTIONAL
+        relationship TYPE i
+      CHANGING
+        siblings     TYPE salv_t_nodes.
 
 ENDCLASS.
 
@@ -48,11 +59,17 @@ CLASS cl_salv_nodes IMPLEMENTATION.
 
   METHOD add_node.
     DATA lv_key TYPE salv_de_node_key.
-    lv_key = |NODE-{ lines( mt_nodes ) + 1 }|.
-    DATA(lo_node) = NEW cl_salv_node(
-      node_key = lv_key
-      text     = text
-      data_row = data_row ).
+    DATA lo_node TYPE REF TO cl_salv_node.
+    mv_last_number = mv_last_number + 1.
+    lv_key = |NODE-{ mv_last_number }|.
+    IF data_row IS SUPPLIED.
+      lo_node = NEW #( node_key = lv_key
+                       text     = text
+                       data_row = data_row ).
+    ELSE.
+      lo_node = NEW #( node_key = lv_key
+                       text     = text ).
+    ENDIF.
     lo_node->set_folder( folder ).
     lo_node->set_expander( expander ).
     lo_node->set_collapsed_icon( collapsed_icon ).
@@ -66,8 +83,34 @@ CLASS cl_salv_nodes IMPLEMENTATION.
       IF sy-subrc <> 0.
         RAISE EXCEPTION TYPE cx_salv_msg.
       ENDIF.
-      lo_node->set_parent( ls_parent-node ).
-      ls_parent-node->add_child( lo_node ).
+* A sibling goes next to the node it is related to, below the same parent.
+      CASE relationship.
+        WHEN cl_gui_column_tree=>relat_first_sibling
+            OR cl_gui_column_tree=>relat_last_sibling
+            OR cl_gui_column_tree=>relat_next_sibling
+            OR cl_gui_column_tree=>relat_prev_sibling.
+          DATA(lo_parent) = ls_parent-node->mr_parent.
+        WHEN OTHERS.
+          lo_parent = ls_parent-node.
+      ENDCASE.
+    ENDIF.
+    IF lo_parent IS BOUND.
+      lo_node->set_parent( lo_parent ).
+      insert_sibling(
+        EXPORTING
+          node         = lo_node
+          related_node = related_node
+          relationship = relationship
+        CHANGING
+          siblings     = lo_parent->mt_children ).
+    ELSE.
+      insert_sibling(
+        EXPORTING
+          node         = lo_node
+          related_node = related_node
+          relationship = relationship
+        CHANGING
+          siblings     = mt_roots ).
     ENDIF.
     APPEND VALUE #( node_key = lv_key
                     node     = lo_node ) TO mt_nodes.
@@ -99,7 +142,29 @@ CLASS cl_salv_nodes IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD delete_all.
-    CLEAR mt_nodes.
+    CLEAR: mt_nodes, mt_roots.
+  ENDMETHOD.
+
+  METHOD insert_sibling.
+    DATA(ls_node) = VALUE salv_s_node_ref( node_key = node->get_key( )
+                                           node     = node ).
+    CASE relationship.
+      WHEN cl_gui_column_tree=>relat_first_child OR cl_gui_column_tree=>relat_first_sibling.
+        INSERT ls_node INTO siblings INDEX 1.
+      WHEN cl_gui_column_tree=>relat_next_sibling OR cl_gui_column_tree=>relat_prev_sibling.
+        READ TABLE siblings TRANSPORTING NO FIELDS WITH KEY node_key = related_node.
+        IF sy-subrc <> 0.
+          APPEND ls_node TO siblings.
+          RETURN.
+        ENDIF.
+        DATA(lv_index) = sy-tabix.
+        IF relationship = cl_gui_column_tree=>relat_next_sibling.
+          lv_index = lv_index + 1.
+        ENDIF.
+        INSERT ls_node INTO siblings INDEX lv_index.
+      WHEN OTHERS.
+        APPEND ls_node TO siblings.
+    ENDCASE.
   ENDMETHOD.
 
 ENDCLASS.

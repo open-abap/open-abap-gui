@@ -603,9 +603,9 @@ test("keeps INCLUDE TYPE and INCLUDE STRUCTURE inside their structure", async ()
     filename: "zincl.prog.abap",
   });
   assert.equal(result.supported, true, JSON.stringify(result.diagnostics));
-  assert.match(result.classSource, /TYPES: BEGIN OF ty_alv, show_payload TYPE icon_d\. INCLUDE TYPE zlog\. TYPES END OF ty_alv\./);
-  assert.match(result.classSource, /TYPES BEGIN OF ty_renamed\. INCLUDE TYPE zlog AS log RENAMING WITH SUFFIX _l\. TYPES: extra TYPE i, END OF ty_renamed\./);
-  assert.match(result.classSource, /DATA BEGIN OF gs_row\. INCLUDE STRUCTURE zlog\. DATA: flag TYPE c LENGTH 1, END OF gs_row\./);
+  assert.match(result.classSource, /TYPES: BEGIN OF ty_alv, show_payload TYPE icon_d\.\s+INCLUDE TYPE zlog\.\s+TYPES END OF ty_alv\./);
+  assert.match(result.classSource, /TYPES BEGIN OF ty_renamed\.\s+INCLUDE TYPE zlog AS log RENAMING WITH SUFFIX _l\.\s+TYPES: extra TYPE i, END OF ty_renamed\./);
+  assert.match(result.classSource, /DATA BEGIN OF gs_row\.\s+INCLUDE STRUCTURE zlog\.\s+DATA: flag TYPE c LENGTH 1, END OF gs_row\./);
   assert.match(result.classSource, /TYPES BEGIN OF ty_local\.\s+TYPES id TYPE i\.\s+INCLUDE TYPE zlog\.\s+TYPES END OF ty_local\./);
   // ty_alv and the FORM-local copy; INCLUDE must not leak into event methods.
   assert.equal(result.classSource.match(/INCLUDE TYPE zlog\./g).length, 2);
@@ -1842,7 +1842,7 @@ test("lowers interactive list context and keeps GET CURSOR in its list event", a
   const result = await convertProgram({ source, filename: "zgg_ex_047.prog.abap" });
   assert.equal(result.supported, true);
   assert.match(result.classSource, /METHOD zif_gg_list_processing_v1~at_line_selection\./);
-  assert.match(result.classSource, /get_cursor\( \)[\s\S]*gv_field = ls_cursor-field/);
+  assert.match(result.classSource, /gv_field = io_session->get_list\( \)->get_cursor\( \)-field\./);
   assert.equal(Object.hasOwn(result.reportIR.events, "at_get"), false);
 });
 
@@ -2503,7 +2503,7 @@ test("lowers the finite gg-gui function-module families through typed adapters",
     "START-OF-SELECTION.",
     "CALL FUNCTION 'POPUP_TO_CONFIRM' EXPORTING titlebar = 'Confirm' text_question = 'Continue?' IMPORTING answer = lv_answer.",
     "CALL FUNCTION 'F4IF_INT_TABLE_VALUE_REQUEST' EXPORTING retfield = 'VALUE' TABLES value_tab = lt_values return_tab = lt_return.",
-    "CALL FUNCTION 'REUSE_ALV_GRID_DISPLAY' EXPORTING i_grid_title = 'Grid' TABLES t_outtab = gt_rows.",
+    "CALL FUNCTION 'REUSE_ALV_GRID_DISPLAY' EXPORTING i_grid_title = 'Grid' is_layout = gs_layout it_fieldcat = gt_fieldcat i_save = 'A' TABLES t_outtab = gt_rows.",
     "CALL FUNCTION 'SELECT_OPTIONS_RESTRICT' EXPORTING restriction = ls_restriction.",
     "CALL FUNCTION 'RS_VARIANT_CONTENTS' EXPORTING report = sy-repid variant = p_variant TABLES valutab = lt_params.",
     "CALL FUNCTION 'DP_PUBLISH_WWW_URL' EXPORTING objid = 'OBJECT' lifetime = 'T' IMPORTING url = lv_url.",
@@ -2513,6 +2513,9 @@ test("lowers the finite gg-gui function-module families through typed adapters",
   assert.match(result.classSource, /get_compatibility\( \)->popup_to_confirm/);
   assert.match(result.classSource, /get_compatibility\( \)->f4_table_value_request/);
   assert.match(result.classSource, /get_compatibility\( \)->alv_display/);
+  assert.match(result.classSource, /save = 'A'/);
+  assert.match(result.classSource, /is_layout\s+= gs_layout/);
+  assert.match(result.classSource, /it_fieldcat\s+= gt_fieldcat/);
   assert.match(result.classSource, /get_compatibility\( \)->select_options_restrict/);
   assert.match(result.classSource, /get_compatibility\( \)->variant_contents/);
   assert.match(result.classSource, /get_compatibility\( \)->publish_url/);
@@ -2524,7 +2527,7 @@ test("lowers the finite gg-gui function-module families through typed adapters",
     "RS_VARIANT_CONTENTS",
     "SELECT_OPTIONS_RESTRICT",
   ]);
-  assert.equal(Object.keys(COMPATIBILITY_FUNCTION_MODULES).length, 33);
+  assert.equal(Object.keys(COMPATIBILITY_FUNCTION_MODULES).length, 39);
 });
 
 test("keeps scaffold-owned control constructors and methods type-aware", async () => {

@@ -105,6 +105,8 @@ INTERFACE zif_gg_host_html_v1 PUBLIC.
            token          TYPE string,
            cursor_field   TYPE string,
            cursor_value   TYPE string,
+* Where the cursor is in the line of a list, 0 for its first field.
+           cursor_column  TYPE i,
            tree_event     TYPE string,
            tree_node      TYPE string,
            tree_field     TYPE string,

@@ -31,7 +31,7 @@ test("ZCL_GG_EX_156 — POPUP_GET_VALUES returns the entered value or A", async 
   const popup = page.getByRole("dialog", {name: "Choose airline"});
   await expect(popup.getByLabel("Airline", {exact: true})).toHaveValue("LH");
   await popup.getByLabel("Airline", {exact: true}).fill("UA");
-  await submit(page, "Apply");
+  await submit(page, "Continue");
   await expect(result(page)).toHaveText("Airline UA");
 
   await submit(page, "Get values");

@@ -13,11 +13,8 @@ CLASS ltcl_ex_35 IMPLEMENTATION.
       iv_value_request = 'P_CARR' ).
 
     cl_abap_unit_assert=>assert_equals(
-      act = ls_result-values[ name = 'P_CARR' ]-ranges
-      exp = VALUE zif_gg_selection_screen_types=>ty_ranges( (
-        sign   = zif_gg_selection_screen_types=>sign_include
-        option = zif_gg_selection_screen_types=>option_eq
-        low    = 'LH' ) ) ).
+      act = ls_result-values[ name = 'P_CARR' ]-value
+      exp = 'LH' ).
   ENDMETHOD.
 
 ENDCLASS.

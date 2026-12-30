@@ -1,4 +1,5 @@
-CLASS cl_dd_form_area DEFINITION PUBLIC INHERITING FROM cl_dd_area GLOBAL FRIENDS cl_dd_area.
+CLASS cl_dd_form_area DEFINITION PUBLIC INHERITING FROM cl_dd_area
+  GLOBAL FRIENDS cl_dd_area.
   PUBLIC SECTION.
 
     METHODS add_button
@@ -39,76 +40,80 @@ CLASS cl_dd_form_area DEFINITION PUBLIC INHERITING FROM cl_dd_area GLOBAL FRIEND
         a11y_label     TYPE string OPTIONAL
       EXPORTING
         select_element TYPE REF TO cl_dd_select_element.
+
+    METHODS disable_button
+      IMPORTING
+        button TYPE REF TO cl_dd_button_element.
+
+  PROTECTED SECTION.
+    METHODS render_html REDEFINITION.
+
+  PRIVATE SECTION.
+* An element is in the form, also when it is put into a part of it, such as a
+* column of a table.
+    METHODS append_element
+      IMPORTING
+        io_element TYPE REF TO cl_dd_element
+        io_area    TYPE REF TO cl_dd_area.
 ENDCLASS.
 
 CLASS cl_dd_form_area IMPLEMENTATION.
+  METHOD append_element.
+    IF io_area IS BOUND.
+      io_area->append_part( VALUE #( element = io_element ) ).
+    ELSE.
+      append_part( VALUE #( element = io_element ) ).
+    ENDIF.
+  ENDMETHOD.
+
+  METHOD render_html.
+    result = |<form class="gg-dd-form">{ super->render_html( abap_true ) }</form>|.
+  ENDMETHOD.
+
+  METHOD disable_button.
+    button->disable_button( ).
+  ENDMETHOD.
+
   METHOD add_input_element.
-    DATA lv_start TYPE i.
-    DATA lv_fragment TYPE string.
-    lv_start = strlen( html_content ).
     input_element = NEW cl_dd_input_element( ).
     input_element->name = name.
     input_element->value = value.
     input_element->size = size.
     input_element->maxlength = maxlength.
     input_element->tooltip = tooltip.
+    input_element->tabindex = tabindex.
+    input_element->hotkey = hotkey.
     input_element->a11y_label = a11y_label.
-    html_content = html_content
-                   && |<label>{ escape_html( a11y_label ) }<input type="text" name="{ escape_html( CONV string( name ) ) }" value="{ escape_html( CONV string( value ) ) }" size="{ size }" maxlength="{ maxlength }" |
-                   && |title="{ escape_html( tooltip ) }"></label>|.
-    lv_fragment = substring(
-      val = html_content
-      off = lv_start ).
-    IF parent_area IS BOUND.
-      parent_area->html_content = parent_area->html_content && lv_fragment.
-    ENDIF.
+    append_element( io_element = input_element
+                    io_area    = sub_area ).
   ENDMETHOD.
 
   METHOD add_select_element.
-    DATA lv_start TYPE i.
-    DATA lv_fragment TYPE string.
-    lv_start = strlen( html_content ).
     select_element = NEW cl_dd_select_element( ).
     select_element->name = name.
     select_element->value = value.
     select_element->options = options.
     select_element->tooltip = tooltip.
+    select_element->tabindex = tabindex.
+    select_element->hotkey = hotkey.
     select_element->a11y_label = a11y_label.
-    html_content = html_content && |<label>{ escape_html( a11y_label ) }<select name="{ escape_html( CONV string( name ) ) }" title="{ escape_html( tooltip ) }">|.
-    LOOP AT options INTO DATA(ls_option).
-      html_content = html_content && |<option value="{ escape_html( CONV string( ls_option-value ) ) }"{ COND string( WHEN ls_option-value = value THEN ` selected` ELSE `` ) }>{ escape_html( ls_option-text ) }</option>|.
-    ENDLOOP.
-    html_content = html_content && `</select></label>`.
-    lv_fragment = substring(
-      val = html_content
-      off = lv_start ).
-    IF parent_area IS BOUND.
-      parent_area->html_content = parent_area->html_content && lv_fragment.
-    ENDIF.
+    append_element( io_element = select_element
+                    io_area    = sub_area ).
   ENDMETHOD.
 
   METHOD add_button.
-    DATA lv_start TYPE i.
-    DATA lv_fragment TYPE string.
-    DATA lv_icon_html TYPE string.
-    lv_start = strlen( html_content ).
     button = NEW cl_dd_button_element( ).
     button->name = name.
     button->label = label.
     button->tooltip = tooltip.
-    button->a11y_label = label.
-    IF sap_icon IS SUPPLIED AND sap_icon IS NOT INITIAL.
-      lv_icon_html = render_icon_html(
-        sap_icon         = sap_icon
-        alternative_text = tooltip ).
+    button->tabindex = tabindex.
+    button->hotkey = hotkey.
+    IF sap_icon IS NOT INITIAL.
+      button->icon_html = render_icon_html( sap_icon         = sap_icon
+                                            alternative_text = tooltip ).
     ENDIF.
-    html_content = html_content && |<button type="submit" name="{ escape_html( CONV string( name ) ) }" title="{ escape_html( tooltip ) }">{ lv_icon_html }<span>{ escape_html( label ) }</span></button>|.
-    lv_fragment = substring(
-      val = html_content
-      off = lv_start ).
-    IF parent_area IS BOUND.
-      parent_area->html_content = parent_area->html_content && lv_fragment.
-    ENDIF.
+    append_element( io_element = button
+                    io_area    = sub_area ).
   ENDMETHOD.
 
 ENDCLASS.

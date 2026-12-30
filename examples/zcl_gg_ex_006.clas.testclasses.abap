@@ -13,7 +13,7 @@ CLASS ltcl_ex_06 IMPLEMENTATION.
     cl_abap_unit_assert=>assert_equals(
       act = ls_result-lines
       exp = VALUE zcl_gg_host_list=>ty_text_lines(
-        ( `[X] @ICON_GREEN_LIGHT@ @SYM_PHONE@` ) ) ).
+        ( `X` ) ) ).
   ENDMETHOD.
 
 ENDCLASS.

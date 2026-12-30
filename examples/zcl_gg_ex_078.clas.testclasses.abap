@@ -21,7 +21,7 @@ CLASS ltcl_ex_78 IMPLEMENTATION.
       io_report        = NEW zcl_gg_ex_078( )
       iv_value_request = 'P_CAR' ).
     cl_abap_unit_assert=>assert_equals(
-      act = lines( ls_result-values[ name = 'P_CAR' ]-ranges )
+      act = lines( ls_result-help_values )
       exp = 3 ).
   ENDMETHOD.
 

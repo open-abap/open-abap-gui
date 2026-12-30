@@ -1,13 +1,15 @@
 CLASS zcl_gg_context_menu_state DEFINITION PUBLIC FINAL CREATE PUBLIC.
   PUBLIC SECTION.
     TYPES: BEGIN OF ty_item,
-             fcode     TYPE string,
-             text      TYPE string,
-             icon      TYPE string,
-             disabled  TYPE abap_bool,
-             hidden    TYPE abap_bool,
-             separator TYPE abap_bool,
-             submenu   TYPE REF TO object,
+             fcode      TYPE string,
+             text       TYPE string,
+             icon       TYPE string,
+             checked    TYPE abap_bool,
+             disabled   TYPE abap_bool,
+             hidden     TYPE abap_bool,
+             is_default TYPE abap_bool,
+             separator  TYPE abap_bool,
+             submenu    TYPE REF TO object,
            END OF ty_item.
     TYPES ty_items TYPE STANDARD TABLE OF ty_item WITH DEFAULT KEY.
 

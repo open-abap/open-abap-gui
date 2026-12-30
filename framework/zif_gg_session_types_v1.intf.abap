@@ -187,6 +187,10 @@ INTERFACE zif_gg_session_types_v1 PUBLIC.
            text      TYPE string,
            separator TYPE abap_bool,
            disabled  TYPE abap_bool,
+* Entries in a row with the same submenu share it. key is the key that runs the
+* entry, in aria-keyshortcuts syntax.
+           submenu   TYPE string,
+           key       TYPE string,
          END OF ty_gui_menu_item.
   TYPES ty_gui_menu_items TYPE STANDARD TABLE OF ty_gui_menu_item WITH DEFAULT KEY.
 
@@ -197,6 +201,15 @@ INTERFACE zif_gg_session_types_v1 PUBLIC.
            items TYPE ty_gui_menu_items,
          END OF ty_gui_menu.
   TYPES ty_gui_menus TYPE STANDARD TABLE OF ty_gui_menu WITH DEFAULT KEY.
+
+* A function a control on the page runs, not the program. command names what the
+* browser does itself.
+  TYPES: BEGIN OF ty_control_function,
+           ucomm   TYPE ty_ucomm,
+           event   TYPE string,
+           command TYPE string,
+         END OF ty_control_function.
+  TYPES ty_control_functions TYPE STANDARD TABLE OF ty_control_function WITH DEFAULT KEY.
 
 * status names the CUA status, active_ucomm lists the function codes it
 * activates, excluded_ucomm removes function codes again, as EXCLUDING does,
@@ -211,6 +224,7 @@ INTERFACE zif_gg_session_types_v1 PUBLIC.
            pf_actions     TYPE ty_pf_actions,
            icon_bar       TYPE ty_icon_bar,
            menus          TYPE ty_gui_menus,
+           controls       TYPE ty_control_functions,
 * The functions of type E: they run the AT EXIT-COMMAND module.
            exit_ucomm     TYPE ty_ucomms,
          END OF ty_gui_status.
@@ -227,6 +241,7 @@ INTERFACE zif_gg_session_types_v1 PUBLIC.
            column TYPE i,
            field  TYPE ty_name,
            value  TYPE string,
+           offset TYPE i,
          END OF ty_list_cursor.
 
 ENDINTERFACE.

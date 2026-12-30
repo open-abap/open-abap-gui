@@ -35,8 +35,9 @@ INTERFACE zif_gg_compatibility_v1 PUBLIC.
   TYPES ty_popup_fields TYPE STANDARD TABLE OF ty_popup_field WITH DEFAULT KEY.
 
   TYPES: BEGIN OF ty_popup_button,
-           value TYPE string,
-           text  TYPE string,
+           value      TYPE string,
+           text       TYPE string,
+           is_default TYPE abap_bool,
          END OF ty_popup_button.
   TYPES ty_popup_buttons TYPE STANDARD TABLE OF ty_popup_button WITH DEFAULT KEY.
 
@@ -86,11 +87,14 @@ INTERFACE zif_gg_compatibility_v1 PUBLIC.
            callback_pf_status_set TYPE string,
            callback_user_command  TYPE string,
            callback_top_of_page   TYPE string,
+           callback_html_top      TYPE string,
+           callback_html_end      TYPE string,
            grid_title             TYPE string,
            tabname_header         TYPE string,
            tabname_item           TYPE string,
            list_type              TYPE i,
            title                  TYPE string,
+           save                   TYPE string,
          END OF ty_alv_request.
 
   TYPES: BEGIN OF ty_dynamic_selection_request,
@@ -170,9 +174,19 @@ INTERFACE zif_gg_compatibility_v1 PUBLIC.
     CHANGING  ct_value_tab  TYPE STANDARD TABLE
               ct_return_tab TYPE STANDARD TABLE OPTIONAL.
 
+* What the user answered to one popup.
+  TYPES: BEGIN OF ty_popup_answer,
+           action TYPE string,
+           values TYPE zif_gg_dynpro_types_v1=>ty_values,
+         END OF ty_popup_answer.
+  TYPES ty_popup_answers TYPE STANDARD TABLE OF ty_popup_answer WITH EMPTY KEY.
+
+* A step that calls several popups runs again after each answer; the earlier
+* answers go to the popups before the one just answered.
   METHODS set_popup_request
-    IMPORTING iv_action TYPE string
-              it_values TYPE zif_gg_dynpro_types_v1=>ty_values.
+    IMPORTING iv_action  TYPE string
+              it_values  TYPE zif_gg_dynpro_types_v1=>ty_values
+              it_earlier TYPE ty_popup_answers OPTIONAL.
 
   METHODS get_popup
     RETURNING VALUE(rs_popup) TYPE ty_popup.
@@ -192,9 +206,21 @@ INTERFACE zif_gg_compatibility_v1 PUBLIC.
     IMPORTING is_request  TYPE ty_alv_request
     CHANGING  ct_fieldcat TYPE STANDARD TABLE OPTIONAL.
 
+* The SLIS and the LVC description of the list are alternatives.
   METHODS alv_display
-    IMPORTING is_request TYPE ty_alv_request
-    CHANGING  ct_outtab  TYPE STANDARD TABLE OPTIONAL.
+    IMPORTING is_request      TYPE ty_alv_request
+              is_layout       TYPE slis_layout_alv OPTIONAL
+              it_fieldcat     TYPE slis_t_fieldcat_alv OPTIONAL
+              it_sort         TYPE slis_t_sortinfo_alv OPTIONAL
+              is_layout_lvc   TYPE lvc_s_layo OPTIONAL
+              it_fieldcat_lvc TYPE lvc_t_fcat OPTIONAL
+              it_sort_lvc     TYPE lvc_t_sort OPTIONAL
+              it_excluding    TYPE slis_t_extab OPTIONAL
+              is_variant      TYPE disvariant OPTIONAL
+              it_events       TYPE slis_t_event OPTIONAL
+              io_callback     TYPE REF TO zif_gg_alv_callback_v1 OPTIONAL
+              io_session      TYPE REF TO zif_gg_session_v1 OPTIONAL
+    CHANGING  ct_outtab       TYPE STANDARD TABLE OPTIONAL.
 
   METHODS alv_display_hierseq
     IMPORTING is_request TYPE ty_alv_request
@@ -221,13 +247,24 @@ INTERFACE zif_gg_compatibility_v1 PUBLIC.
     IMPORTING is_request TYPE ty_alv_request
     CHANGING  ct_events  TYPE STANDARD TABLE OPTIONAL.
 
+* The function modules for ALV layouts. iv_not_found is sy-subrc of their
+* exception NOT_FOUND.
   METHODS alv_variant_f4
-    IMPORTING is_request TYPE ty_variant_request
-    CHANGING  cs_variant TYPE disvariant OPTIONAL
-              cv_exit    TYPE any OPTIONAL.
+    IMPORTING is_variant   TYPE disvariant OPTIONAL
+              iv_not_found TYPE i DEFAULT 1
+    CHANGING  cs_variant   TYPE disvariant OPTIONAL
+              cv_exit      TYPE any OPTIONAL.
+
+  METHODS alv_variant_default_get
+    IMPORTING iv_not_found TYPE i DEFAULT 1
+    CHANGING  cs_variant   TYPE disvariant OPTIONAL.
+
+  METHODS alv_variant_existence
+    IMPORTING iv_not_found TYPE i DEFAULT 1
+    CHANGING  cs_variant   TYPE disvariant OPTIONAL.
 
   METHODS alv_commentary_write
-    CHANGING ct_list_commentary TYPE STANDARD TABLE OPTIONAL.
+    IMPORTING it_list_commentary TYPE STANDARD TABLE OPTIONAL.
 
   METHODS select_options_restrict
     IMPORTING is_restriction TYPE sscr_restrict.

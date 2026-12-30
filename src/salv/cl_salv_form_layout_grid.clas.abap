@@ -54,6 +54,15 @@ CLASS cl_salv_form_layout_grid DEFINITION PUBLIC INHERITING FROM cl_salv_form_ui
       IMPORTING
         label_column TYPE i
         text_column  TYPE i.
+
+  PROTECTED SECTION.
+    METHODS render_html REDEFINITION.
+
+  PRIVATE SECTION.
+    DATA: BEGIN OF ms_label_for,
+            label_column TYPE i,
+            text_column  TYPE i,
+          END OF ms_label_for.
 ENDCLASS.
 
 CLASS cl_salv_form_layout_grid IMPLEMENTATION.
@@ -111,11 +120,18 @@ CLASS cl_salv_form_layout_grid IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD set_column_label_for.
+    ms_label_for = VALUE #( label_column = label_column
+                            text_column  = text_column ).
+  ENDMETHOD.
+
+  METHOD render_html.
+* The labels of a column belong to the texts in the other one, whenever the
+* program adds them.
     DATA lo_label TYPE REF TO cl_salv_form_label.
     DATA lo_text TYPE REF TO cl_salv_form_uie_text_view.
 
-    LOOP AT mt_cells INTO DATA(ls_label) WHERE column = label_column.
-      READ TABLE mt_cells INTO DATA(ls_text) WITH KEY row = ls_label-row column = text_column.
+    LOOP AT mt_cells INTO DATA(ls_label) WHERE column = ms_label_for-label_column.
+      READ TABLE mt_cells INTO DATA(ls_text) WITH KEY row = ls_label-row column = ms_label_for-text_column.
       IF sy-subrc = 0.
         CLEAR: lo_label, lo_text.
         TRY.
@@ -129,5 +145,6 @@ CLASS cl_salv_form_layout_grid IMPLEMENTATION.
         ENDIF.
       ENDIF.
     ENDLOOP.
+    result = super->render_html( ).
   ENDMETHOD.
 ENDCLASS.

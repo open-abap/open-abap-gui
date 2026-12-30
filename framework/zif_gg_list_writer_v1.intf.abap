@@ -26,6 +26,12 @@ INTERFACE zif_gg_list_writer_v1 PUBLIC.
     IMPORTING
       is_symbol TYPE zif_gg_list_proc_types_v1=>ty_write_symbol.
 
+  "! HIDE after anything but the WRITE it belongs to: stores the fields for the
+  "! current line of the list.
+  METHODS hide
+    IMPORTING
+      it_fields TYPE zif_gg_list_proc_types_v1=>ty_hidden_fields.
+
   METHODS new_line.
 
   METHODS skip

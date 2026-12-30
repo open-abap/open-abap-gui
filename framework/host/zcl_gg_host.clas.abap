@@ -17,6 +17,7 @@ CLASS zcl_gg_host DEFINITION PUBLIC FINAL CREATE PUBLIC.
              line         TYPE i,
              cursor_field TYPE zif_gg_session_types_v1=>ty_name,
              cursor_value TYPE string,
+             column       TYPE i,
              ucomm        TYPE zif_gg_list_proc_types_v1=>ty_ucomm,
              pf_key       TYPE i,
            END OF ty_list_step.
@@ -61,12 +62,24 @@ CLASS zcl_gg_host DEFINITION PUBLIC FINAL CREATE PUBLIC.
              live_screen         TYPE REF TO zcl_gg_host_screen,
              list_cursor         TYPE i,
              list_level          TYPE i,
+* What a selection screen leaves to the next request: its controls, the lists
+* of its dropdowns, and the values rejected input would have replaced.
+             controls            TYPE REF TO data,
+             selection_lists     TYPE zcl_gg_host_compatibility=>ty_selection_lists,
+             selection_status    TYPE zif_gg_session_types_v1=>ty_gui_status,
+             accepted_values     TYPE zif_gg_selection_screen_types=>ty_values,
+* The entries the value help of a selection screen offers.
+             help_values         TYPE zif_gg_dynpro_types_v1=>ty_values,
+* The popup the program asks with; the step runs again with the answer.
+             popup               TYPE zif_gg_compatibility_v1=>ty_popup,
            END OF ty_result.
 
     CLASS-METHODS run
       IMPORTING
         io_report              TYPE REF TO zif_gg_report_v1
         io_submit_report       TYPE REF TO zif_gg_report_v1 OPTIONAL
+* The events of a list a program without a report shows.
+        io_list_processing     TYPE REF TO zif_gg_list_processing_v1 OPTIONAL
         iv_program             TYPE zif_gg_session_types_v1=>ty_program OPTIONAL
         iv_selection_screen    TYPE zif_gg_selection_screen_types=>ty_screen_number DEFAULT '1000'
         iv_selection_tab       TYPE zif_gg_session_types_v1=>ty_ucomm OPTIONAL
@@ -84,6 +97,7 @@ CLASS zcl_gg_host DEFINITION PUBLIC FINAL CREATE PUBLIC.
         iv_user_command        TYPE zif_gg_list_proc_types_v1=>ty_ucomm OPTIONAL
         iv_cursor_field        TYPE zif_gg_session_types_v1=>ty_name OPTIONAL
         iv_cursor_value        TYPE string OPTIONAL
+        iv_cursor_column       TYPE i OPTIONAL
         iv_pf_key              TYPE i OPTIONAL
         iv_session_id          TYPE string OPTIONAL
         iv_page_id             TYPE string OPTIONAL
@@ -91,6 +105,8 @@ CLASS zcl_gg_host DEFINITION PUBLIC FINAL CREATE PUBLIC.
         iv_pause_at_navigation TYPE abap_bool DEFAULT abap_false
         iv_stop_before_start   TYPE abap_bool DEFAULT abap_false
         iv_present_selection   TYPE abap_bool DEFAULT abap_false
+* What the run before said, for the status bar of the screen it returns to.
+        it_messages            TYPE zcl_gg_host_session=>ty_messages OPTIONAL
         iv_action_receipt      TYPE string OPTIONAL
         is_resume_navigation   TYPE zif_gg_host_html_v1=>ty_navigation OPTIONAL
         is_resume_submit       TYPE zif_gg_session_types_v1=>ty_submit OPTIONAL
@@ -99,6 +115,7 @@ CLASS zcl_gg_host DEFINITION PUBLIC FINAL CREATE PUBLIC.
         is_list_find           TYPE zcl_gg_host_list_processor=>ty_find OPTIONAL
         it_list_path           TYPE ty_list_steps OPTIONAL
         is_previous            TYPE ty_result OPTIONAL
+        is_selection           TYPE ty_result OPTIONAL
         iv_list_cursor         TYPE i OPTIONAL
       RETURNING
         VALUE(rs_result)       TYPE ty_result.
@@ -152,18 +169,36 @@ CLASS zcl_gg_host DEFINITION PUBLIC FINAL CREATE PUBLIC.
         io_session TYPE REF TO zcl_gg_host_session
         iv_name    TYPE zif_gg_selection_screen_types=>ty_name
         iv_screen  TYPE zif_gg_selection_screen_types=>ty_screen_number
+        is_range   TYPE abap_bool
       CHANGING
-        ct_values  TYPE zif_gg_selection_screen_types=>ty_values.
+        ct_values  TYPE zif_gg_selection_screen_types=>ty_values
+        cs_result  TYPE ty_result.
 
     CLASS-METHODS run_interactive_events
       IMPORTING
-        io_handler      TYPE REF TO zif_gg_list_processing_v1
-        io_list         TYPE REF TO zcl_gg_host_list
-        io_list_session TYPE REF TO zif_gg_list_session_v1
-        io_session      TYPE REF TO zcl_gg_host_session
-        it_steps        TYPE ty_list_steps
+        io_handler           TYPE REF TO zif_gg_list_processing_v1
+        io_report            TYPE REF TO zif_gg_report_v1
+        io_list              TYPE REF TO zcl_gg_host_list
+        io_list_session      TYPE REF TO zif_gg_list_session_v1
+        io_session           TYPE REF TO zcl_gg_host_session
+        it_steps             TYPE ty_list_steps
+        is_resume_navigation TYPE zif_gg_host_html_v1=>ty_navigation
       CHANGING
-        cv_ended        TYPE abap_bool.
+        cv_ended             TYPE abap_bool.
+
+    "! An event that called a screen or a program goes on behind the call.
+    CLASS-METHODS resume_list_event
+      IMPORTING
+        io_report     TYPE REF TO zif_gg_report_v1
+        io_list       TYPE REF TO zcl_gg_host_list
+        io_session    TYPE REF TO zcl_gg_host_session
+        is_navigation TYPE zif_gg_host_html_v1=>ty_navigation.
+
+    "! Ends the event, or suspends it at such a call, and passes the flow on.
+    CLASS-METHODS end_list_event
+      IMPORTING
+        io_list TYPE REF TO zcl_gg_host_list
+        ix_flow TYPE REF TO zcx_gg_control_flow OPTIONAL.
 
     CLASS-METHODS run_list_event
       IMPORTING
@@ -183,6 +218,8 @@ CLASS zcl_gg_host DEFINITION PUBLIC FINAL CREATE PUBLIC.
         iv_cursor_field TYPE zif_gg_session_types_v1=>ty_name
         iv_cursor_value TYPE string
         iv_pf_key       TYPE i
+        iv_cursor_line  TYPE i
+        iv_column       TYPE i
       RETURNING
         VALUE(rt_path)  TYPE ty_list_steps.
 
@@ -286,9 +323,18 @@ CLASS zcl_gg_host DEFINITION PUBLIC FINAL CREATE PUBLIC.
       RETURNING
         VALUE(rv_found) TYPE abap_bool.
 
+    CLASS-METHODS initialize_selection
+      IMPORTING
+        io_report    TYPE REF TO zif_gg_report_v1
+        io_session   TYPE REF TO zcl_gg_host_session
+        is_selection TYPE ty_result
+      CHANGING
+        ct_values    TYPE zif_gg_selection_screen_types=>ty_values.
+
     CLASS-METHODS run_selection_events
       IMPORTING
         io_report           TYPE REF TO zif_gg_report_v1
+        is_selection        TYPE ty_result
         io_screen           TYPE REF TO zcl_gg_host_screen
         io_session          TYPE REF TO zcl_gg_host_session
         it_elements         TYPE zcl_gg_host_screen=>ty_elements
@@ -377,6 +423,30 @@ ENDCLASS.
 
 CLASS zcl_gg_host IMPLEMENTATION.
 
+  METHOD initialize_selection.
+* INITIALIZATION runs when the program starts. After that the screen goes on
+* from the values, texts and status it had.
+    IF is_selection-page_kind <> zif_gg_host_html_v1=>page_selection.
+      io_session->set_event( 'INITIALIZATION' ).
+      io_report->initialization(
+        EXPORTING
+          io_session = io_session
+        CHANGING
+          ct_values  = ct_values ).
+      RETURN.
+    ENDIF.
+    LOOP AT is_selection-values INTO DATA(ls_value).
+      ls_value = VALUE #( is_selection-accepted_values[ name = ls_value-name ] DEFAULT ls_value ).
+      IF line_exists( ct_values[ name = ls_value-name ] ).
+        MODIFY TABLE ct_values FROM ls_value.
+      ENDIF.
+    ENDLOOP.
+    io_session->zif_gg_session_v1~get_list( )->set_title( is_selection-title ).
+    io_session->zif_gg_dialog_session_v1~set_status( is_selection-selection_status ).
+    cl_gui_cfw=>process_frontend( ).
+    cl_gui_cfw=>dispatch_pending( ).
+  ENDMETHOD.
+
   METHOD run_selection_events.
     DATA lv_selection_ucomm TYPE zif_gg_selection_screen_types=>ty_ucomm.
     DATA lt_event_screens TYPE STANDARD TABLE OF zif_gg_selection_screen_types=>ty_screen_number
@@ -398,12 +468,13 @@ CLASS zcl_gg_host IMPLEMENTATION.
     ENDLOOP.
     APPEND iv_selection_screen TO lt_event_screens.
 
-    io_session->set_event( 'INITIALIZATION' ).
-    io_report->initialization(
+    initialize_selection(
       EXPORTING
-        io_session = io_session
+        io_report    = io_report
+        io_session   = io_session
+        is_selection = is_selection
       CHANGING
-        ct_values  = ct_values ).
+        ct_values    = ct_values ).
 
     IF iv_help_name IS NOT INITIAL.
       cs_result-help_name = iv_help_name.
@@ -491,8 +562,11 @@ CLASS zcl_gg_host IMPLEMENTATION.
         io_session  = io_session
         iv_name     = iv_value_request
         iv_screen   = iv_selection_screen
+        is_range    = xsdbool( line_exists( it_elements[ name = iv_value_request
+                                                         kind = 'SELECT_OPTION' ] ) )
         CHANGING
-          ct_values = ct_values ).
+          ct_values = ct_values
+          cs_result = cs_result ).
     ENDIF.
 
     IF iv_initial_display = abap_true
@@ -505,6 +579,7 @@ CLASS zcl_gg_host IMPLEMENTATION.
 * Cancel leaves the screen without looking at its fields.
     IF lv_first_conversion_error IS NOT INITIAL AND iv_ucomm <> 'ECAN'.
       LOOP AT lt_rejected_input INTO DATA(ls_rejected_input).
+        INSERT ct_values[ name = ls_rejected_input-name ] INTO TABLE cs_result-accepted_values.
         MODIFY TABLE ct_values FROM ls_rejected_input.
       ENDLOOP.
       io_session->zif_gg_session_v1~message( VALUE #(
@@ -691,28 +766,32 @@ CLASS zcl_gg_host IMPLEMENTATION.
       CLEAR: rs_result-navigation, rs_result-messages, rs_result-list_outcome.
       lo_list = is_previous-live_list.
       lo_list->activate_level( is_previous-list_level ).
+      lo_list->accept_input( it_input ).
       lo_screen = is_previous-live_screen.
       lt_values = is_previous-values.
       lt_states = is_previous-states.
       lt_elements = is_previous-elements.
-      lo_session = NEW zcl_gg_host_session( io_list          = lo_list
-                                           iv_program        = iv_program
-                                           iv_batch          = iv_batch
-                                           it_request_values = it_input ).
+      lo_session = zcl_gg_host_session=>for_program(
+        iv_session_id     = lv_session_id
+        io_list           = lo_list
+        iv_program        = iv_program
+        iv_batch          = iv_batch
+        it_request_values = it_input ).
       lo_list_session = lo_session->zif_gg_session_v1~get_list( ).
-      lo_handler = io_report->get_list_processing( lo_session ).
+      lo_handler = COND #( WHEN io_report IS BOUND
+                           THEN io_report->get_list_processing( lo_session )
+                           ELSE io_list_processing ).
       lo_list->set_handler( io_session = lo_session
                             io_handler = lo_handler ).
-      cl_gui_cfw=>process_frontend( ).
-      cl_gui_cfw=>dispatch_pending( ).
     ELSE.
-      zcl_gg_gui_runtime=>clear( ).
+      zcl_gg_gui_runtime=>restore_state( is_selection-controls ).
       zcl_gg_gui_runtime=>clear_external_html( ).
 
       lo_list   = NEW zcl_gg_host_list( ).
       lo_screen = NEW zcl_gg_host_screen( ).
-      zcl_gg_host_compatibility=>clear_selection_list_values( ).
-      lo_session = NEW zcl_gg_host_session(
+      zcl_gg_host_compatibility=>restore_selection_list_values( is_selection-selection_lists ).
+      lo_session = zcl_gg_host_session=>for_program(
+        iv_session_id     = lv_session_id
         io_list           = lo_list
         iv_program        = iv_program
         iv_batch          = iv_batch
@@ -755,6 +834,7 @@ CLASS zcl_gg_host IMPLEMENTATION.
           run_selection_events(
             EXPORTING
             io_report           = io_report
+            is_selection        = is_selection
             io_screen           = lo_screen
             io_session          = lo_session
             it_elements         = lt_elements
@@ -888,20 +968,29 @@ CLASS zcl_gg_host IMPLEMENTATION.
       iv_user_command = iv_user_command
       iv_cursor_field = iv_cursor_field
       iv_cursor_value = iv_cursor_value
-      iv_pf_key       = iv_pf_key ).
+      iv_pf_key       = iv_pf_key
+      iv_cursor_line  = iv_list_cursor
+      iv_column       = iv_cursor_column ).
     TRY.
+* The controls of a list, such as an ALV on the full screen, get their event
+* before the list does. Its handler may leave the list or send a message.
+        cl_gui_cfw=>process_frontend( ).
+        cl_gui_cfw=>dispatch_pending( ).
         run_interactive_events(
           EXPORTING
-            io_handler      = lo_handler
-            io_list         = lo_list
-            io_list_session = lo_list_session
-            io_session      = lo_session
-            it_steps        = COND #( WHEN is_previous-live_list IS BOUND
+            io_handler           = lo_handler
+            io_report            = io_report
+            io_list              = lo_list
+            io_list_session      = lo_list_session
+            io_session           = lo_session
+            is_resume_navigation = is_resume_navigation
+            it_steps             = COND #( WHEN is_previous-live_list IS BOUND
               THEN list_path( iv_line_index = iv_line_index iv_user_command = iv_user_command
-                              iv_cursor_field = iv_cursor_field iv_cursor_value = iv_cursor_value iv_pf_key = iv_pf_key )
+                              iv_cursor_field = iv_cursor_field iv_cursor_value = iv_cursor_value iv_pf_key = iv_pf_key
+                              iv_cursor_line = iv_list_cursor iv_column = iv_cursor_column )
               ELSE rs_result-list_path )
           CHANGING
-            cv_ended        = lv_ended ).
+            cv_ended             = lv_ended ).
       CATCH zcx_gg_control_flow INTO lx_flow.
         DATA(ls_interactive_flow) = interpret_flow( lx_flow ).
         lv_ended = ls_interactive_flow-ended.
@@ -932,7 +1021,9 @@ CLASS zcl_gg_host IMPLEMENTATION.
     rs_result-render_lines = lo_list->get_render_lines( ).
     rs_result-model_events = lo_list->get_model_events( ).
     rs_result-line_formats = lo_list->get_line_formats( ).
-    rs_result-messages = lo_session->get_messages( ).
+    rs_result-messages = COND #( WHEN lo_session->get_messages( ) IS INITIAL
+                                 THEN it_messages
+                                 ELSE lo_session->get_messages( ) ).
     rs_result-values   = lt_values.
     rs_result-states   = lt_states.
     rs_result-blocks   = lo_screen->get_blocks( ).
@@ -949,12 +1040,9 @@ CLASS zcl_gg_host IMPLEMENTATION.
     rs_result-settings = lo_list->get_settings( ).
     IF lv_selection_screen_active = abap_true.
       rs_result-status = lo_session->get_status( ).
+      rs_result-selection_status = rs_result-status.
     ELSE.
-      rs_result-status = lo_list->get_status( ).
-* A list whose program sets no status has the standard list status.
-      IF rs_result-status IS INITIAL.
-        rs_result-status = zcl_gg_host_list_processor=>standard_status( ).
-      ENDIF.
+      rs_result-status = zcl_gg_host_list_processor=>list_status( lo_list->get_status( ) ).
     ENDIF.
     rs_result-list_outcome-find = is_list_find.
     IF lv_selection_screen_active = abap_false
@@ -977,6 +1065,9 @@ CLASS zcl_gg_host IMPLEMENTATION.
       CHANGING
         cs_status   = rs_result-status
         ct_messages = rs_result-messages ).
+    IF rs_result-navigation-kind = zcx_gg_control_flow=>kind_popup.
+      rs_result-popup = lo_session->zif_gg_session_v1~get_compatibility( )->get_popup( ).
+    ENDIF.
     rs_result-title    = lo_list->get_title( ).
     rs_result-submit   = lo_session->get_submit_call( ).
     rs_result-selection_active = lv_selection_screen_active.
@@ -1030,6 +1121,8 @@ CLASS zcl_gg_host IMPLEMENTATION.
           OR ls_screen_call-modal-start_column > 0
           OR ls_screen_call-modal-end_row > 0
           OR ls_screen_call-modal-end_column > 0 ).
+      WHEN zcx_gg_control_flow=>kind_leave_to_screen.
+        rs_navigation-target = io_session->get_next_screen( ).
       WHEN zcx_gg_control_flow=>kind_submit_return
           OR zcx_gg_control_flow=>kind_submit.
         DATA(ls_submit_call) = io_session->get_submit_call( ).
@@ -1091,7 +1184,20 @@ CLASS zcl_gg_host IMPLEMENTATION.
         is_status            = cs_result-status
         it_messages          = cs_result-messages
         iv_help_text         = cs_result-help_text
-        iv_help_name         = cs_result-help_name ).
+        iv_help_name         = cs_result-help_name
+        it_help_values       = cs_result-help_values ).
+    ELSEIF cs_result-popup-kind IS NOT INITIAL.
+* The list is not shown before the event that writes it is over.
+      lv_page_kind = zif_gg_host_html_v1=>page_list.
+      ls_context-processor = zif_gg_session_types_v1=>processor_list.
+      lv_title = COND #( WHEN cs_result-title IS INITIAL THEN 'ABAP list' ELSE cs_result-title ).
+      cs_result-html = zcl_gg_host_renderer=>render_list(
+        iv_session_id = iv_session_id
+        iv_page_id    = iv_page_id
+        iv_title      = lv_title
+        it_lines      = VALUE #( )
+        is_status     = cs_result-status
+        is_context    = ls_context ).
     ELSEIF iv_pause_at_navigation = abap_true AND iv_navigation-kind IS NOT INITIAL.
       lv_page_kind = zif_gg_host_html_v1=>page_navigation.
       ls_context-processor = zif_gg_session_types_v1=>processor_report.
@@ -1124,6 +1230,7 @@ CLASS zcl_gg_host IMPLEMENTATION.
 * The functions of the status are offered by the toolbars, the menus and
 * the function keys; the list itself adds none.
       IF zcl_gg_gui_runtime=>has_content( ) = abap_true.
+        zcl_gg_gui_runtime=>set_window_title( lv_title ).
         lv_controls_html = zcl_gg_gui_runtime=>render_html(
           iv_document = abap_false
           is_sapevent = zcl_gg_host_renderer=>sapevent_transport(
@@ -1143,6 +1250,21 @@ CLASS zcl_gg_host IMPLEMENTATION.
         it_messages      = cs_result-messages
         iv_controls_html = lv_controls_html
         is_list_outcome  = cs_result-list_outcome ).
+    ENDIF.
+    IF lv_page_kind = zif_gg_host_html_v1=>page_selection
+        OR lv_page_kind = zif_gg_host_html_v1=>page_list.
+      cs_result-html = zcl_gg_host_renderer=>with_docks(
+        iv_html  = cs_result-html
+        is_docks = zcl_gg_gui_runtime=>render_docks(
+          iv_screen   = COND #( WHEN lv_page_kind = zif_gg_host_html_v1=>page_list THEN `0120`
+                                ELSE CONV string( iv_selection_screen ) )
+          is_sapevent = zcl_gg_host_renderer=>sapevent_transport(
+            iv_session_id = iv_session_id
+            iv_page_id    = iv_page_id ) ) ).
+    ENDIF.
+    IF lv_page_kind = zif_gg_host_html_v1=>page_selection.
+      cs_result-controls = zcl_gg_gui_runtime=>save_state( ).
+      cs_result-selection_lists = zcl_gg_host_compatibility=>get_selection_list_values( ).
     ENDIF.
     IF lv_page_kind <> zif_gg_host_html_v1=>page_navigation.
       cs_result-html = zcl_gg_host_renderer=>with_navigation(
@@ -1281,19 +1403,31 @@ CLASS zcl_gg_host IMPLEMENTATION.
       iv_name    = iv_name
       it_values  = ct_values
       io_session = io_session ).
-* F4IF_INT_TABLE_VALUE_REQUEST in the event offers its value table, as the
-* value help dialog would.
-    IF lt_requested_ranges IS INITIAL.
-      LOOP AT lo_compatibility->get_value_help_values( ) INTO DATA(ls_offered).
-        APPEND VALUE #( sign = 'I' option = 'EQ' low = ls_offered-value ) TO lt_requested_ranges.
-      ENDLOOP.
+* A value help in the event offers its entries on the page, and so do several
+* values for a field of one; otherwise what the event left in the field is its
+* new value.
+    cs_result-help_name = iv_name.
+    cs_result-help_values = lo_compatibility->get_value_help_values( ).
+    IF cs_result-help_values IS INITIAL AND is_range = abap_false AND lines( lt_requested_ranges ) > 1.
+      cs_result-help_values = VALUE #( FOR ls_range IN lt_requested_ranges INDEX INTO lv_row
+        ( row   = lv_row
+          value = ls_range-low ) ).
     ENDIF.
-    IF line_exists( ct_values[ name = iv_name ] ) AND lt_requested_ranges IS NOT INITIAL.
-      ct_values[ name = iv_name ]-ranges = lt_requested_ranges.
-    ELSEIF line_exists( ct_values[ name = iv_name ] ) AND lt_requested_ranges IS INITIAL.
-      io_session->zif_gg_session_v1~message( VALUE #(
-        type = zif_gg_session_types_v1=>message_type_info
-        text = |No value help values returned for { iv_name }| ) ).
+    ASSIGN ct_values[ name = iv_name ] TO FIELD-SYMBOL(<value>).
+    IF sy-subrc <> 0 OR cs_result-help_values IS NOT INITIAL.
+      RETURN.
+    ENDIF.
+    IF lt_requested_ranges IS INITIAL.
+* A message of the event itself says more.
+      IF io_session->get_messages( ) IS INITIAL.
+        io_session->zif_gg_session_v1~message( VALUE #(
+          type = zif_gg_session_types_v1=>message_type_info
+          text = |No value help values returned for { iv_name }| ) ).
+      ENDIF.
+    ELSEIF is_range = abap_true.
+      <value>-ranges = lt_requested_ranges.
+    ELSE.
+      <value>-value = lt_requested_ranges[ 1 ]-low.
     ENDIF.
   ENDMETHOD.
 
@@ -1334,6 +1468,14 @@ CLASS zcl_gg_host IMPLEMENTATION.
     IF cv_ended = abap_true OR io_handler IS NOT BOUND.
       RETURN.
     ENDIF.
+    IF io_list->is_suspended( ) = abap_true.
+      resume_list_event(
+        io_report     = io_report
+        io_list       = io_list
+        io_session    = io_session
+        is_navigation = is_resume_navigation ).
+      RETURN.
+    ENDIF.
     LOOP AT it_steps INTO DATA(ls_step).
       run_list_event(
         io_handler      = io_handler
@@ -1348,11 +1490,13 @@ CLASS zcl_gg_host IMPLEMENTATION.
     DATA lx_flow TYPE REF TO zcx_gg_control_flow.
 
     io_list->finish_output( ).
-    IF is_step-kind = 'LINE'.
+* Every event of a list works on the line the cursor is in.
+    IF is_step-line > 0.
       io_list->select_line(
-        iv_index = is_step-line
-        iv_field = is_step-cursor_field
-        iv_value = is_step-cursor_value ).
+        iv_index  = is_step-line
+        iv_field  = is_step-cursor_field
+        iv_value  = is_step-cursor_value
+        iv_column = is_step-column ).
     ENDIF.
 * The line comes from the list the event is triggered on, before the event
 * starts the next level.
@@ -1381,9 +1525,44 @@ CLASS zcl_gg_host IMPLEMENTATION.
         ENDCASE.
       CATCH zcx_gg_control_flow INTO lx_flow.
     ENDTRY.
+    end_list_event( io_list = io_list
+                    ix_flow = lx_flow ).
+  ENDMETHOD.
+
+  METHOD resume_list_event.
+    DATA lo_resumable TYPE REF TO zif_gg_resumable_v1.
+    DATA lx_flow TYPE REF TO zcx_gg_control_flow.
+
+    TRY.
+        lo_resumable ?= io_report.
+      CATCH cx_sy_move_cast_error.
+        CLEAR lo_resumable.
+    ENDTRY.
+    IF lo_resumable IS BOUND.
+      TRY.
+          lo_resumable->resume(
+            is_resume  = VALUE #( continuation = VALUE #( id = is_navigation-continuation ) )
+            io_session = io_session ).
+        CATCH zcx_gg_control_flow INTO lx_flow.
+      ENDTRY.
+    ENDIF.
+    end_list_event( io_list = io_list
+                    ix_flow = lx_flow ).
+  ENDMETHOD.
+
+  METHOD end_list_event.
+    IF ix_flow IS BOUND.
+      CASE ix_flow->mv_kind.
+        WHEN zcx_gg_control_flow=>kind_call_screen
+            OR zcx_gg_control_flow=>kind_call_transaction
+            OR zcx_gg_control_flow=>kind_submit_return.
+          io_list->suspend_event( ).
+          RAISE EXCEPTION ix_flow.
+      ENDCASE.
+    ENDIF.
     io_list->end_event( ).
-    IF lx_flow IS BOUND.
-      RAISE EXCEPTION lx_flow.
+    IF ix_flow IS BOUND.
+      RAISE EXCEPTION ix_flow.
     ENDIF.
   ENDMETHOD.
 
@@ -1393,14 +1572,19 @@ CLASS zcl_gg_host IMPLEMENTATION.
       APPEND VALUE #( kind         = 'LINE'
                       line         = iv_line_index
                       cursor_field = iv_cursor_field
-                      cursor_value = iv_cursor_value ) TO rt_path.
+                      cursor_value = iv_cursor_value
+                      column       = iv_column ) TO rt_path.
 * The list processor's own functions never reach AT USER-COMMAND.
     ELSEIF iv_user_command IS NOT INITIAL
         AND zcl_gg_host_list_processor=>is_function( iv_user_command ) = abap_false.
-      APPEND VALUE #( kind  = 'COMMAND'
-                      ucomm = iv_user_command ) TO rt_path.
+      APPEND VALUE #( kind   = 'COMMAND'
+                      line   = iv_cursor_line
+                      column = iv_column
+                      ucomm  = iv_user_command ) TO rt_path.
     ELSEIF iv_pf_key > 0.
       APPEND VALUE #( kind   = 'PF'
+                      line   = iv_cursor_line
+                      column = iv_column
                       pf_key = iv_pf_key ) TO rt_path.
     ENDIF.
   ENDMETHOD.
@@ -1532,6 +1716,8 @@ CLASS zcl_gg_host IMPLEMENTATION.
 
   METHOD start_or_resume.
     IF is_resume_navigation-kind IS INITIAL.
+* What stood on the selection screen goes with it.
+      zcl_gg_gui_runtime=>clear( ).
       io_session->set_processor( zif_gg_session_types_v1=>processor_list ).
       io_session->set_event( 'START-OF-SELECTION' ).
       io_report->start_of_selection(

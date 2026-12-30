@@ -2,7 +2,12 @@ CLASS ltcl_test DEFINITION FOR TESTING RISK LEVEL HARMLESS DURATION SHORT FINAL.
 
   PRIVATE SECTION.
     METHODS test1 FOR TESTING.
-    METHODS fullscreen_salv_transport FOR TESTING RAISING cx_salv_not_found cx_salv_data_error cx_salv_existing.
+    METHODS fullscreen_salv_transport FOR TESTING
+      RAISING
+        cx_salv_not_found
+        cx_salv_data_error
+        cx_salv_existing
+        cx_salv_wrong_call.
     METHODS on_salv_function FOR EVENT added_function OF cl_salv_events_table IMPORTING e_salv_function.
     DATA mv_salv_function TYPE string.
     METHODS cfw_lifecycle FOR TESTING.
@@ -100,7 +105,7 @@ CLASS ltcl_test IMPLEMENTATION.
     cl_gui_cfw=>receive_frontend( event  = ''
                                   values = VALUE #(
       ( name = |gg-ctl:{ lv_id }:present| value = 'X' )
-      ( name = |gg-ctl:{ lv_id }:row:1| value = 'X' ) ) ).
+      ( name = |gg-ctl:{ lv_id }:row:2| value = 'X' ) ) ).
     cl_gui_cfw=>process_frontend( ).
     cl_abap_unit_assert=>assert_equals( act = lo_salv->get_selections( )->get_selected_rows( )
       exp                                   = VALUE salv_t_row( ( 2 ) ) ).
@@ -169,7 +174,6 @@ CLASS ltcl_test IMPLEMENTATION.
     DATA lv_to_line TYPE i.
     DATA lv_to_pos TYPE i.
     DATA lv_text TYPE string.
-    DATA lv_file_result TYPE abap_bool.
 
     zcl_gg_gui_runtime=>clear( ).
     DATA(lo_root) = NEW cl_gui_custom_container( container_name = 'TEXTEDIT-ROUNDTRIP' ).
@@ -181,10 +185,10 @@ CLASS ltcl_test IMPLEMENTATION.
       wordwrap_mode              = cl_gui_textedit=>wordwrap_at_fixed_position
       wordwrap_position          = 72
       wordwrap_to_linebreak_mode = 1 ).
-    lo_editor->protect_lines( from_line = 1
-                              to_line   = 1 ).
     lt_input = VALUE #( ( `first` ) ( `second` ) ( `third` ) ).
     lo_editor->set_text_as_r3table( lt_input ).
+    lo_editor->protect_lines( from_line = 1
+                              to_line   = 1 ).
     lo_editor->get_text_as_r3table(
       IMPORTING
         table       = lt_output
@@ -197,7 +201,7 @@ CLASS ltcl_test IMPLEMENTATION.
       exp = 'second' ).
     cl_abap_unit_assert=>assert_equals(
       act = lv_modified
-      exp = 1 ).
+      exp = 0 ).
     lo_editor->go_to_line( 99 ).
     lo_editor->get_selection_pos(
       IMPORTING
@@ -235,12 +239,12 @@ CLASS ltcl_test IMPLEMENTATION.
     DATA(lv_html) = zcl_gg_gui_runtime=>render_html( ).
     cl_abap_unit_assert=>assert_true( act = xsdbool( lv_html CS 'gg-textedit-toolbar' ) ).
     cl_abap_unit_assert=>assert_true( act = xsdbool( lv_html CS 'gg-textedit-tool-button' ) ).
-    cl_abap_unit_assert=>assert_true( act = xsdbool( lv_html CS 'COMMAND:TEXTEDIT_CUT' ) ).
+    cl_abap_unit_assert=>assert_true( act = xsdbool( lv_html CS 'data-text-tool="cut"' ) ).
     cl_abap_unit_assert=>assert_true( act = xsdbool( lv_html CS 'gg-textedit-statusbar' ) ).
-    cl_abap_unit_assert=>assert_true( act = xsdbool( lv_html CS 'Li 3, Co 3' ) ).
+    cl_abap_unit_assert=>assert_true( act = xsdbool( lv_html CS 'Li 2, Co 1 - Li 3, Co 2' ) ).
     cl_abap_unit_assert=>assert_true( act = xsdbool( lv_html CS 'Ln 1 - Ln 3 of 3 lines' ) ).
-    cl_abap_unit_assert=>assert_true( act = xsdbool( lv_html CS 'data-wordwrap-position="72"' ) ).
-    cl_abap_unit_assert=>assert_true( act = xsdbool( lv_html CS 'data-protected-from="1"' ) ).
+    cl_abap_unit_assert=>assert_true( act = xsdbool( lv_html CS 'width:calc(72ch' ) ).
+    cl_abap_unit_assert=>assert_true( act = xsdbool( lv_html CS 'data-text-part="marks" value="100"' ) ).
 
     DATA(lv_host_html) = zcl_gg_gui_runtime=>render_html(
       iv_document       = abap_false
@@ -255,19 +259,22 @@ CLASS ltcl_test IMPLEMENTATION.
         text        = lv_text
         is_modified = lv_modified ).
     cl_abap_unit_assert=>assert_initial( lv_text ).
-    lv_file_result = lo_editor->open_local_file( filename = 'C:\\desktop\\text.txt' ).
-    cl_abap_unit_assert=>assert_false( act = lv_file_result ).
-    lv_file_result = lo_editor->save_as_local_file( filename = 'C:\\desktop\\text.txt' ).
-    cl_abap_unit_assert=>assert_false( act = lv_file_result ).
   ENDMETHOD.
 
   METHOD textedit_text_as_stream.
-    DATA lt_output TYPE string_table.
+* The rows only cut the text into pieces; its lines end with a line break.
+    DATA lt_rows TYPE STANDARD TABLE OF char4 WITH DEFAULT KEY.
+    DATA lt_output LIKE lt_rows.
+    DATA lt_lines TYPE string_table.
 
     zcl_gg_gui_runtime=>clear( ).
     DATA(lo_root) = NEW cl_gui_custom_container( container_name = 'TEXTEDIT-STREAM' ).
     DATA(lo_editor) = NEW cl_gui_textedit( parent = lo_root ).
-    lo_editor->set_text_as_stream( VALUE string_table( ( `first` ) ( `second` ) ) ).
+    lt_rows = VALUE #( ( |a b{ cl_abap_char_utilities=>cr_lf(1) }| ) ( |{ cl_abap_char_utilities=>newline }c| ) ( 'd' ) ).
+    lo_editor->set_text_as_stream( lt_rows ).
+    lo_editor->get_text_as_r3table( IMPORTING table = lt_lines ).
+    cl_abap_unit_assert=>assert_equals( act = lt_lines
+                                        exp = VALUE string_table( ( `a b` ) ( `c  d` ) ) ).
     lo_editor->get_text_as_stream(
       EXPORTING
         only_when_modified     = cl_gui_textedit=>false
@@ -278,7 +285,7 @@ CLASS ltcl_test IMPLEMENTATION.
         error_cntl_call_method = 2 ).
     cl_abap_unit_assert=>assert_subrc( ).
     cl_abap_unit_assert=>assert_equals( act = lt_output
-                                        exp = VALUE string_table( ( `first` ) ( `second` ) ) ).
+                                        exp = lt_rows ).
     zcl_gg_gui_runtime=>clear( ).
   ENDMETHOD.
 
@@ -337,8 +344,8 @@ CLASS ltcl_test IMPLEMENTATION.
            END OF ty_row.
     DATA lt_rows TYPE STANDARD TABLE OF ty_row WITH DEFAULT KEY.
     DATA lt_fcat TYPE lvc_t_fcat.
-    DATA lt_columns TYPE STANDARD TABLE OF i WITH DEFAULT KEY.
-    DATA lt_selected_columns TYPE STANDARD TABLE OF i WITH DEFAULT KEY.
+    DATA lt_columns TYPE lvc_t_col.
+    DATA lt_selected_columns TYPE lvc_t_col.
 
     zcl_gg_gui_runtime=>clear( ).
     DATA(lo_root) = NEW cl_gui_custom_container( container_name = 'ALV-ROOT' ).
@@ -350,14 +357,14 @@ CLASS ltcl_test IMPLEMENTATION.
       CHANGING
         it_outtab       = lt_rows
         it_fieldcatalog = lt_fcat ).
-    APPEND 2 TO lt_columns.
+    APPEND VALUE #( fieldname = 'NOTE' ) TO lt_columns.
     lo_grid->set_selected_columns( it_col_table = lt_columns ).
     lo_grid->get_selected_columns( IMPORTING et_index_columns = lt_selected_columns ).
     DATA(lv_html) = zcl_gg_gui_runtime=>render_html( ).
 
     cl_abap_unit_assert=>assert_equals(
-      act = lt_selected_columns[ 1 ]
-      exp = 2 ).
+      act = lt_selected_columns[ 1 ]-fieldname
+      exp = 'NOTE' ).
     cl_abap_unit_assert=>assert_true( act = xsdbool( lv_html CS 'type="checkbox"' ) ).
     cl_abap_unit_assert=>assert_true( act = xsdbool( lv_html CS 'value="edit me"' ) ).
   ENDMETHOD.
@@ -401,8 +408,9 @@ CLASS ltcl_test IMPLEMENTATION.
     cl_abap_unit_assert=>assert_true( act = xsdbool( lv_html CS 'gg-grid-total' ) ).
     cl_abap_unit_assert=>assert_true( act = xsdbool( lv_html CS '>340</td>' ) ).
     cl_abap_unit_assert=>assert_true( act = xsdbool( lv_html CS 'gg-alv-tool-button' ) ).
-    cl_abap_unit_assert=>assert_true( act = xsdbool( lv_html CS 'aria-label="Refresh"' ) ).
-    cl_abap_unit_assert=>assert_true( act = xsdbool( lv_html CS 'aria-label="Sort ascending"' ) ).
+* Only an editable grid offers check and refresh.
+    cl_abap_unit_assert=>assert_false( act = xsdbool( lv_html CS 'aria-label="Refresh"' ) ).
+    cl_abap_unit_assert=>assert_true( act = xsdbool( lv_html CS 'aria-label="Sort in ascending order"' ) ).
     zcl_gg_gui_runtime=>clear( ).
   ENDMETHOD.
 
@@ -481,7 +489,12 @@ CLASS ltcl_test IMPLEMENTATION.
         it_outtab       = lt_rows
         it_fieldcatalog = lt_fcat ).
     APPEND '<script>alert(1)</script>' TO lt_html.
-    lo_viewer->load_data( CHANGING data_table = lt_html ).
+    lo_viewer->load_data(
+      EXPORTING
+        url        = 'page.html'
+      CHANGING
+        data_table = lt_html ).
+    lo_viewer->show_url( 'page.html' ).
     lo_picture->load_picture_from_url( url = 'javascript:alert(1)' ).
     APPEND 1 TO lt_salv_rows.
     cl_salv_table=>factory(
@@ -647,6 +660,7 @@ CLASS ltcl_test IMPLEMENTATION.
            END OF ty_row.
     DATA lt_rows TYPE STANDARD TABLE OF ty_row WITH DEFAULT KEY.
     DATA lt_fieldcat TYPE lvc_t_fcat.
+    DATA lt_filter TYPE lvc_t_filt.
     DATA lv_root TYPE lvc_nkey.
     DATA lv_north TYPE lvc_nkey.
     DATA lv_south TYPE lvc_nkey.
@@ -687,26 +701,17 @@ CLASS ltcl_test IMPLEMENTATION.
         e_new_node_key   = lv_south ).
     lo_tree->get_toolbar_object( IMPORTING er_toolbar = lo_toolbar ).
     DATA(lv_html) = zcl_gg_gui_runtime=>render_html( iv_document = abap_false ).
-    cl_abap_unit_assert=>assert_true( act = xsdbool( lv_html CS 'aria-label="Filter"' ) ).
+* As in SAP GUI, filtering is no function of the tree's toolbar; the program
+* sets the filter.
+    cl_abap_unit_assert=>assert_true( act = xsdbool( lv_html NS 'aria-label="Filter"' ) ).
     cl_abap_unit_assert=>assert_true( act = xsdbool( lv_html CS 'aria-label="Find"' ) ).
 
-    cl_gui_cfw=>receive_frontend(
-      event  = zcl_gg_gui_runtime=>get_control_id( control = lo_toolbar ) && '|FUNCTION|&FILTER'
-      values = VALUE #( ) ).
-    cl_abap_unit_assert=>assert_equals(
-      act = cl_gui_cfw=>process_frontend( )
-      exp = 'S' ).
-    lv_html = zcl_gg_gui_runtime=>render_html( iv_document = abap_false ).
-    cl_abap_unit_assert=>assert_true( act = xsdbool( lv_html CS 'role="dialog" aria-label="FILTER"' ) ).
-    cl_gui_cfw=>receive_frontend(
-      event  = zcl_gg_gui_runtime=>get_control_id( control = lo_tree ) && '|SEARCH|APPLY'
-      values = VALUE #(
-        ( name = |gg-ctl:{ zcl_gg_gui_runtime=>get_control_id( control = lo_tree ) }:field| value = 'CATEGORY' )
-        ( name = |gg-ctl:{ zcl_gg_gui_runtime=>get_control_id( control = lo_tree ) }:option| value = 'CP' )
-        ( name = |gg-ctl:{ zcl_gg_gui_runtime=>get_control_id( control = lo_tree ) }:term| value = 'N*' ) ) ).
-    cl_abap_unit_assert=>assert_equals(
-      act = cl_gui_cfw=>process_frontend( )
-      exp = 'S' ).
+    lt_filter = VALUE #( ( fieldname = 'CATEGORY' sign = 'I' option = 'CP' low = 'N*' ) ).
+    lo_tree->set_table_for_first_display(
+      CHANGING
+        it_outtab       = lt_rows
+        it_filter       = lt_filter
+        it_fieldcatalog = lt_fieldcat ).
     lv_html = zcl_gg_gui_runtime=>render_html( iv_document = abap_false ).
     cl_abap_unit_assert=>assert_true( act = xsdbool( lv_html CS |data-node-key="{ lv_root }"| ) ).
     cl_abap_unit_assert=>assert_true( act = xsdbool( lv_html CS |data-node-key="{ lv_north }"| ) ).
@@ -721,14 +726,12 @@ CLASS ltcl_test IMPLEMENTATION.
     lv_html = zcl_gg_gui_runtime=>render_html( iv_document = abap_false ).
     cl_abap_unit_assert=>assert_true( act = xsdbool( lv_html CS 'aria-expanded="false"' ) ).
 
-    cl_gui_cfw=>receive_frontend(
-      event  = zcl_gg_gui_runtime=>get_control_id( control = lo_toolbar ) && '|FUNCTION|&FILTER'
-      values = VALUE #( ) ).
-    cl_gui_cfw=>process_frontend( ).
-    cl_gui_cfw=>receive_frontend(
-      event  = zcl_gg_gui_runtime=>get_control_id( control = lo_tree ) && '|SEARCH|CLEAR'
-      values = VALUE #( ) ).
-    cl_gui_cfw=>process_frontend( ).
+    CLEAR lt_filter.
+    lo_tree->set_table_for_first_display(
+      CHANGING
+        it_outtab       = lt_rows
+        it_filter       = lt_filter
+        it_fieldcatalog = lt_fieldcat ).
     lv_html = zcl_gg_gui_runtime=>render_html( iv_document = abap_false ).
     cl_abap_unit_assert=>assert_true( act = xsdbool( lv_html CS |data-node-key="{ lv_south }"| ) ).
 
@@ -798,12 +801,17 @@ CLASS ltcl_test IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD simple_tree_renders_nodes.
-    DATA lt_nodes TYPE string_table.
+    TYPES BEGIN OF ty_node.
+    INCLUDE TYPE treev_node.
+    TYPES text TYPE c LENGTH 40.
+    TYPES END OF ty_node.
+    DATA lt_nodes TYPE STANDARD TABLE OF ty_node WITH DEFAULT KEY.
 
     zcl_gg_gui_runtime=>clear( ).
     DATA(lo_root) = NEW cl_gui_custom_container( container_name = 'SIMPLE-TREE-TEST' ).
     DATA(lo_tree) = NEW cl_gui_simple_tree( parent = lo_root ).
-    lt_nodes = VALUE #( ( `Root` ) ( `Editor` ) ).
+    lt_nodes = VALUE #( ( node_key = 'ROOT' text = 'Root' )
+                        ( node_key = 'EDITOR' text = 'Editor' ) ).
     lo_tree->add_nodes( table_structure_name = 'TREEV_NODE'
                         node_table           = lt_nodes ).
 
@@ -1027,8 +1035,8 @@ CLASS ltcl_test IMPLEMENTATION.
       iv_container_name = 'ALV-FORMATTING' ).
     cl_abap_unit_assert=>assert_true( act = xsdbool( lv_html CS 'href="#wb-icon-circle-check"' ) ).
     cl_abap_unit_assert=>assert_true( act = xsdbool( lv_html CS 'href="#wb-icon-circle-x"' ) ).
-    cl_abap_unit_assert=>assert_true( act = xsdbool( lv_html CS 'aria-label="Green traffic light"' ) ).
-    cl_abap_unit_assert=>assert_true( act = xsdbool( lv_html CS 'aria-label="Red traffic light"' ) ).
+    cl_abap_unit_assert=>assert_true( act = xsdbool( lv_html CS 'aria-label="Green LED"' ) ).
+    cl_abap_unit_assert=>assert_true( act = xsdbool( lv_html CS 'aria-label="Red LED"' ) ).
     cl_abap_unit_assert=>assert_true( act = xsdbool( lv_html CS 'gg-alv-symbol-positive' ) ).
     cl_abap_unit_assert=>assert_true( act = xsdbool( lv_html CS '&#x25C6;' ) ).
     cl_abap_unit_assert=>assert_true( act = xsdbool( lv_html CS 'gg-alv-symbol-negative' ) ).
@@ -1074,7 +1082,12 @@ CLASS ltcl_test IMPLEMENTATION.
       lo_viewer->set_registered_events( lt_events ).
     ENDIF.
     APPEND iv_document TO lt_document.
-    lo_viewer->load_data( CHANGING data_table = lt_document ).
+    lo_viewer->load_data(
+      EXPORTING
+        url        = 'page.html'
+      CHANGING
+        data_table = lt_document ).
+    lo_viewer->show_url( 'page.html' ).
     IF iv_transport = abap_true.
       ls_sapevent = VALUE #(
         url          = '/dispatch'

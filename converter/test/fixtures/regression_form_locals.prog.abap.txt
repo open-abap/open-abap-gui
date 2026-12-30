@@ -6,13 +6,15 @@ MODULE show OUTPUT.
   DATA lv_value TYPE string.
   lv_value = 'module'.
   PERFORM show_text.
-  PERFORM confirm.
-  PERFORM ask_number.
   PERFORM show_number.
 ENDMODULE.
 
 MODULE ask INPUT.
-  PERFORM confirm.
+  IF sy-ucomm = 'NUMBER'.
+    PERFORM ask_number.
+  ELSE.
+    PERFORM confirm.
+  ENDIF.
 ENDMODULE.
 
 FORM show_text.

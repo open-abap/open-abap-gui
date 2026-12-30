@@ -5,8 +5,13 @@ PROGRAM zcv_resume_inline.
 DATA gv_answer TYPE c LENGTH 1.
 
 MODULE first INPUT.
-  PERFORM ask_first.
-  PERFORM ask_second.
+  IF sy-ucomm = 'FIRST'.
+    PERFORM ask_first.
+    RETURN.
+  ELSEIF sy-ucomm = 'SECOND'.
+    PERFORM ask_second.
+    RETURN.
+  ENDIF.
   CALL FUNCTION 'POPUP_TO_CONFIRM'
     EXPORTING
       text_question = 'Module?'

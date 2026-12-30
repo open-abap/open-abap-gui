@@ -129,10 +129,10 @@ CLASS ltcl_splitter_container IMPLEMENTATION.
 
     DATA(lv_html) = zcl_gg_gui_runtime=>render_html( ).
     cl_abap_unit_assert=>assert_true(
-      act = xsdbool( lv_html CS 'grid-template-columns:38% 62%' )
+      act = xsdbool( lv_html CS 'grid-template-columns:minmax(0,38fr) 6px minmax(0,62fr);' )
       msg = 'relative column width and remaining width' ).
     cl_abap_unit_assert=>assert_true(
-      act = xsdbool( lv_html CS 'grid-template-rows:8% 58% 34%' )
+      act = xsdbool( lv_html CS 'grid-template-rows:minmax(0,8fr) 6px minmax(0,58fr) 6px minmax(0,34fr);' )
       msg = 'relative row heights' ).
     zcl_gg_gui_runtime=>clear( ).
   ENDMETHOD.

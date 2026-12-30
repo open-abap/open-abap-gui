@@ -29,6 +29,7 @@ CLASS zcl_gg_host_list DEFINITION PUBLIC FINAL CREATE PUBLIC.
       WITH DEFAULT KEY.
     TYPES: BEGIN OF ty_fragment,
              kind     TYPE string,
+             name     TYPE zif_gg_list_proc_types_v1=>ty_name,
              text     TYPE string,
              position TYPE i,
              length   TYPE i,
@@ -122,15 +123,34 @@ CLASS zcl_gg_host_list DEFINITION PUBLIC FINAL CREATE PUBLIC.
 
     METHODS select_line
       IMPORTING
-        iv_index TYPE i
-        iv_field TYPE zif_gg_session_types_v1=>ty_name OPTIONAL
-        iv_value TYPE string OPTIONAL.
+        iv_index  TYPE i
+        iv_field  TYPE zif_gg_session_types_v1=>ty_name OPTIONAL
+        iv_value  TYPE string OPTIONAL
+        iv_column TYPE i OPTIONAL.
+
+    "! LEAVE TO LIST-PROCESSING ran in this step.
+    METHODS is_entered
+      RETURNING
+        VALUE(rv_entered) TYPE abap_bool.
 
     "! An interactive event on line iv_line of the list shown starts the next
     "! list level.
     METHODS begin_event
       IMPORTING
         iv_line TYPE i OPTIONAL.
+
+    "! What the user ticked and typed in the list shown.
+    METHODS accept_input
+      IMPORTING
+        it_values TYPE zif_gg_selection_screen_types=>ty_values.
+
+    "! The event called a screen or a program and goes on when that returns,
+    "! with the list it has written so far.
+    METHODS suspend_event.
+
+    METHODS is_suspended
+      RETURNING
+        VALUE(rv_suspended) TYPE abap_bool.
 
     METHODS end_event.
 
@@ -151,6 +171,7 @@ CLASS zcl_gg_host_list DEFINITION PUBLIC FINAL CREATE PUBLIC.
              selected_line     TYPE i,
              cursor_field      TYPE zif_gg_session_types_v1=>ty_name,
              cursor_value      TYPE string,
+             cursor_offset     TYPE i,
              no_gap            TYPE abap_bool,
            END OF ty_buffer.
     TYPES ty_buffers TYPE STANDARD TABLE OF ty_buffer WITH DEFAULT KEY.
@@ -185,6 +206,8 @@ CLASS zcl_gg_host_list DEFINITION PUBLIC FINAL CREATE PUBLIC.
     DATA ms_status    TYPE zif_gg_session_types_v1=>ty_gui_status.
     DATA mt_lines     TYPE ty_text_lines.
     DATA mt_line_formats TYPE ty_line_formats.
+    DATA mv_entered TYPE abap_bool.
+    DATA mv_suspended TYPE abap_bool.
     DATA mt_hidden_lines TYPE ty_hidden_lines.
     DATA mt_current_hidden TYPE zif_gg_list_proc_types_v1=>ty_hidden_fields.
     DATA mt_render_lines TYPE ty_render_lines.
@@ -204,6 +227,7 @@ CLASS zcl_gg_host_list DEFINITION PUBLIC FINAL CREATE PUBLIC.
     DATA mv_selected_line TYPE i.
     DATA mv_cursor_field TYPE zif_gg_session_types_v1=>ty_name.
     DATA mv_cursor_value TYPE string.
+    DATA mv_cursor_offset TYPE i.
 
     METHODS ensure_page.
 
@@ -214,6 +238,28 @@ CLASS zcl_gg_host_list DEFINITION PUBLIC FINAL CREATE PUBLIC.
     METHODS end_line.
 
     METHODS flush.
+
+    METHODS trimmed
+      IMPORTING
+        iv_text        TYPE string
+      RETURNING
+        VALUE(rv_text) TYPE string.
+
+* The text of a line from its fields. An icon leaves its columns blank.
+    METHODS text_of
+      IMPORTING
+        it_fragments   TYPE ty_fragments
+      RETURNING
+        VALUE(rv_text) TYPE string.
+
+* What MODIFY LINE makes of the format of a field: only what it changes.
+    METHODS changed_format
+      IMPORTING
+        is_format        TYPE zif_gg_list_proc_types_v1=>ty_format
+        is_old           TYPE zif_gg_list_proc_types_v1=>ty_format
+        is_new           TYPE zif_gg_list_proc_types_v1=>ty_format
+      RETURNING
+        VALUE(rs_format) TYPE zif_gg_list_proc_types_v1=>ty_format.
 
     METHODS check_page_full.
 
@@ -228,7 +274,14 @@ CLASS zcl_gg_host_list DEFINITION PUBLIC FINAL CREATE PUBLIC.
         is_placement TYPE zif_gg_list_proc_types_v1=>ty_placement
         iv_text      TYPE string
         iv_kind      TYPE string DEFAULT 'TEXT'
+        iv_name      TYPE zif_gg_list_proc_types_v1=>ty_name OPTIONAL
         it_hidden    TYPE zif_gg_list_proc_types_v1=>ty_hidden_fields OPTIONAL.
+
+* The field of the line at the column, its content and the offset in it.
+    METHODS place_cursor
+      IMPORTING
+        iv_index  TYPE i
+        iv_column TYPE i.
 
     METHODS set_quickinfo
       IMPORTING
@@ -290,7 +343,7 @@ CLASS zcl_gg_host_list IMPLEMENTATION.
   METHOD get_context.
     rs_context-active = abap_true.
     rs_context-page   = mv_page.
-    rs_context-line   = mv_line.
+    rs_context-line   = mv_line + 1.
     rs_context-column = mv_column.
     rs_context-level  = mv_list_level.
     rs_context-list_index = COND #( WHEN mv_event_active = abap_true THEN mv_list_index ELSE mv_list_level ).
@@ -337,9 +390,17 @@ CLASS zcl_gg_host_list IMPLEMENTATION.
     mv_selected_line = iv_index.
     mv_cursor_field = iv_field.
     mv_cursor_value = iv_value.
+    CLEAR mv_cursor_offset.
     LOOP AT mt_render_lines ASSIGNING FIELD-SYMBOL(<ls_render_line>).
       <ls_render_line>-selected = xsdbool( <ls_render_line>-index = iv_index ).
     ENDLOOP.
+    DATA(lt_fragments) = VALUE ty_fragments( mt_render_lines[ index = iv_index ]-fragments OPTIONAL ).
+    DELETE lt_fragments WHERE name IS INITIAL.
+    IF mv_cursor_field IS INITIAL AND lt_fragments IS NOT INITIAL.
+      place_cursor( iv_index  = iv_index
+                    iv_column = iv_column ).
+      RETURN.
+    ENDIF.
     IF mv_cursor_field IS INITIAL AND iv_index > 0
         AND iv_index <= lines( mt_hidden_lines )
         AND lines( mt_hidden_lines[ iv_index ] ) > 0.
@@ -348,7 +409,25 @@ CLASS zcl_gg_host_list IMPLEMENTATION.
     ENDIF.
   ENDMETHOD.
 
+  METHOD place_cursor.
+    DATA(lt_fragments) = mt_render_lines[ index = iv_index ]-fragments.
+    DATA(lv_column) = COND i( WHEN iv_column > 0 THEN iv_column ELSE lt_fragments[ 1 ]-position ).
+    LOOP AT lt_fragments INTO DATA(ls_fragment)
+        WHERE position <= lv_column.
+      IF lv_column < ls_fragment-position + ls_fragment-length.
+        mv_cursor_field  = ls_fragment-name.
+        mv_cursor_value  = ls_fragment-text.
+        mv_cursor_offset = lv_column - ls_fragment-position.
+      ENDIF.
+    ENDLOOP.
+  ENDMETHOD.
+
+  METHOD is_entered.
+    rv_entered = mv_entered.
+  ENDMETHOD.
+
   METHOD begin_event.
+    CLEAR mv_entered.
     IF mv_list_level >= 20.
       RAISE EXCEPTION TYPE zcx_gg_control_flow EXPORTING iv_kind = zcx_gg_control_flow=>kind_unsupported
         iv_operation                                             = 'Maximum list level 20 exceeded'.
@@ -366,6 +445,7 @@ CLASS zcl_gg_host_list IMPLEMENTATION.
   METHOD end_event.
     DATA lv_level TYPE i.
 
+    CLEAR mv_suspended.
     end_line( ).
     mv_event_active = abap_false.
 * No output: no new list, the list the event ran on stays.
@@ -401,6 +481,7 @@ CLASS zcl_gg_host_list IMPLEMENTATION.
       selected_line     = mv_selected_line
       cursor_field      = mv_cursor_field
       cursor_value      = mv_cursor_value
+      cursor_offset     = mv_cursor_offset
       no_gap            = mv_no_gap ).
   ENDMETHOD.
 
@@ -420,6 +501,7 @@ CLASS zcl_gg_host_list IMPLEMENTATION.
     mv_selected_line = is_buffer-selected_line.
     mv_cursor_field = is_buffer-cursor_field.
     mv_cursor_value = is_buffer-cursor_value.
+    mv_cursor_offset = is_buffer-cursor_offset.
     mv_no_gap = is_buffer-no_gap.
   ENDMETHOD.
 
@@ -478,32 +560,15 @@ CLASS zcl_gg_host_list IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD flush.
-    DATA lv_length TYPE i.
-    DATA lv_last   TYPE string.
-
-    lv_length = strlen( mv_current ).
-    WHILE lv_length > 0.
-      lv_last = substring( val = mv_current
-                           off = lv_length - 1
-                           len = 1 ).
-      IF lv_last <> ` `.
-        EXIT.
-      ENDIF.
-      lv_length = lv_length - 1.
-    ENDWHILE.
-
-    APPEND substring( val = mv_current
-                      off = 0
-                      len = lv_length ) TO mt_lines.
+    DATA(lv_text) = trimmed( mv_current ).
+    APPEND lv_text TO mt_lines.
     APPEND ms_format TO mt_line_formats.
     APPEND mt_current_hidden TO mt_hidden_lines.
     APPEND VALUE #( level     = mv_list_level
                     page      = mv_page
                     index     = lines( mt_lines )
                     token     = |H-{ mv_page }-{ lines( mt_lines ) }|
-                    text      = substring( val = mv_current
-                                           off = 0
-                                           len = lv_length )
+                    text      = lv_text
                     format    = ms_format
                     fields    = mt_current_hidden
                     fragments = mt_current_fragments
@@ -515,6 +580,22 @@ CLASS zcl_gg_host_list IMPLEMENTATION.
     mv_no_gap = abap_false.
     mv_line   = mv_line + 1.
     check_page_full( ).
+  ENDMETHOD.
+
+  METHOD trimmed.
+    DATA(lv_length) = strlen( iv_text ).
+    WHILE lv_length > 0.
+      DATA(lv_last) = substring( val = iv_text
+                                 off = lv_length - 1
+                                 len = 1 ).
+      IF lv_last <> ` `.
+        EXIT.
+      ENDIF.
+      lv_length = lv_length - 1.
+    ENDWHILE.
+    rv_text = substring( val = iv_text
+                         off = 0
+                         len = lv_length ).
   ENDMETHOD.
 
   METHOD check_page_full.
@@ -573,11 +654,16 @@ CLASS zcl_gg_host_list IMPLEMENTATION.
       mv_column = mv_column + 1.
     ENDIF.
     DATA(lv_position) = mv_column.
-    place( iv_text ).
+* An icon takes two columns and a symbol one, whatever its name.
+    DATA(lv_output) = COND string( WHEN iv_kind = 'ICON' THEN `  `
+                                   WHEN iv_kind = 'SYMBOL' THEN ` `
+                                   ELSE iv_text ).
+    place( lv_output ).
     APPEND VALUE #( kind     = iv_kind
+                    name     = iv_name
                     text     = iv_text
                     position = lv_position
-                    length   = strlen( iv_text )
+                    length   = strlen( lv_output )
                     format   = ms_format
                     hidden   = it_hidden ) TO mt_current_fragments.
     APPEND LINES OF it_hidden TO mt_current_hidden.
@@ -693,6 +779,9 @@ CLASS zcl_gg_host_list IMPLEMENTATION.
     IF is_field-format-hotspot = abap_true.
       ls_format-hotspot = abap_true.
     ENDIF.
+    IF is_field-format-input = abap_true.
+      ls_format-input = abap_true.
+    ENDIF.
     IF is_field-format-quickinfo IS NOT INITIAL.
       ls_format-quickinfo = is_field-format-quickinfo.
     ENDIF.
@@ -705,6 +794,7 @@ CLASS zcl_gg_host_list IMPLEMENTATION.
     ENDIF.
     write_at(
       is_placement = is_field-placement
+      iv_name      = is_field-name
       iv_kind      = 'TEXT'
       iv_text      = fit( iv_text          = lv_text
                           iv_length        = is_field-placement-length
@@ -716,22 +806,21 @@ CLASS zcl_gg_host_list IMPLEMENTATION.
   METHOD zif_gg_list_writer_v1~write_checkbox.
     DATA lv_text TYPE string.
 
-    IF is_checkbox-value = abap_true.
-      lv_text = '[X]'.
-    ELSE.
-      lv_text = '[ ]'.
-    ENDIF.
+    lv_text = COND #( WHEN is_checkbox-value = abap_true THEN `X` ELSE ` ` ).
     write_at(
       is_placement = is_checkbox-placement
+      iv_name      = is_checkbox-name
       iv_text      = lv_text
       iv_kind      = 'CHECKBOX'
       it_hidden    = is_checkbox-hide ).
+    mt_current_fragments[ lines( mt_current_fragments ) ]-format-input = xsdbool( is_checkbox-read_only = abap_false ).
     set_quickinfo( is_checkbox-quickinfo ).
   ENDMETHOD.
 
   METHOD zif_gg_list_writer_v1~write_icon.
     write_at(
       is_placement = is_icon-placement
+      iv_name      = is_icon-name
       iv_text      = |@{ is_icon-name }@|
       iv_kind      = 'ICON'
       it_hidden    = is_icon-hide ).
@@ -741,6 +830,7 @@ CLASS zcl_gg_host_list IMPLEMENTATION.
   METHOD zif_gg_list_writer_v1~write_symbol.
     write_at(
       is_placement = is_symbol-placement
+      iv_name      = is_symbol-name
       iv_text      = |@{ is_symbol-name }@|
       iv_kind      = 'SYMBOL'
       it_hidden    = is_symbol-hide ).
@@ -752,6 +842,11 @@ CLASS zcl_gg_host_list IMPLEMENTATION.
     IF iv_quickinfo IS NOT INITIAL.
       mt_current_fragments[ lines( mt_current_fragments ) ]-format-quickinfo = iv_quickinfo.
     ENDIF.
+  ENDMETHOD.
+
+  METHOD zif_gg_list_writer_v1~hide.
+    ensure_page( ).
+    APPEND LINES OF it_fields TO mt_current_hidden.
   ENDMETHOD.
 
   METHOD zif_gg_list_writer_v1~new_line.
@@ -848,7 +943,18 @@ CLASS zcl_gg_host_list IMPLEMENTATION.
     ms_format = is_format.
   ENDMETHOD.
 
+  METHOD suspend_event.
+    mv_suspended = abap_true.
+  ENDMETHOD.
+
+  METHOD is_suspended.
+    rv_suspended = mv_suspended.
+  ENDMETHOD.
+
   METHOD activate_level.
+    IF mv_suspended = abap_true.
+      RETURN.
+    ENDIF.
     IF iv_level = mv_list_level.
       RETURN.
     ENDIF.
@@ -924,13 +1030,21 @@ CLASS zcl_gg_host_list IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD zif_gg_list_session_v1~enter_list_processing.
-    mv_list_level = mv_list_level + 1.
+* The list is the basic list of the program, sy-lsind is 0.
+    mv_entered = abap_true.
   ENDMETHOD.
 
   METHOD zif_gg_list_session_v1~leave_list_processing.
-    IF mv_list_level > 0.
-      mv_list_level = mv_list_level - 1.
+* It ends LEAVE TO LIST-PROCESSING of the same step; the list of a report, and
+* an event of a list, are left altogether.
+    IF mv_entered = abap_true.
+      CLEAR mv_entered.
+      RETURN.
     ENDIF.
+    RAISE EXCEPTION TYPE zcx_gg_control_flow
+      EXPORTING
+        iv_kind      = zcx_gg_control_flow=>kind_leave_list
+        iv_operation = 'LEAVE LIST-PROCESSING'.
   ENDMETHOD.
 
   METHOD zif_gg_list_session_v1~get_cursor.
@@ -940,9 +1054,10 @@ CLASS zcl_gg_host_list IMPLEMENTATION.
     rs_cursor-line   = ls_buffer-line.
     rs_cursor-column = ls_buffer-column.
     IF ls_buffer-selected_line > 0.
-      rs_cursor-line  = ls_buffer-selected_line.
-      rs_cursor-field = ls_buffer-cursor_field.
-      rs_cursor-value = ls_buffer-cursor_value.
+      rs_cursor-line   = ls_buffer-selected_line.
+      rs_cursor-field  = ls_buffer-cursor_field.
+      rs_cursor-value  = ls_buffer-cursor_value.
+      rs_cursor-offset = ls_buffer-cursor_offset.
     ENDIF.
   ENDMETHOD.
 
@@ -982,6 +1097,46 @@ CLASS zcl_gg_host_list IMPLEMENTATION.
     IF iv_index <= lines( ls_buffer-line_formats ).
       rs_line-format = ls_buffer-line_formats[ iv_index ].
     ENDIF.
+    LOOP AT VALUE ty_fragments( ls_buffer-render_lines[ iv_index ]-fragments OPTIONAL ) INTO DATA(ls_fragment)
+        WHERE name IS NOT INITIAL.
+      APPEND VALUE #( name   = ls_fragment-name
+                      value  = ls_fragment-text
+                      format = ls_fragment-format ) TO rs_line-values.
+    ENDLOOP.
+    IF iv_select = abap_true.
+      mv_event_line = iv_index.
+    ENDIF.
+  ENDMETHOD.
+
+  METHOD accept_input.
+    LOOP AT mt_render_lines ASSIGNING FIELD-SYMBOL(<ls_line>).
+      LOOP AT <ls_line>-fragments ASSIGNING FIELD-SYMBOL(<ls_fragment>)
+          WHERE format-input = abap_true.
+        READ TABLE it_values INTO DATA(ls_value)
+          WITH KEY name = |GGL_{ <ls_line>-index }_{ <ls_fragment>-position }|.
+        IF sy-subrc = 0.
+          <ls_fragment>-text = fit( iv_text   = ls_value-value
+                                    iv_length = <ls_fragment>-length ).
+        ENDIF.
+      ENDLOOP.
+      <ls_line>-text = text_of( <ls_line>-fragments ).
+      mt_lines[ <ls_line>-index ] = <ls_line>-text.
+    ENDLOOP.
+  ENDMETHOD.
+
+  METHOD text_of.
+    DATA lv_length TYPE i.
+
+    LOOP AT it_fragments INTO DATA(ls_fragment).
+      lv_length = ls_fragment-position - 1 - strlen( rv_text ).
+      IF lv_length > 0.
+        rv_text = rv_text && spaces( lv_length ).
+      ENDIF.
+      rv_text = rv_text && COND string( WHEN strlen( ls_fragment-text ) > ls_fragment-length
+                                        THEN spaces( ls_fragment-length )
+                                        ELSE ls_fragment-text ).
+    ENDLOOP.
+    rv_text = trimmed( rv_text ).
   ENDMETHOD.
 
   METHOD zif_gg_list_session_v1~modify_line.
@@ -998,26 +1153,55 @@ CLASS zcl_gg_host_list IMPLEMENTATION.
     IF is_line-index < 1 OR is_line-index > lines( mt_lines ).
       RETURN.
     ENDIF.
-    mt_lines[ is_line-index ] = is_line-text.
-    IF is_line-index <= lines( mt_render_lines ).
-      ASSIGN mt_render_lines[ is_line-index ] TO FIELD-SYMBOL(<ls_render_line>).
-      <ls_render_line>-text = is_line-text.
-      <ls_render_line>-changed = abap_true.
-      IF <ls_render_line>-fragments IS INITIAL.
-        APPEND VALUE #( kind     = 'TEXT'
-                        text     = is_line-text
-                        position = 1
-                        length   = strlen( is_line-text )
-                        format   = is_line-format )
-          TO <ls_render_line>-fragments.
-      ELSE.
-        LOOP AT <ls_render_line>-fragments ASSIGNING FIELD-SYMBOL(<ls_fragment>).
-          <ls_fragment>-format = is_line-format.
-        ENDLOOP.
-      ENDIF.
+    DATA(ls_old) = zif_gg_list_session_v1~read_line( iv_level = is_line-level
+                                                     iv_index = is_line-index ).
+    ASSIGN mt_render_lines[ is_line-index ] TO FIELD-SYMBOL(<ls_line>).
+    IF sy-subrc <> 0.
+      RETURN.
     ENDIF.
-    IF is_line-index <= lines( mt_line_formats ).
-      mt_line_formats[ is_line-index ] = is_line-format.
+    IF is_line-text <> ls_old-text OR <ls_line>-fragments IS INITIAL.
+      <ls_line>-fragments = VALUE #( ( kind     = 'TEXT'
+                                       text     = is_line-text
+                                       position = 1
+                                       length   = strlen( is_line-text )
+                                       format   = ls_old-format ) ).
+    ENDIF.
+    LOOP AT <ls_line>-fragments ASSIGNING FIELD-SYMBOL(<ls_fragment>).
+      <ls_fragment>-format = changed_format( is_format = <ls_fragment>-format
+                                             is_old    = ls_old-format
+                                             is_new    = is_line-format ).
+      READ TABLE is_line-values INTO DATA(ls_value) WITH KEY name = <ls_fragment>-name.
+      IF sy-subrc <> 0 OR <ls_fragment>-name IS INITIAL.
+        CONTINUE.
+      ENDIF.
+      <ls_fragment>-text = fit( iv_text   = ls_value-value
+                                iv_length = <ls_fragment>-length ).
+      <ls_fragment>-format = changed_format( is_format = <ls_fragment>-format
+                                             is_old    = ls_old-values[ name = <ls_fragment>-name ]-format
+                                             is_new    = ls_value-format ).
+    ENDLOOP.
+    <ls_line>-text = text_of( <ls_line>-fragments ).
+    <ls_line>-changed = abap_true.
+    mt_lines[ is_line-index ] = <ls_line>-text.
+    mt_line_formats[ is_line-index ] = is_line-format.
+  ENDMETHOD.
+
+  METHOD changed_format.
+    rs_format = is_format.
+    IF is_new-color <> is_old-color.
+      rs_format-color = is_new-color.
+    ENDIF.
+    IF is_new-intensified <> is_old-intensified.
+      rs_format-intensified = is_new-intensified.
+    ENDIF.
+    IF is_new-inverse <> is_old-inverse.
+      rs_format-inverse = is_new-inverse.
+    ENDIF.
+    IF is_new-hotspot <> is_old-hotspot.
+      rs_format-hotspot = is_new-hotspot.
+    ENDIF.
+    IF is_new-input <> is_old-input.
+      rs_format-input = is_new-input.
     ENDIF.
   ENDMETHOD.
 

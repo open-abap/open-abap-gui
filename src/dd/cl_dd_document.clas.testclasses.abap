@@ -89,7 +89,7 @@ CLASS ltcl_dd_document_support IMPLEMENTATION.
         tooltip = 'Submit form'
       IMPORTING
         button  = lo_button ).
-    lo_document->display_document( ).
+    lo_document->display_document( container = 'CC_MAIN' ).
 
     cl_abap_unit_assert=>assert_bound( lo_link ).
     cl_abap_unit_assert=>assert_bound( lo_input ).
@@ -100,7 +100,7 @@ CLASS ltcl_dd_document_support IMPLEMENTATION.
     ENDLOOP.
     cl_abap_unit_assert=>assert_true( act = xsdbool( lv_document_html CS '&lt;unsafe&gt;' ) ).
     cl_abap_unit_assert=>assert_true( act = xsdbool( lv_document_html CS 'role="img"' ) ).
-    cl_abap_unit_assert=>assert_true( act = xsdbool( lv_document_html CS 'name="CARRIER"' ) ).
+    cl_abap_unit_assert=>assert_true( act = xsdbool( lv_document_html CS 'value="LH"' ) ).
     cl_abap_unit_assert=>assert_true( act = xsdbool( lv_document_html CS 'Economy' ) ).
     cl_abap_unit_assert=>assert_true( act = xsdbool( zcl_gg_gui_runtime=>has_content( ) ) ).
   ENDMETHOD.
@@ -159,7 +159,7 @@ CLASS ltcl_dd_document_support IMPLEMENTATION.
     FIND FIRST OCCURRENCE OF 'Interactive form area:' IN lv_html MATCH OFFSET DATA(lv_form_text_offset).
 
     cl_abap_unit_assert=>assert_equals(
-      exp = 6
+      exp = 3
       act = lv_heading_count ).
     cl_abap_unit_assert=>assert_true( act = xsdbool( lv_html CS 'grid-template-columns:minmax(0,72fr) minmax(0,28fr)' ) ).
     cl_abap_unit_assert=>assert_true( act = xsdbool( lv_html CS '<aside class="gg-dd-right-area">' ) ).
@@ -186,12 +186,22 @@ CLASS ltcl_document_regressions IMPLEMENTATION.
     DATA(lo_doc) = NEW cl_dd_document( ).
     DATA lo_table TYPE REF TO cl_dd_table_element.
     DATA lo_column TYPE REF TO cl_dd_area.
-    lo_doc->add_table( EXPORTING no_of_columns = 1 IMPORTING table = lo_table ).
+    lo_doc->add_table(
+      EXPORTING
+        no_of_columns = 1
+        with_heading  = abap_true
+      IMPORTING
+        table         = lo_table ).
     lo_table->add_column( EXPORTING heading = 'First' IMPORTING column = lo_column ).
     lo_column->add_text( text = 'One' ).
     lo_table->new_row( ).
     lo_column->add_text( text = 'Two' ).
-    lo_doc->add_table( EXPORTING no_of_columns = 1 IMPORTING table = lo_table ).
+    lo_doc->add_table(
+      EXPORTING
+        no_of_columns = 1
+        with_heading  = abap_true
+      IMPORTING
+        table         = lo_table ).
     lo_table->add_column( EXPORTING heading = 'Second' IMPORTING column = lo_column ).
     lo_column->add_text( text = 'Three' ).
     lo_doc->merge_document( ).

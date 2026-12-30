@@ -126,14 +126,13 @@ ENDCLASS.
 CLASS cl_salv_node IMPLEMENTATION.
 
   METHOD constructor.
+* A new node is collapsed. It keeps a copy of its row: the caller's work area
+* usually changes with the next node.
     mv_key = node_key.
     mv_text = text.
-    mv_folder = abap_false.
-    mv_expander = abap_false.
-    mv_expanded = abap_true.
     mv_visible = abap_true.
     IF data_row IS SUPPLIED.
-      GET REFERENCE OF data_row INTO mr_data_row.
+      set_data_row( data_row ).
     ENDIF.
   ENDMETHOD.
 
@@ -158,19 +157,33 @@ CLASS cl_salv_node IMPLEMENTATION.
       CATCH cx_salv_msg.
         RETURN.
     ENDTRY.
-    value->set_value( mv_text ).
+    IF value->get_value( ) IS INITIAL.
+      value->set_value( mv_text ).
+    ENDIF.
   ENDMETHOD.
 
   METHOD set_text.
     mv_text = value.
+    READ TABLE mt_items INTO DATA(ls_item) WITH KEY columnname = '&Hierarchy'.
+    IF sy-subrc = 0.
+      ls_item-item->set_value( mv_text ).
+    ENDIF.
   ENDMETHOD.
 
   METHOD get_text.
     value = mv_text.
+    READ TABLE mt_items INTO DATA(ls_item) WITH KEY columnname = '&Hierarchy'.
+    IF sy-subrc = 0 AND ls_item-item->get_value( ) IS NOT INITIAL.
+      value = ls_item-item->get_value( ).
+    ENDIF.
   ENDMETHOD.
 
   METHOD set_data_row.
-    GET REFERENCE OF value INTO mr_data_row.
+    FIELD-SYMBOLS <row> TYPE any.
+
+    CREATE DATA mr_data_row LIKE value.
+    ASSIGN mr_data_row->* TO <row>.
+    <row> = value.
   ENDMETHOD.
 
   METHOD get_parent.

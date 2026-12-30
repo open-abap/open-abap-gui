@@ -133,6 +133,13 @@ CLASS zcl_gg_host_runtime DEFINITION PUBLIC FINAL CREATE PUBLIC.
              lifecycle           TYPE REF TO zif_gg_session_lifecycle_v1,
              pending_popup_ucomm TYPE zif_gg_dynpro_types_v1=>ty_ucomm,
              pending_help        TYPE zif_gg_dynpro_types_v1=>ty_field_name,
+* The step a popup interrupted, and what the user answered in it so far.
+             pending_request     TYPE zif_gg_host_html_v1=>ty_request,
+             popup_answers       TYPE zif_gg_compatibility_v1=>ty_popup_answers,
+* The page of a report the popup stands over, and whether the step is the
+* return from a called screen or program.
+             popup_base          TYPE zcl_gg_host=>ty_result,
+             popup_return        TYPE abap_bool,
              next_page           TYPE i,
              pending_navigation  TYPE zif_gg_host_html_v1=>ty_navigation,
              screen_calls        TYPE ty_screen_calls,
@@ -149,6 +156,12 @@ CLASS zcl_gg_host_runtime DEFINITION PUBLIC FINAL CREATE PUBLIC.
 * The report opened on its selection screen, which it shows again when a run
 * ends without a list.
              selection_start     TYPE abap_bool,
+* While a list of a dialog program is shown, the session it came from, a
+* ty_session: the list is run like the list of a report.
+             list_caller         TYPE REF TO data,
+             list_events         TYPE REF TO zif_gg_list_processing_v1,
+* What the program's globals held for its screens when the list came up.
+             list_globals        TYPE zif_gg_dynpro_types_v1=>ty_values,
            END OF ty_session.
     TYPES ty_sessions TYPE STANDARD TABLE OF ty_session WITH DEFAULT KEY.
 
@@ -270,6 +283,114 @@ CLASS zcl_gg_host_runtime DEFINITION PUBLIC FINAL CREATE PUBLIC.
       RETURNING
         VALUE(rs_response) TYPE zif_gg_host_html_v1=>ty_response.
 
+* Back on a list, and LEAVE SCREEN in an event of its controls: the list or
+* the selection screen before it, or the end of the program.
+    CLASS-METHODS back_in_report
+      IMPORTING
+        is_session         TYPE ty_session
+      RETURNING
+        VALUE(rs_response) TYPE zif_gg_host_html_v1=>ty_response.
+
+* Whether the selection screen is the one the report was started on, and not
+* one it called.
+    CLASS-METHODS is_own_selection
+      IMPORTING
+        is_session    TYPE ty_session
+      RETURNING
+        VALUE(rv_own) TYPE abap_bool.
+
+* A screen that ends in list processing hands over to its list, and leaving the
+* list goes on with the screen the list returns to, or with another one.
+    CLASS-METHODS open_dialog_list
+      IMPORTING
+        is_session        TYPE ty_session
+      RETURNING
+        VALUE(rs_session) TYPE ty_session.
+
+* The globals of a dialog program, as its screens take them.
+    CLASS-METHODS dialog_globals
+      IMPORTING
+        is_session       TYPE ty_session
+      RETURNING
+        VALUE(rt_values) TYPE zif_gg_dynpro_types_v1=>ty_values.
+
+    CLASS-METHODS leave_dialog_list
+      IMPORTING
+        is_session         TYPE ty_session
+        iv_screen          TYPE string OPTIONAL
+      RETURNING
+        VALUE(rs_response) TYPE zif_gg_host_html_v1=>ty_response.
+
+* Whether an event left the list, with LEAVE LIST-PROCESSING or LEAVE SCREEN,
+* and the page that comes then.
+    CLASS-METHODS leaves_list
+      IMPORTING
+        is_session       TYPE ty_session
+        is_result        TYPE zcl_gg_host=>ty_result
+      RETURNING
+        VALUE(rv_leaves) TYPE abap_bool.
+
+    CLASS-METHODS leave_list
+      IMPORTING
+        is_session         TYPE ty_session
+        is_result          TYPE zcl_gg_host=>ty_result
+      RETURNING
+        VALUE(rs_response) TYPE zif_gg_host_html_v1=>ty_response.
+
+* An event of a list goes on after the screen or the program it called.
+    CLASS-METHODS return_to_list
+      IMPORTING
+        is_session         TYPE ty_session
+        iv_page_id         TYPE string
+      RETURNING
+        VALUE(rs_response) TYPE zif_gg_host_html_v1=>ty_response.
+
+* Takes over what a run of the report ended with, and shows it.
+    CLASS-METHODS show_report_result
+      IMPORTING
+        is_session         TYPE ty_session
+        is_result          TYPE zcl_gg_host=>ty_result
+        iv_page_id         TYPE string
+      RETURNING
+        VALUE(rs_response) TYPE zif_gg_host_html_v1=>ty_response.
+
+* A report that ends without a list, or leaves its list with LEAVE
+* LIST-PROCESSING, shows its selection screen again with its messages.
+    CLASS-METHODS back_to_selection
+      IMPORTING
+        is_session         TYPE ty_session
+        it_values          TYPE zif_gg_selection_screen_types=>ty_values
+        it_messages        TYPE zcl_gg_host_session=>ty_messages OPTIONAL
+      RETURNING
+        VALUE(rs_response) TYPE zif_gg_host_html_v1=>ty_response.
+
+* The values of the selection screen with those the browser posted.
+    CLASS-METHODS report_input
+      IMPORTING
+        is_request      TYPE zif_gg_host_html_v1=>ty_request
+        is_result       TYPE zcl_gg_host=>ty_result
+      RETURNING
+        VALUE(rt_input) TYPE zif_gg_selection_screen_types=>ty_values.
+
+* A report asks with a popup: the page of the step's start stays, with the
+* popup over it. The answer runs the step again from the start, in a new
+* instance of the program when it started from the selection screen.
+    CLASS-METHODS ask_in_report
+      IMPORTING
+        is_session         TYPE ty_session
+        is_result          TYPE zcl_gg_host=>ty_result
+        is_request         TYPE zif_gg_host_html_v1=>ty_request OPTIONAL
+        iv_return          TYPE abap_bool DEFAULT abap_false
+      RETURNING
+        VALUE(rs_response) TYPE zif_gg_host_html_v1=>ty_response.
+
+    CLASS-METHODS answer_in_report
+      IMPORTING
+        is_session         TYPE ty_session
+        is_request         TYPE zif_gg_host_html_v1=>ty_request
+      RETURNING
+        VALUE(rs_response) TYPE zif_gg_host_html_v1=>ty_response.
+
 * A program ends when it leaves its last screen or its report run is over.
 * The session then returns to its caller, or is reported as ended.
     CLASS-METHODS respond
@@ -363,6 +484,9 @@ CLASS zcl_gg_host_runtime IMPLEMENTATION.
         CATCH cx_root.
           CLEAR lo_resumable.
       ENDTRY.
+      IF iv_batch = abap_false.
+        zcl_gg_host_compatibility=>begin_step( VALUE #( ) ).
+      ENDIF.
       ls_result = zcl_gg_host=>run(
         io_report              = io_report
         io_submit_report       = io_submit_report
@@ -374,6 +498,7 @@ CLASS zcl_gg_host_runtime IMPLEMENTATION.
         iv_session_id          = lv_session_id
         iv_page_id             = |{ lv_session_id }-1|
         iv_pause_at_navigation = abap_true ).
+      zcl_gg_host_compatibility=>end_step( ).
 * Without a selection screen and without output the report has finished on
 * its first run, as after a return to it.
       IF nothing_to_display( ls_result ) = abap_true.
@@ -413,6 +538,14 @@ CLASS zcl_gg_host_runtime IMPLEMENTATION.
         is_dynpro  = ls_dynpro
         iv_page_id = |{ lv_session_id }-1|
         is_session = ls_session ).
+      RETURN.
+    ENDIF.
+    IF ls_result-popup-kind IS NOT INITIAL.
+      rs_response = ask_in_report(
+        is_session = ls_session
+        is_result  = ls_result
+        is_request = VALUE #( action = zif_gg_host_html_v1=>action_submit
+                              ucomm  = 'ONLI' ) ).
       RETURN.
     ENDIF.
     enter_report_result(
@@ -514,8 +647,75 @@ CLASS zcl_gg_host_runtime IMPLEMENTATION.
         is_session = ls_session ).
       RETURN.
     ENDIF.
+    IF is_request-action = zif_gg_host_html_v1=>action_popup.
+      rs_response = answer_in_report(
+        is_request = is_request
+        is_session = ls_session ).
+      RETURN.
+    ENDIF.
+    IF ls_session-popup_base IS NOT INITIAL.
+      rs_response = invalid_response( 'The popup must be answered first' ).
+      RETURN.
+    ENDIF.
+    CLEAR ls_session-popup_answers.
     rs_response = dispatch_report(
       is_request = is_request
+      is_session = ls_session ).
+  ENDMETHOD.
+
+  METHOD ask_in_report.
+    DATA ls_session TYPE ty_session.
+
+    ls_session = is_session.
+    ls_session-popup_base = is_result.
+    IF iv_return = abap_false AND is_session-last_result-html IS NOT INITIAL.
+      ls_session-popup_base = is_session-last_result.
+    ELSE.
+      CLEAR: ls_session-popup_base-navigation, ls_session-popup_base-popup, ls_session-popup_base-page-navigation.
+    ENDIF.
+    ls_session-popup_return = iv_return.
+    ls_session-pending_request = is_request.
+    ls_session-last_result = ls_session-popup_base.
+    ls_session-last_result-html = zcl_gg_host_renderer=>with_popup(
+      iv_html  = ls_session-popup_base-html
+      is_popup = is_result-popup ).
+    ls_session-last_result-page-html = ls_session-last_result-html.
+    CLEAR: ls_session-last_result-messages, ls_session-last_result-page-messages.
+    store( ls_session ).
+    rs_response = response_for( ls_session ).
+  ENDMETHOD.
+
+  METHOD answer_in_report.
+    DATA ls_session TYPE ty_session.
+
+    IF is_session-popup_base IS INITIAL
+        OR is_session-last_result-html NS |value="POPUP:{ zcl_gg_host_html=>escape_attribute( is_request-target ) }:|.
+      rs_response = invalid_response( 'No popup is open' ).
+      RETURN.
+    ENDIF.
+    ls_session = is_session.
+    ls_session-last_result = is_session-popup_base.
+    CLEAR ls_session-popup_base.
+    APPEND VALUE #( action = |{ is_request-target }:{ is_request-value }|
+                    values = is_request-dynpro_values ) TO ls_session-popup_answers.
+    IF is_session-popup_return = abap_true.
+      DATA(lv_page_id) = |{ ls_session-session_id }-{ ls_session-next_page }|.
+      ls_session-next_page = ls_session-next_page + 1.
+      rs_response = return_to_report(
+        is_session = ls_session
+        iv_page_id = lv_page_id ).
+      RETURN.
+    ENDIF.
+    IF ls_session-last_result-page_kind = zif_gg_host_html_v1=>page_selection
+        AND ls_session-pending_navigation-kind IS INITIAL
+        OR ls_session-results IS INITIAL.
+      ls_session-report = fresh_report( ls_session-report ).
+      IF ls_session-resumable IS BOUND.
+        ls_session-resumable ?= ls_session-report.
+      ENDIF.
+    ENDIF.
+    rs_response = dispatch_report(
+      is_request = is_session-pending_request
       is_session = ls_session ).
   ENDMETHOD.
 
@@ -566,6 +766,7 @@ CLASS zcl_gg_host_runtime IMPLEMENTATION.
       CLEAR ls_session-pending_popup_ucomm.
     ELSEIF is_request-action <> zif_gg_host_html_v1=>action_value_help.
       ls_session-pending_popup_ucomm = lv_ucomm.
+      ls_session-pending_request = is_request.
     ENDIF.
 * Only the Back action means BACK. A submit without a function code, Enter or
 * scrolling a table control, runs PAI with an empty OK code.
@@ -592,7 +793,16 @@ CLASS zcl_gg_host_runtime IMPLEMENTATION.
       lv_resume_continuation = ls_session-last_dynpro-popup_continuation.
       CLEAR lv_help_request.
     ENDIF.
-    queue_control_event( is_request ).
+* Without a resume point the interrupted step runs again from its start, with
+* the control event that began it, and its popups take their answers.
+    DATA(ls_step) = is_request.
+    IF is_request-action <> zif_gg_host_html_v1=>action_popup OR lv_popup_resume = abap_true.
+      CLEAR ls_session-popup_answers.
+    ELSEIF lv_help_request IS INITIAL AND ls_session-pending_request IS NOT INITIAL.
+      ls_step = ls_session-pending_request.
+      lt_dynpro_values = ls_session-last_dynpro-values.
+    ENDIF.
+    queue_control_event( ls_step ).
     lv_page_id = |{ ls_session-session_id }-{ ls_session-next_page }|.
     ls_dynpro = zcl_gg_host_dynpro=>run(
       io_program             = ls_session-dynpro_program
@@ -606,8 +816,8 @@ CLASS zcl_gg_host_runtime IMPLEMENTATION.
                                             AND is_request-target = 'INFORM'
                                             AND lv_help_request IS NOT INITIAL ) )
       it_values              = lt_dynpro_values
-      iv_field               = CONV zif_gg_dynpro_types_v1=>ty_field_name( is_request-target )
-      iv_row                 = is_request-row
+      iv_field               = CONV zif_gg_dynpro_types_v1=>ty_field_name( ls_step-target )
+      iv_row                 = ls_step-row
       iv_cursor_field        = COND #( WHEN is_request-cursor_field IS INITIAL
                                       THEN ls_session-last_dynpro-cursor-field
                                       ELSE is_request-cursor_field )
@@ -622,6 +832,7 @@ CLASS zcl_gg_host_runtime IMPLEMENTATION.
                                  ELSE lv_help_request )
       iv_popup_action        = lv_popup_action
       it_popup_values        = is_request-dynpro_values
+      it_popup_answers       = ls_session-popup_answers
       is_modal_position      = ls_session-last_dynpro-modal_position
       io_resumable           = ls_session-resumable
       iv_resume_continuation = lv_resume_continuation
@@ -638,8 +849,10 @@ CLASS zcl_gg_host_runtime IMPLEMENTATION.
                                        AND ls_session-last_dynpro-page_kind = zif_gg_host_html_v1=>page_dynpro
                                        THEN zcl_gg_host_dynpro=>shown( ls_session-last_dynpro ) ) ).
     IF ls_dynpro-popup-kind IS INITIAL.
-      CLEAR ls_session-pending_popup_ucomm.
-      CLEAR ls_session-pending_help.
+      CLEAR: ls_session-pending_popup_ucomm, ls_session-pending_help, ls_session-pending_request, ls_session-popup_answers.
+    ELSEIF lv_popup_action IS NOT INITIAL AND lv_popup_resume = abap_false.
+      APPEND VALUE #( action = lv_popup_action
+                      values = is_request-dynpro_values ) TO ls_session-popup_answers.
     ENDIF.
     track_screen_calls(
       EXPORTING
@@ -787,7 +1000,7 @@ CLASS zcl_gg_host_runtime IMPLEMENTATION.
 
   METHOD respond.
     IF program_ended( is_session ) = abap_false.
-      rs_response = response_for( is_session ).
+      rs_response = response_for( open_dialog_list( is_session ) ).
       RETURN.
     ENDIF.
     IF is_session-caller IS NOT INITIAL.
@@ -915,6 +1128,289 @@ CLASS zcl_gg_host_runtime IMPLEMENTATION.
     ENDIF.
   ENDMETHOD.
 
+  METHOD back_in_report.
+    DATA ls_session TYPE ty_session.
+
+    ls_session = is_session.
+    IF ls_session-list_caller IS BOUND AND lines( ls_session-results ) <= 1.
+      rs_response = leave_dialog_list( ls_session ).
+      RETURN.
+    ENDIF.
+* Back from the first screen of a report leaves the program, however often it
+* came back with a message.
+    IF lines( ls_session-results ) <= 1
+        OR ( is_session-last_result-page_kind = zif_gg_host_html_v1=>page_selection
+          AND is_own_selection( is_session ) = abap_true ).
+      ls_session-last_result-page_kind = zif_gg_host_html_v1=>page_terminal.
+      ls_session-last_result-navigation-kind = zcx_gg_control_flow=>kind_leave_program.
+      store( ls_session ).
+      rs_response = respond( ls_session ).
+      RETURN.
+    ENDIF.
+    DELETE ls_session-results INDEX lines( ls_session-results ).
+    ls_session-last_result = ls_session-results[ lines( ls_session-results ) ].
+    IF ls_session-last_result-page_kind = zif_gg_host_html_v1=>page_selection.
+      rs_response = back_to_selection(
+        is_session = ls_session
+        it_values  = is_session-last_result-values ).
+      RETURN.
+    ENDIF.
+    CLEAR ls_session-pending_navigation.
+    CLEAR ls_session-pending_submit.
+    store( ls_session ).
+    rs_response = response_for( ls_session ).
+  ENDMETHOD.
+
+  METHOD open_dialog_list.
+    rs_session = is_session.
+    IF is_session-dynpro_program IS NOT BOUND
+        OR is_session-batch = abap_true
+        OR is_session-last_dynpro-page_kind <> zif_gg_host_html_v1=>page_list
+        OR is_session-last_dynpro-live_list IS NOT BOUND.
+      RETURN.
+    ENDIF.
+    CREATE DATA rs_session-list_caller LIKE is_session.
+    ASSIGN rs_session-list_caller->* TO FIELD-SYMBOL(<ls_caller>).
+    <ls_caller> = is_session.
+    rs_session-list_globals = dialog_globals( is_session ).
+    CLEAR: rs_session-dynpro_program, rs_session-pending_navigation, rs_session-pending_submit,
+           rs_session-pending_request, rs_session-popup_answers, rs_session-popup_base, rs_session-results.
+    TRY.
+        rs_session-list_events ?= is_session-dynpro_program.
+      CATCH cx_sy_move_cast_error.
+        CLEAR rs_session-list_events.
+    ENDTRY.
+    rs_session-last_result = zcl_gg_host=>run(
+      io_report              = is_session-report
+      io_list_processing     = rs_session-list_events
+      iv_program             = is_session-program
+      is_previous            = VALUE #( page_kind   = zif_gg_host_html_v1=>page_list
+                                        live_list   = is_session-last_dynpro-live_list
+                                        live_screen = NEW #( ) )
+      it_messages            = is_session-last_dynpro-messages
+      iv_session_id          = is_session-session_id
+      iv_page_id             = is_session-last_dynpro-page_id
+      iv_can_back            = abap_true
+      iv_pause_at_navigation = abap_true ).
+    rs_session-results = VALUE #( ( rs_session-last_result ) ).
+    store( rs_session ).
+  ENDMETHOD.
+
+  METHOD dialog_globals.
+    DATA(lo_session) = zcl_gg_host_session=>for_program(
+      iv_session_id = is_session-session_id
+      io_list       = is_session-last_dynpro-live_list
+      iv_program    = is_session-program ).
+    TRY.
+        is_session-dynpro_program->initialization(
+          EXPORTING
+            io_session = lo_session
+          CHANGING
+            ct_values  = rt_values ).
+      CATCH zcx_gg_control_flow.
+        CLEAR rt_values.
+    ENDTRY.
+  ENDMETHOD.
+
+  METHOD leave_dialog_list.
+    DATA ls_session TYPE ty_session.
+
+    ASSIGN is_session-list_caller->* TO FIELD-SYMBOL(<ls_caller>).
+    ls_session = <ls_caller>.
+    ls_session-next_page = is_session-next_page.
+    ls_session-pages = is_session-pages.
+* The events of the list may have changed globals the screen shows.
+    LOOP AT dialog_globals( ls_session ) INTO DATA(ls_global).
+      IF line_exists( is_session-list_globals[ table_line = ls_global ] ).
+        CONTINUE.
+      ENDIF.
+      READ TABLE ls_session-last_dynpro-values ASSIGNING FIELD-SYMBOL(<ls_value>)
+        WITH KEY container = ls_global-container
+                 name = ls_global-name
+                 row = ls_global-row.
+      IF sy-subrc = 0.
+        <ls_value>-value = ls_global-value.
+      ENDIF.
+    ENDLOOP.
+    IF iv_screen IS NOT INITIAL.
+      ls_session-last_dynpro-list_return_screen = iv_screen.
+    ENDIF.
+    store( ls_session ).
+    rs_response = dispatch_dynpro(
+      is_request = VALUE #( session_id = ls_session-session_id
+                            page_id    = ls_session-last_dynpro-page_id
+                            action     = zif_gg_host_html_v1=>action_back )
+      is_session = ls_session ).
+  ENDMETHOD.
+
+  METHOD leaves_list.
+    CASE is_result-navigation-kind.
+      WHEN zcx_gg_control_flow=>kind_leave_list.
+        rv_leaves = abap_true.
+      WHEN zcx_gg_control_flow=>kind_leave_screen
+          OR zcx_gg_control_flow=>kind_leave_to_screen.
+        rv_leaves = xsdbool( lines( is_session-results ) > 0
+          AND is_session-results[ lines( is_session-results ) ]-page_kind = zif_gg_host_html_v1=>page_list ).
+    ENDCASE.
+  ENDMETHOD.
+
+  METHOD leave_list.
+    CASE is_result-navigation-kind.
+      WHEN zcx_gg_control_flow=>kind_leave_list.
+        rs_response = COND #( WHEN is_session-list_caller IS BOUND
+                              THEN leave_dialog_list( is_session )
+                              ELSE back_to_selection(
+                                is_session  = is_session
+                                it_values   = is_result-values
+                                it_messages = is_result-messages ) ).
+      WHEN zcx_gg_control_flow=>kind_leave_to_screen.
+        rs_response = COND #( WHEN is_session-list_caller IS BOUND
+                              THEN leave_dialog_list( is_session = is_session
+                                                      iv_screen  = is_result-navigation-target )
+                              ELSE back_in_report( is_session ) ).
+      WHEN OTHERS.
+        rs_response = back_in_report( is_session ).
+    ENDCASE.
+  ENDMETHOD.
+
+  METHOD return_to_list.
+    DATA ls_session TYPE ty_session.
+    DATA ls_base TYPE zcl_gg_host=>ty_result.
+
+    ls_session = is_session.
+    ls_base = is_session-last_result.
+    ls_base-page_kind = zif_gg_host_html_v1=>page_list.
+    IF ls_session-batch = abap_false.
+      zcl_gg_host_compatibility=>begin_step( ls_session-popup_answers ).
+    ENDIF.
+    DATA(ls_result) = zcl_gg_host=>run(
+      io_report              = ls_session-report
+      io_submit_report       = ls_session-submit_report
+      io_list_processing     = ls_session-list_events
+      iv_program             = ls_session-program
+      iv_batch               = ls_session-batch
+      it_input               = ls_base-values
+      is_previous            = ls_base
+      it_list_path           = ls_base-list_path
+      is_resume_navigation   = ls_session-pending_navigation
+      iv_session_id          = ls_session-session_id
+      iv_page_id             = iv_page_id
+      iv_can_back            = abap_true
+      iv_pause_at_navigation = abap_true ).
+    zcl_gg_host_compatibility=>end_step( ).
+    CLEAR: ls_session-popup_answers, ls_session-dynpro_program.
+* The call is over: Back shows the list it came from.
+    IF lines( ls_session-results ) > 0
+        AND ls_session-results[ lines( ls_session-results ) ]-navigation-kind IS NOT INITIAL.
+      DELETE ls_session-results INDEX lines( ls_session-results ).
+    ENDIF.
+    IF leaves_list( is_session = ls_session
+                    is_result  = ls_result ) = abap_true.
+      rs_response = leave_list( is_session = ls_session
+                                is_result  = ls_result ).
+      RETURN.
+    ENDIF.
+    rs_response = show_report_result(
+      is_session = ls_session
+      is_result  = ls_result
+      iv_page_id = iv_page_id ).
+  ENDMETHOD.
+
+  METHOD show_report_result.
+    DATA ls_session TYPE ty_session.
+
+    ls_session = is_session.
+    enter_report_result(
+      EXPORTING
+        is_result  = is_result
+        iv_page_id = iv_page_id
+      CHANGING
+        cs_session = ls_session ).
+    store( ls_session ).
+    IF ls_session-dynpro_program IS NOT BOUND
+        AND ( is_result-navigation-kind = zcx_gg_control_flow=>kind_call_transaction
+          OR is_result-navigation-kind = zcx_gg_control_flow=>kind_leave_to_transaction
+          OR is_result-navigation-kind = zcx_gg_control_flow=>kind_submit
+          OR ( is_result-navigation-kind = zcx_gg_control_flow=>kind_submit_return
+            AND is_result-submit-list_to_memory = abap_false
+            AND is_result-live_list IS BOUND
+            AND is_result-live_list->is_suspended( ) = abap_true ) ).
+      rs_response = start_called(
+        is_navigation = is_result-navigation
+        is_submit     = is_result-submit
+        is_session    = ls_session ).
+      RETURN.
+    ENDIF.
+    rs_response = respond( ls_session ).
+  ENDMETHOD.
+
+  METHOD is_own_selection.
+    rv_own = is_session-selection_start.
+    LOOP AT is_session-results TRANSPORTING NO FIELDS
+        WHERE navigation-kind = zcx_gg_control_flow=>kind_call_selection_screen.
+      rv_own = abap_false.
+    ENDLOOP.
+  ENDMETHOD.
+
+  METHOD back_to_selection.
+    DATA ls_session TYPE ty_session.
+    DATA lv_page_id TYPE string.
+
+    ls_session = is_session.
+    DELETE ls_session-results WHERE page_kind = zif_gg_host_html_v1=>page_list.
+    IF ls_session-results IS INITIAL.
+      rs_response = back_in_report( ls_session ).
+      RETURN.
+    ENDIF.
+    ls_session-last_result = ls_session-results[ lines( ls_session-results ) ].
+* The program starts over, with what the user entered.
+    IF is_own_selection( ls_session ) = abap_true.
+      lv_page_id = |{ ls_session-session_id }-{ ls_session-next_page }|.
+      ls_session-next_page = ls_session-next_page + 1.
+      ls_session-report = fresh_report( ls_session-report ).
+      IF ls_session-resumable IS BOUND.
+        ls_session-resumable ?= ls_session-report.
+      ENDIF.
+      ls_session-last_result = zcl_gg_host=>run(
+        io_report            = ls_session-report
+        iv_program           = ls_session-program
+        iv_batch             = ls_session-batch
+        it_input             = it_values
+        iv_stop_before_start = abap_true
+        iv_present_selection = abap_true
+        it_messages          = it_messages
+        iv_session_id        = ls_session-session_id
+        iv_page_id           = lv_page_id ).
+      ls_session-results = VALUE #( ( ls_session-last_result ) ).
+    ENDIF.
+    CLEAR ls_session-pending_navigation.
+    CLEAR ls_session-pending_submit.
+    store( ls_session ).
+    rs_response = response_for( ls_session ).
+  ENDMETHOD.
+
+  METHOD report_input.
+    rt_input = is_result-values.
+    LOOP AT is_request-values INTO DATA(ls_request_value).
+      DELETE rt_input WHERE name = ls_request_value-name.
+      INSERT ls_request_value INTO TABLE rt_input.
+    ENDLOOP.
+* A browser posts only the selected button of a radio group. The group holds
+* one selection, so the program sees the others cleared, the default too.
+    LOOP AT is_request-values INTO ls_request_value WHERE value = 'X'.
+      READ TABLE is_result-states INTO DATA(ls_radio)
+        WITH KEY name = ls_request_value-name.
+      IF sy-subrc <> 0 OR ls_radio-group1 IS INITIAL.
+        CONTINUE.
+      ENDIF.
+      LOOP AT is_result-states INTO DATA(ls_sibling)
+          WHERE group1 = ls_radio-group1 AND name <> ls_radio-name.
+        DELETE rt_input WHERE name = ls_sibling-name.
+        INSERT VALUE #( name = ls_sibling-name value = '' ) INTO TABLE rt_input.
+      ENDLOOP.
+    ENDLOOP.
+  ENDMETHOD.
+
   METHOD dispatch_report.
     DATA ls_session TYPE ty_session.
     DATA ls_result TYPE zcl_gg_host=>ty_result.
@@ -930,25 +1426,8 @@ CLASS zcl_gg_host_runtime IMPLEMENTATION.
     IF sy-subrc = 0.
       lv_selection_tab = ls_selected_tab-ucomm.
     ENDIF.
-    lt_input = ls_session-last_result-values.
-    LOOP AT is_request-values INTO DATA(ls_request_value).
-      DELETE lt_input WHERE name = ls_request_value-name.
-      INSERT ls_request_value INTO TABLE lt_input.
-    ENDLOOP.
-* A browser posts only the selected button of a radio group. The group holds
-* one selection, so the program sees the others cleared, the default too.
-    LOOP AT is_request-values INTO ls_request_value WHERE value = 'X'.
-      READ TABLE ls_session-last_result-states INTO DATA(ls_radio)
-        WITH KEY name = ls_request_value-name.
-      IF sy-subrc <> 0 OR ls_radio-group1 IS INITIAL.
-        CONTINUE.
-      ENDIF.
-      LOOP AT ls_session-last_result-states INTO DATA(ls_sibling)
-          WHERE group1 = ls_radio-group1 AND name <> ls_radio-name.
-        DELETE lt_input WHERE name = ls_sibling-name.
-        INSERT VALUE #( name = ls_sibling-name value = '' ) INTO TABLE lt_input.
-      ENDLOOP.
-    ENDLOOP.
+    lt_input = report_input( is_request = is_request
+                             is_result  = ls_session-last_result ).
     lv_ucomm = is_request-ucomm.
     IF is_request-dynamic_action IS NOT INITIAL.
       lv_ucomm = COND #( WHEN is_request-dynamic_action = 'RESET' THEN 'RESET' ELSE 'DLGWIN' ).
@@ -972,6 +1451,7 @@ CLASS zcl_gg_host_runtime IMPLEMENTATION.
       ls_session-submit_report = report_for_submit( ls_session-pending_submit-program ).
     ENDIF.
     lv_page_id = |{ ls_session-session_id }-{ ls_session-next_page }|.
+    queue_control_event( is_request ).
 
 * On a list, Back and Cancel go back one level and Exit leaves the
 * program; the list processor runs them, not AT USER-COMMAND.
@@ -982,6 +1462,10 @@ CLASS zcl_gg_host_runtime IMPLEMENTATION.
         WHEN zif_gg_session_types_v1=>command_back OR zif_gg_session_types_v1=>command_cancel.
           lv_action = zif_gg_host_html_v1=>action_back.
         WHEN zif_gg_session_types_v1=>command_exit.
+          IF ls_session-list_caller IS BOUND.
+            rs_response = leave_dialog_list( ls_session ).
+            RETURN.
+          ENDIF.
           ls_session-last_result-page_kind = zif_gg_host_html_v1=>page_terminal.
           ls_session-last_result-navigation-kind = zcx_gg_control_flow=>kind_leave_program.
           store( ls_session ).
@@ -990,27 +1474,8 @@ CLASS zcl_gg_host_runtime IMPLEMENTATION.
       ENDCASE.
     ENDIF.
 
-* Back from the first screen of a report leaves the program.
-    IF lv_action = zif_gg_host_html_v1=>action_back
-        AND lines( ls_session-results ) <= 1.
-      ls_session-last_result-page_kind = zif_gg_host_html_v1=>page_terminal.
-      ls_session-last_result-navigation-kind = zcx_gg_control_flow=>kind_leave_program.
-      store( ls_session ).
-      rs_response = respond( ls_session ).
-      RETURN.
-    ENDIF.
     IF lv_action = zif_gg_host_html_v1=>action_back.
-      DELETE ls_session-results INDEX lines( ls_session-results ).
-      READ TABLE ls_session-results INTO ls_session-last_result INDEX lines( ls_session-results ).
-      CLEAR ls_session-pending_navigation.
-      CLEAR ls_session-pending_submit.
-      rs_response = response_for( ls_session ).
-      READ TABLE mt_sessions INTO DATA(ls_old_back)
-        WITH KEY session_id = ls_session-session_id.
-      lv_index = sy-tabix.
-      IF sy-subrc = 0.
-        MODIFY mt_sessions FROM ls_session INDEX lv_index.
-      ENDIF.
+      rs_response = back_in_report( ls_session ).
       RETURN.
     ENDIF.
 
@@ -1020,11 +1485,15 @@ CLASS zcl_gg_host_runtime IMPLEMENTATION.
         OR is_request-action = zif_gg_host_html_v1=>action_pf ).
       ls_session-report = fresh_report( ls_session-report ).
     ENDIF.
+    IF ls_session-batch = abap_false.
+      zcl_gg_host_compatibility=>begin_step( ls_session-popup_answers ).
+    ENDIF.
     CASE is_request-action.
       WHEN zif_gg_host_html_v1=>action_line.
         lv_index = is_request-row.
         ls_result = zcl_gg_host=>run(
           io_report              = ls_session-report
+          io_list_processing     = ls_session-list_events
           io_submit_report       = ls_session-submit_report
           iv_program             = ls_session-program
           iv_batch               = ls_session-batch
@@ -1035,6 +1504,7 @@ CLASS zcl_gg_host_runtime IMPLEMENTATION.
           iv_list_cursor         = is_request-row
           iv_cursor_field        = CONV zif_gg_session_types_v1=>ty_name( is_request-cursor_field )
           iv_cursor_value        = is_request-cursor_value
+          iv_cursor_column       = is_request-cursor_column
           iv_session_id          = ls_session-session_id
           iv_page_id             = lv_page_id
           iv_can_back            = xsdbool( lines( ls_session-results ) > 0 )
@@ -1043,11 +1513,13 @@ CLASS zcl_gg_host_runtime IMPLEMENTATION.
       WHEN zif_gg_host_html_v1=>action_command.
         ls_result = zcl_gg_host=>run(
           io_report              = ls_session-report
+          io_list_processing     = ls_session-list_events
           io_submit_report       = ls_session-submit_report
           iv_program             = ls_session-program
           iv_batch               = ls_session-batch
           it_input               = lt_input
           iv_user_command        = CONV zif_gg_list_proc_types_v1=>ty_ucomm( is_request-ucomm )
+          iv_cursor_column       = is_request-cursor_column
           iv_list_value          = is_request-value
           iv_list_target         = is_request-target
           is_list_find           = ls_session-last_result-list_outcome-find
@@ -1059,13 +1531,47 @@ CLASS zcl_gg_host_runtime IMPLEMENTATION.
           iv_can_back            = xsdbool( lines( ls_session-results ) > 0 )
           iv_pause_at_navigation = abap_true
           iv_action_receipt      = lv_action_receipt ).
+      WHEN zif_gg_host_html_v1=>action_control_event
+          OR zif_gg_host_html_v1=>action_tree_event.
+* The event goes to its control on the live list. A program that is not
+* showing a list has no control to take it.
+        IF ls_session-last_result-page_kind <> zif_gg_host_html_v1=>page_list
+            AND ls_session-last_result-page_kind <> zif_gg_host_html_v1=>page_selection.
+          rs_response = invalid_response( 'Unknown host action' ).
+          RETURN.
+        ENDIF.
+        DATA(lv_on_selection) = xsdbool( ls_session-last_result-page_kind = zif_gg_host_html_v1=>page_selection ).
+        ls_result = zcl_gg_host=>run(
+          io_report              = ls_session-report
+          io_list_processing     = ls_session-list_events
+          io_submit_report       = ls_session-submit_report
+          is_resume_navigation   = ls_session-pending_navigation
+          is_resume_submit       = ls_session-pending_submit
+          iv_selection_screen    = COND #( WHEN ls_session-pending_navigation-kind = zcx_gg_control_flow=>kind_call_selection_screen
+                                           THEN ls_session-pending_navigation-target
+                                           ELSE '1000' )
+          iv_stop_before_start   = lv_on_selection
+          is_selection           = ls_session-last_result
+          iv_program             = ls_session-program
+          iv_batch               = ls_session-batch
+          it_input               = lt_input
+          it_list_path           = ls_session-last_result-list_path
+          is_previous            = ls_session-last_result
+          iv_list_cursor         = is_request-row
+          iv_session_id          = ls_session-session_id
+          iv_page_id             = lv_page_id
+          iv_can_back            = xsdbool( lines( ls_session-results ) > 0 )
+          iv_pause_at_navigation = abap_true
+          iv_action_receipt      = lv_action_receipt ).
       WHEN zif_gg_host_html_v1=>action_pf.
         ls_result = zcl_gg_host=>run(
           io_report              = ls_session-report
+          io_list_processing     = ls_session-list_events
           iv_program             = ls_session-program
           iv_batch               = ls_session-batch
           it_input               = lt_input
           iv_pf_key              = is_request-pf_key
+          iv_cursor_column       = is_request-cursor_column
           it_list_path           = ls_session-last_result-list_path
           is_previous            = ls_session-last_result
           iv_list_cursor         = is_request-row
@@ -1078,6 +1584,7 @@ CLASS zcl_gg_host_runtime IMPLEMENTATION.
         ls_result = zcl_gg_host=>run(
           io_report              = ls_session-report
           iv_program             = ls_session-program
+          is_selection           = ls_session-last_result
           iv_batch               = ls_session-batch
           it_input               = lt_input
           iv_help_name           = CONV zif_gg_session_types_v1=>ty_name( is_request-target )
@@ -1091,6 +1598,7 @@ CLASS zcl_gg_host_runtime IMPLEMENTATION.
         ls_result = zcl_gg_host=>run(
           io_report              = ls_session-report
           iv_program             = ls_session-program
+          is_selection           = ls_session-last_result
           iv_batch               = ls_session-batch
           it_input               = lt_input
           iv_value_request       = CONV zif_gg_session_types_v1=>ty_name( is_request-target )
@@ -1109,6 +1617,7 @@ CLASS zcl_gg_host_runtime IMPLEMENTATION.
             io_report              = ls_session-report
             io_submit_report       = ls_session-submit_report
             iv_program             = ls_session-program
+            is_selection           = ls_session-last_result
             iv_batch               = ls_session-batch
             it_input               = lt_input
             iv_ucomm               = 'ECAN'
@@ -1125,6 +1634,7 @@ CLASS zcl_gg_host_runtime IMPLEMENTATION.
           ls_result = zcl_gg_host=>run(
             io_report            = ls_session-report
             iv_program           = ls_session-program
+            is_selection         = ls_session-last_result
             iv_batch             = ls_session-batch
             it_input             = lt_input
             iv_exit_ucomm        = 'ECAN'
@@ -1154,6 +1664,7 @@ CLASS zcl_gg_host_runtime IMPLEMENTATION.
           io_report              = ls_session-report
           io_submit_report       = ls_session-submit_report
           iv_program             = ls_session-program
+          is_selection           = ls_session-last_result
           iv_batch               = ls_session-batch
           it_input               = lt_input
           it_dynamic_input       = is_request-dynamic_values
@@ -1180,6 +1691,7 @@ CLASS zcl_gg_host_runtime IMPLEMENTATION.
           io_report              = ls_session-report
           io_submit_report       = ls_session-submit_report
           iv_program             = ls_session-program
+          is_selection           = ls_session-last_result
           iv_batch               = ls_session-batch
           it_input               = lt_input
           iv_ucomm               = lv_ucomm
@@ -1194,27 +1706,37 @@ CLASS zcl_gg_host_runtime IMPLEMENTATION.
         RETURN.
     ENDCASE.
 
+    zcl_gg_host_compatibility=>end_step( ).
+    IF ls_result-popup-kind IS NOT INITIAL.
+      rs_response = ask_in_report(
+        is_session = ls_session
+        is_result  = ls_result
+        is_request = is_request ).
+      RETURN.
+    ENDIF.
+    IF leaves_list( is_session = ls_session
+                    is_result  = ls_result ) = abap_true.
+      rs_response = leave_list( is_session = ls_session
+                                is_result  = ls_result ).
+      RETURN.
+    ENDIF.
+    IF is_request-action = zif_gg_host_html_v1=>action_submit
+        AND lv_ucomm = 'ONLI'
+        AND ls_session-pending_navigation-kind IS INITIAL
+        AND nothing_to_display( ls_result ) = abap_true.
+      rs_response = back_to_selection(
+        is_session  = ls_session
+        it_values   = ls_result-values
+        it_messages = ls_result-messages ).
+      RETURN.
+    ENDIF.
     ls_session-next_page = ls_session-next_page + 1.
 * Any run of the report can reach CALL SCREEN, Execute on the selection
 * screen included, so every run is taken over the same way as the first.
-    enter_report_result(
-      EXPORTING
-        is_result  = ls_result
-        iv_page_id = lv_page_id
-      CHANGING
-        cs_session = ls_session ).
-    store( ls_session ).
-    IF ls_session-dynpro_program IS NOT BOUND
-        AND ( ls_result-navigation-kind = zcx_gg_control_flow=>kind_call_transaction
-          OR ls_result-navigation-kind = zcx_gg_control_flow=>kind_leave_to_transaction
-          OR ls_result-navigation-kind = zcx_gg_control_flow=>kind_submit ).
-      rs_response = start_called(
-        is_navigation = ls_result-navigation
-        is_submit     = ls_result-submit
-        is_session    = ls_session ).
-      RETURN.
-    ENDIF.
-    rs_response = respond( ls_session ).
+    rs_response = show_report_result(
+      is_session = ls_session
+      is_result  = ls_result
+      iv_page_id = lv_page_id ).
   ENDMETHOD.
 
   METHOD close.
@@ -1224,6 +1746,7 @@ CLASS zcl_gg_host_runtime IMPLEMENTATION.
       ls_session-lifecycle->on_close( ).
     ENDIF.
     DELETE mt_sessions WHERE session_id = iv_session_id.
+    zcl_gg_host_session=>forget( iv_session_id ).
   ENDMETHOD.
 
   METHOD close_current.
@@ -1253,14 +1776,7 @@ CLASS zcl_gg_host_runtime IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD fresh_report.
-    DATA lo_transaction TYPE REF TO zif_gg_transaction_v1.
-
     ro_report = io_report.
-    TRY.
-        lo_transaction ?= io_report.
-      CATCH cx_sy_move_cast_error.
-        RETURN.
-    ENDTRY.
     DATA(lv_class_name) = cl_abap_classdescr=>get_class_name( io_report ).
     REPLACE FIRST OCCURRENCE OF '\CLASS=' IN lv_class_name WITH ''.
     TRY.
@@ -1373,6 +1889,16 @@ CLASS zcl_gg_host_runtime IMPLEMENTATION.
     DATA ls_result TYPE zcl_gg_host=>ty_result.
 
     ls_session = is_session.
+    IF ls_session-last_result-live_list IS BOUND
+        AND ls_session-last_result-live_list->is_suspended( ) = abap_true.
+      rs_response = return_to_list(
+        is_session = ls_session
+        iv_page_id = iv_page_id ).
+      RETURN.
+    ENDIF.
+    IF ls_session-batch = abap_false.
+      zcl_gg_host_compatibility=>begin_step( ls_session-popup_answers ).
+    ENDIF.
     ls_result = zcl_gg_host=>run(
       io_report              = ls_session-report
       io_submit_report       = ls_session-submit_report
@@ -1383,12 +1909,20 @@ CLASS zcl_gg_host_runtime IMPLEMENTATION.
       iv_session_id          = ls_session-session_id
       iv_page_id             = iv_page_id
       iv_pause_at_navigation = abap_true ).
+    zcl_gg_host_compatibility=>end_step( ).
+    IF ls_result-popup-kind IS NOT INITIAL.
+      rs_response = ask_in_report(
+        is_session = ls_session
+        is_result  = ls_result
+        iv_return  = abap_true ).
+      RETURN.
+    ENDIF.
+    CLEAR ls_session-popup_answers.
 * A report run that ends without list output leaves nothing to display. A
 * report the user started on its selection screen shows that screen again;
 * any other report has finished.
     IF nothing_to_display( ls_result ) = abap_true.
       IF ls_session-selection_start = abap_true.
-        DATA(lt_messages) = ls_result-messages.
         ls_result = zcl_gg_host=>run(
           io_report            = ls_session-report
           iv_program           = ls_session-program
@@ -1396,11 +1930,9 @@ CLASS zcl_gg_host_runtime IMPLEMENTATION.
           it_input             = ls_session-last_result-values
           iv_stop_before_start = abap_true
           iv_present_selection = abap_true
+          it_messages          = ls_result-messages
           iv_session_id        = ls_session-session_id
           iv_page_id           = iv_page_id ).
-        IF ls_result-messages IS INITIAL.
-          ls_result-messages = lt_messages.
-        ENDIF.
       ELSE.
         end_without_output(
           EXPORTING
@@ -1411,24 +1943,10 @@ CLASS zcl_gg_host_runtime IMPLEMENTATION.
       ENDIF.
     ENDIF.
     CLEAR ls_session-results.
-    enter_report_result(
-      EXPORTING
-        is_result  = ls_result
-        iv_page_id = iv_page_id
-      CHANGING
-        cs_session = ls_session ).
-    store( ls_session ).
-    IF ls_session-dynpro_program IS NOT BOUND
-        AND ( ls_result-navigation-kind = zcx_gg_control_flow=>kind_call_transaction
-          OR ls_result-navigation-kind = zcx_gg_control_flow=>kind_leave_to_transaction
-          OR ls_result-navigation-kind = zcx_gg_control_flow=>kind_submit ).
-      rs_response = start_called(
-        is_navigation = ls_result-navigation
-        is_submit     = ls_result-submit
-        is_session    = ls_session ).
-      RETURN.
-    ENDIF.
-    rs_response = respond( ls_session ).
+    rs_response = show_report_result(
+      is_session = ls_session
+      is_result  = ls_result
+      iv_page_id = iv_page_id ).
   ENDMETHOD.
 
   METHOD clear.
@@ -1578,6 +2096,15 @@ CLASS zcl_gg_host_runtime IMPLEMENTATION.
         ENDIF.
         RETURN.
       ENDIF.
+* The browser composes a tree event from the row it happened on: the page must
+* show that tree and, unless the event is for the tree itself, that node.
+      IF lines( lt_event_parts ) >= 3 AND strlen( lt_event_parts[ 2 ] ) > 5
+          AND substring( val = lt_event_parts[ 2 ]
+                         len = 5 ) = 'TREE_'
+          AND is_page-html CS |data-gg-control-id="{ zcl_gg_host_html=>escape_attribute( lt_event_parts[ 1 ] ) }"|
+          AND is_page-html CS |data-node-key="{ zcl_gg_host_html=>escape_attribute( lt_event_parts[ 3 ] ) }"|.
+        RETURN.
+      ENDIF.
 * The button of a sapevent anchor sits in the document of an HTML viewer,
 * which the page carries escaped once more.
       DATA(lv_nested_button) = zcl_gg_host_html=>escape_attribute(
@@ -1589,7 +2116,21 @@ CLASS zcl_gg_host_runtime IMPLEMENTATION.
           AND is_page-html NS lv_nested_button
           AND is_page-html NS lv_nested_form
           AND is_page-html NS |data-gg-dblclick-event="{ lv_event_attribute }"|
-          AND is_page-html NS |data-gg-click-event="{ lv_event_attribute }"|.
+          AND is_page-html NS |data-gg-click-event="{ lv_event_attribute }"|
+          AND is_page-html NS |data-gg-context-event="{ lv_event_attribute }"|
+          AND is_page-html NS |data-gg-change-event="{ lv_event_attribute }"|
+          AND is_page-html NS |data-gg-edit-event="{ lv_event_attribute }"|
+          AND is_page-html NS |data-gg-delayed-event="{ lv_event_attribute }"|
+          AND is_page-html NS |data-gg-ctrl-click-event="{ lv_event_attribute }"|
+          AND is_page-html NS |data-gg-shift-click-event="{ lv_event_attribute }"|
+          AND is_page-html NS |data-gg-scroll-previous="{ lv_event_attribute }"|
+          AND is_page-html NS |data-gg-scroll-next="{ lv_event_attribute }"|.
+* The keys a tree listens to, numbered as in CL_TREE_CONTROL_BASE.
+        DO 8 TIMES.
+          IF is_page-html CS |data-gg-key-{ sy-index }="{ lv_event_attribute }"|.
+            RETURN.
+          ENDIF.
+        ENDDO.
         rv_error = 'Control event is not offered by the current host page'.
       ENDIF.
       RETURN.

@@ -1,4 +1,4 @@
-CLASS cl_gui_control DEFINITION PUBLIC INHERITING FROM cl_gui_object GLOBAL FRIENDS cl_gui_cfw zcl_gg_gui_runtime.
+CLASS cl_gui_control DEFINITION PUBLIC INHERITING FROM cl_gui_object GLOBAL FRIENDS cl_gui_cfw zcl_gg_gui_runtime cl_salv_hierseq_table cl_alv_layout_dialog cl_alv_search_dialog.
   PUBLIC SECTION.
     INTERFACES if_cached_prop.
 
@@ -108,6 +108,16 @@ CLASS cl_gui_control DEFINITION PUBLIC INHERITING FROM cl_gui_object GLOBAL FRIE
         cntl_system_error.
 
   PROTECTED SECTION.
+* The functions of a list on the full screen, for the GUI status.
+    METHODS screen_functions
+      RETURNING
+        VALUE(result) TYPE zcl_gg_gui_runtime=>ty_screen_functions.
+
+* The GUI status the program gave a list on the full screen.
+    METHODS screen_status
+      RETURNING
+        VALUE(result) TYPE zif_gg_session_types_v1=>ty_gui_status.
+
     CLASS-METHODS escape_html
       IMPORTING
         text          TYPE string
@@ -121,6 +131,7 @@ CLASS cl_gui_control DEFINITION PUBLIC INHERITING FROM cl_gui_object GLOBAL FRIE
     DATA mv_top TYPE i.
     DATA mv_enabled TYPE abap_bool.
     DATA mv_visible TYPE abap_bool.
+    DATA mv_modal TYPE abap_bool.
     DATA mv_alive TYPE abap_bool.
     DATA mv_kind TYPE string.
 
@@ -132,6 +143,10 @@ CLASS cl_gui_control DEFINITION PUBLIC INHERITING FROM cl_gui_object GLOBAL FRIE
 * cl_gui_cfw hands the control the fields its HTML posted (named
 * gg-ctl:<control_id>:<key>, the key without the prefix) and the event the
 * user triggered.
+* Runs when every control has its values from the page: only then may an event
+* handler change other controls.
+    METHODS frontend_values_received.
+
     METHODS receive_frontend_values
       IMPORTING
         values TYPE zcl_gg_gui_runtime=>ty_fields.
@@ -147,13 +162,64 @@ CLASS cl_gui_control DEFINITION PUBLIC INHERITING FROM cl_gui_object GLOBAL FRIE
       RETURNING
         VALUE(result) TYPE abap_bool.
 
+* Called before the page is rendered: a control whose HTML is expensive builds
+* it here once, instead of with every change the program makes.
+    METHODS prepare_render.
+
+* Called when the user acted on the page: what the page showed only once, such
+* as an open menu, is not part of the next one.
+    METHODS leave_page.
+
+    CLASS-METHODS prepare_controls.
+
+* A message of the control itself, for the status bar.
+    CLASS-METHODS send_message
+      IMPORTING
+        text TYPE string.
+
 * The value of the submit button that sends EVENT with PARAMS to this control.
+* A dialog of a control: a window with its buttons at the bottom right. CANCEL
+* is the event of the button in the title bar.
+    METHODS dialog_html
+      IMPORTING
+        title         TYPE string
+        body          TYPE string
+        footer        TYPE string
+        cancel        TYPE string
+      RETURNING
+        VALUE(result) TYPE string.
+    METHODS dialog_button
+      IMPORTING
+        event         TYPE string
+        label         TYPE string
+        icon          TYPE string OPTIONAL
+        text          TYPE string OPTIONAL
+      RETURNING
+        VALUE(result) TYPE string.
     METHODS frontend_event_value
       IMPORTING
         event         TYPE string
         params        TYPE string_table OPTIONAL
       RETURNING
         VALUE(result) TYPE string.
+
+* The items of a context menu as an HTML menu. Choosing a function sends EVENT
+* with PARAMS and the function code to this control.
+    METHODS menu_html
+      IMPORTING
+        items         TYPE zcl_gg_context_menu_state=>ty_items
+        event         TYPE string
+        params        TYPE string_table OPTIONAL
+        label         TYPE string DEFAULT `Context menu`
+      RETURNING
+        VALUE(result) TYPE string.
+
+* The function codes that can be chosen in a menu and its submenus.
+    CLASS-METHODS menu_functions
+      IMPORTING
+        items         TYPE zcl_gg_context_menu_state=>ty_items
+      RETURNING
+        VALUE(result) TYPE string_table.
 
 * The name of a field this control's HTML posts on every round trip.
     METHODS frontend_field_name
@@ -213,10 +279,85 @@ CLASS cl_gui_control DEFINITION PUBLIC INHERITING FROM cl_gui_object GLOBAL FRIE
       RETURNING
         VALUE(result) TYPE string.
 
+* The output of a field as an ALV shows it: numbers with thousands separators
+* and a trailing minus, NUMC without leading zeros, initial dates blank.
+    CLASS-METHODS format_field_value
+      IMPORTING
+        iv_value      TYPE string
+        is_fieldcat   TYPE lvc_s_fcat
+      RETURNING
+        VALUE(result) TYPE string.
+
+* The reverse for input: the value as the program's field takes it.
+    CLASS-METHODS parse_field_value
+      IMPORTING
+        iv_value      TYPE string
+        is_fieldcat   TYPE lvc_s_fcat
+      RETURNING
+        VALUE(result) TYPE string.
+
+* The decimals of a currency; most have two, the exceptions are the ones SAP
+* delivers.
+    CLASS-METHODS currency_decimals
+      IMPORTING
+        iv_currency   TYPE clike
+      RETURNING
+        VALUE(result) TYPE i.
+
+* An amount is stored with the decimals of its field, whatever the currency:
+* 123.45 in a currency without decimals means 12345.
+    CLASS-METHODS shift_amount
+      IMPORTING
+        iv_value      TYPE string
+        iv_from       TYPE i
+        iv_to         TYPE i
+      RETURNING
+        VALUE(result) TYPE string.
+
+    CLASS-METHODS decimals_of
+      IMPORTING
+        iv_value      TYPE string
+      RETURNING
+        VALUE(result) TYPE i.
+
+    CLASS-METHODS is_numeric_type
+      IMPORTING
+        iv_type       TYPE clike
+      RETURNING
+        VALUE(result) TYPE abap_bool.
+
+    CLASS-METHODS is_number
+      IMPORTING
+        iv_value      TYPE string
+      RETURNING
+        VALUE(result) TYPE abap_bool.
+
+    CLASS-METHODS group_number
+      IMPORTING
+        iv_value      TYPE string
+      RETURNING
+        VALUE(result) TYPE string.
+
+    CLASS-METHODS apply_edit_mask
+      IMPORTING
+        iv_value      TYPE string
+        iv_mask       TYPE string
+      RETURNING
+        VALUE(result) TYPE string.
+
     CLASS-METHODS set_payload
       IMPORTING
         control TYPE REF TO cl_gui_control
         payload TYPE string.
+    CLASS-METHODS move_to_parent
+      IMPORTING
+        control   TYPE REF TO cl_gui_control
+        parent_id TYPE string.
+
+    CLASS-METHODS detach_children
+      IMPORTING
+        parent_id TYPE string.
+
     CLASS-METHODS set_html
       IMPORTING
         control TYPE REF TO cl_gui_control
@@ -232,19 +373,8 @@ CLASS cl_gui_control DEFINITION PUBLIC INHERITING FROM cl_gui_object GLOBAL FRIE
 
     CLASS-METHODS set_text_state
       IMPORTING
-        control           TYPE REF TO cl_gui_control
-        toolbar_mode      TYPE abap_bool OPTIONAL
-        statusbar_mode    TYPE abap_bool OPTIONAL
-        wordwrap_mode     TYPE i OPTIONAL
-        wordwrap_position TYPE i OPTIONAL
-        wrap_to_linebreak TYPE i OPTIONAL
-        fixed_font        TYPE i OPTIONAL
-        modified          TYPE i OPTIONAL
-        cursor_line       TYPE i OPTIONAL
-        cursor_pos        TYPE i OPTIONAL
-        protected_from    TYPE i OPTIONAL
-        protected_to      TYPE i OPTIONAL
-        readonly          TYPE abap_bool OPTIONAL.
+        control  TYPE REF TO cl_gui_control
+        readonly TYPE abap_bool.
 
     CLASS-METHODS set_picture_state
       IMPORTING
@@ -321,6 +451,12 @@ CLASS cl_gui_control DEFINITION PUBLIC INHERITING FROM cl_gui_object GLOBAL FRIE
       RETURNING
         VALUE(result) TYPE abap_bool.
     CLASS-METHODS clear.
+    CLASS-METHODS render_docks
+      IMPORTING
+        iv_screen     TYPE string OPTIONAL
+        is_sapevent   TYPE zcl_gg_gui_runtime=>ty_sapevent OPTIONAL
+      RETURNING
+        VALUE(result) TYPE zcl_gg_gui_runtime=>ty_docks.
     CLASS-METHODS save_state
       RETURNING
         VALUE(result) TYPE REF TO data.
@@ -332,41 +468,47 @@ CLASS cl_gui_control DEFINITION PUBLIC INHERITING FROM cl_gui_object GLOBAL FRIE
         html TYPE string.
     CLASS-METHODS clear_external_html.
 
+    CLASS-METHODS get_screen_functions
+      RETURNING
+        VALUE(result) TYPE zcl_gg_gui_runtime=>ty_screen_functions.
+
+    CLASS-METHODS get_screen_status
+      RETURNING
+        VALUE(result) TYPE zif_gg_session_types_v1=>ty_gui_status.
+
+    CLASS-METHODS fullscreen_control
+      RETURNING
+        VALUE(result) TYPE REF TO cl_gui_control.
+
+* The title of the page; a popup without a caption of its own shows it.
+    CLASS-METHODS set_window_title
+      IMPORTING
+        title TYPE string.
+
 * The control registry row is internal: it is only read by this class, the
 * render path, and nothing else. Keep the type private so no invented
 * structure appears in a public section.
     TYPES: BEGIN OF ty_snapshot,
-             control_id             TYPE string,
-             parent_id              TYPE string,
-             kind                   TYPE string,
-             left                   TYPE i,
-             top                    TYPE i,
-             width                  TYPE i,
-             height                 TYPE i,
-             enabled                TYPE abap_bool,
-             visible                TYPE abap_bool,
-             focused                TYPE abap_bool,
-             payload                TYPE string,
-             html                   TYPE string,
-             buttons                TYPE ttb_button,
-             sapevent               TYPE abap_bool,
-             text_toolbar_mode      TYPE abap_bool,
-             text_statusbar_mode    TYPE abap_bool,
-             text_wordwrap_mode     TYPE i,
-             text_wordwrap_position TYPE i,
-             text_wrap_to_linebreak TYPE i,
-             text_fixed_font        TYPE i,
-             text_modified          TYPE i,
-             text_cursor_line       TYPE i,
-             text_cursor_pos        TYPE i,
-             text_protected_from    TYPE i,
-             text_protected_to      TYPE i,
-             text_readonly          TYPE abap_bool,
-             picture_display_mode   TYPE i,
-             picture_border         TYPE i,
-             picture_state          TYPE string,
-             picture_alt_text       TYPE string,
-             fill_screen            TYPE abap_bool,
+             control_id           TYPE string,
+             parent_id            TYPE string,
+             kind                 TYPE string,
+             left                 TYPE i,
+             top                  TYPE i,
+             width                TYPE i,
+             height               TYPE i,
+             enabled              TYPE abap_bool,
+             visible              TYPE abap_bool,
+             focused              TYPE abap_bool,
+             payload              TYPE string,
+             html                 TYPE string,
+             buttons              TYPE ttb_button,
+             sapevent             TYPE abap_bool,
+             text_readonly        TYPE abap_bool,
+             picture_display_mode TYPE i,
+             picture_border       TYPE i,
+             picture_state        TYPE string,
+             picture_alt_text     TYPE string,
+             fill_screen          TYPE abap_bool,
             END OF ty_snapshot.
     TYPES ty_snapshots TYPE STANDARD TABLE OF ty_snapshot WITH DEFAULT KEY.
     TYPES: BEGIN OF ty_object,
@@ -390,8 +532,20 @@ CLASS cl_gui_control DEFINITION PUBLIC INHERITING FROM cl_gui_object GLOBAL FRIE
       RETURNING
         VALUE(result) TYPE REF TO cl_gui_control.
     CLASS-DATA mo_focus TYPE REF TO cl_gui_control.
+* The program set the focus in this step; afterwards the user moves it.
+    CLASS-DATA mv_focus_moved TYPE abap_bool.
     CLASS-DATA mt_snapshots TYPE ty_snapshots.
     CLASS-DATA mv_external_html TYPE string.
+    CLASS-DATA mv_window_title TYPE string.
+    CLASS-METHODS render_dialogbox
+      IMPORTING
+        is_snapshot    TYPE ty_snapshot
+        iv_style       TYPE string
+        iv_hidden      TYPE string
+        iv_state_class TYPE string
+        is_sapevent    TYPE zcl_gg_gui_runtime=>ty_sapevent OPTIONAL
+      RETURNING
+        VALUE(result)  TYPE string.
     CLASS-METHODS sync
       IMPORTING
         control TYPE REF TO cl_gui_control.
@@ -492,6 +646,17 @@ CLASS cl_gui_control DEFINITION PUBLIC INHERITING FROM cl_gui_object GLOBAL FRIE
         is_sapevent    TYPE zcl_gg_gui_runtime=>ty_sapevent OPTIONAL
       RETURNING
         VALUE(result)  TYPE string.
+* The bars between the rows or the columns, and the field in which the
+* browser reports the sizes the user dragged them to.
+    CLASS-METHODS splitter_sashes_html
+      IMPORTING
+        iv_control_id TYPE string
+        iv_payload    TYPE string
+        iv_axis       TYPE string
+        iv_count      TYPE i
+      RETURNING
+        VALUE(result) TYPE string.
+
     CLASS-METHODS splitter_payload_value
       IMPORTING
         iv_payload    TYPE string
@@ -510,6 +675,7 @@ CLASS cl_gui_control DEFINITION PUBLIC INHERITING FROM cl_gui_object GLOBAL FRIE
         iv_payload     TYPE string
         iv_mode_key    TYPE string
         iv_sizes_key   TYPE string
+        iv_sash_key    TYPE string
         iv_track_count TYPE i
       RETURNING
         VALUE(result)  TYPE string.
@@ -519,10 +685,16 @@ CLASS cl_gui_control DEFINITION PUBLIC INHERITING FROM cl_gui_object GLOBAL FRIE
         iv_container_name TYPE string
       RETURNING
         VALUE(result)     TYPE string.
-    CLASS-METHODS docking_style
+    CLASS-METHODS add_dock
       IMPORTING
-        is_snapshot   TYPE ty_snapshot
-        iv_style      TYPE string
+        is_snapshot TYPE ty_snapshot
+        iv_index    TYPE i
+        is_sapevent TYPE zcl_gg_gui_runtime=>ty_sapevent OPTIONAL
+      CHANGING
+        cs_docks    TYPE zcl_gg_gui_runtime=>ty_docks.
+    CLASS-METHODS window_fields_html
+      IMPORTING
+        iv_control_id TYPE string
       RETURNING
         VALUE(result) TYPE string.
     CLASS-METHODS render_toolbar_html
@@ -602,6 +774,21 @@ CLASS cl_gui_control IMPLEMENTATION.
       ls_snapshot-payload = payload.
       MODIFY mt_snapshots FROM ls_snapshot INDEX sy-tabix.
     ENDIF.
+  ENDMETHOD.
+
+  METHOD move_to_parent.
+    READ TABLE mt_snapshots ASSIGNING FIELD-SYMBOL(<snapshot>)
+      WITH KEY control_id = control->control_id.
+    IF sy-subrc = 0.
+      <snapshot>-parent_id = parent_id.
+    ENDIF.
+  ENDMETHOD.
+
+  METHOD detach_children.
+* A control without a place on the screen is alive but not shown.
+    LOOP AT mt_snapshots ASSIGNING FIELD-SYMBOL(<snapshot>) WHERE parent_id = parent_id.
+      <snapshot>-parent_id = 'DETACHED'.
+    ENDLOOP.
   ENDMETHOD.
 
   METHOD set_html.
@@ -705,7 +892,7 @@ CLASS cl_gui_control IMPLEMENTATION.
   METHOD state_class.
     result = `gg-state`.
     IF iv_focused = abap_true.
-      result = result && ` gg-state-focused`.
+      result = result && ` gg-state-focused` && COND string( WHEN mv_focus_moved = abap_true THEN ` gg-focus-now` ).
     ENDIF.
     IF iv_selected = abap_true.
       result = result && ` gg-state-selected`.
@@ -736,6 +923,190 @@ CLASS cl_gui_control IMPLEMENTATION.
     ENDIF.
     IF iv_readonly = abap_true.
       result = result && ` gg-state-readonly`.
+    ENDIF.
+  ENDMETHOD.
+
+  METHOD is_numeric_type.
+    result = xsdbool( iv_type IS NOT INITIAL AND iv_type CA 'IPFbs8ae' ).
+  ENDMETHOD.
+
+  METHOD is_number.
+    result = xsdbool( matches( val   = iv_value
+                               regex = '^-?[0-9]+([.][0-9]+)?$' ) ).
+  ENDMETHOD.
+
+  METHOD group_number.
+    DATA lv_integer TYPE string.
+    DATA lv_fraction TYPE string.
+    DATA lv_length TYPE i.
+
+    SPLIT iv_value AT '.' INTO lv_integer lv_fraction.
+    DATA(lv_negative) = xsdbool( lv_integer CP '-*' ).
+    REPLACE FIRST OCCURRENCE OF '-' IN lv_integer WITH ''.
+    WHILE strlen( lv_integer ) > 3.
+      lv_length = strlen( lv_integer ) - 3.
+      result = |,{ substring( val = lv_integer
+                              off = lv_length ) }{ result }|.
+      lv_integer = substring( val = lv_integer
+                              off = 0
+                              len = lv_length ).
+    ENDWHILE.
+    result = lv_integer && result.
+    IF lv_fraction IS NOT INITIAL.
+      result = |{ result }.{ lv_fraction }|.
+    ENDIF.
+    IF lv_negative = abap_true.
+      result = |{ result }-|.
+    ENDIF.
+  ENDMETHOD.
+
+  METHOD apply_edit_mask.
+    DATA lv_position TYPE i.
+    DATA lv_used TYPE i.
+
+    DO strlen( iv_mask ) TIMES.
+      lv_position = sy-index - 1.
+      DATA(lv_char) = substring( val = iv_mask
+                                 off = lv_position
+                                 len = 1 ).
+      IF lv_char <> '_'.
+        result = result && lv_char.
+      ELSEIF lv_used < strlen( iv_value ).
+        result = result && substring( val = iv_value
+                                      off = lv_used
+                                      len = 1 ).
+        lv_used = lv_used + 1.
+      ENDIF.
+    ENDDO.
+  ENDMETHOD.
+
+  METHOD format_field_value.
+    DATA lv_scaled TYPE decfloat34.
+    DATA lv_sample TYPE string.
+
+    result = iv_value.
+    IF is_fieldcat-edit_mask CA '_' AND is_fieldcat-edit_mask NP '==*'.
+      result = apply_edit_mask( iv_value = iv_value
+                                iv_mask  = CONV string( is_fieldcat-edit_mask ) ).
+      RETURN.
+    ENDIF.
+    IF is_fieldcat-inttype = 'D'.
+      result = COND #( WHEN iv_value CO ' 0' THEN ``
+                       ELSE format_external_value( iv_value = iv_value
+                                                   iv_type  = `D` ) ).
+    ELSEIF is_fieldcat-inttype = 'T'.
+      result = format_external_value( iv_value = iv_value
+                                      iv_type  = `T` ).
+    ELSEIF is_fieldcat-inttype = 'N'.
+      IF is_fieldcat-lzero IS INITIAL.
+        SHIFT result LEFT DELETING LEADING '0'.
+      ENDIF.
+    ELSEIF is_numeric_type( is_fieldcat-inttype ) = abap_true.
+      DATA(lv_number) = condense( iv_value ).
+      IF is_number( lv_number ) = abap_false.
+        RETURN.
+      ENDIF.
+      IF is_fieldcat-currency IS NOT INITIAL AND is_fieldcat-inttype = 'P'
+          AND currency_decimals( is_fieldcat-currency ) <> decimals_of( lv_number ).
+        lv_number = shift_amount( iv_value = lv_number
+                                  iv_from  = decimals_of( lv_number )
+                                  iv_to    = currency_decimals( is_fieldcat-currency ) ).
+      ENDIF.
+      IF is_fieldcat-no_zero IS NOT INITIAL AND lv_number CO '-0.'.
+        CLEAR result.
+        RETURN.
+      ENDIF.
+      DATA(lv_decimals) = COND i( WHEN is_fieldcat-decimals_o CO ' 0123456789' AND is_fieldcat-decimals_o IS NOT INITIAL
+                                  THEN is_fieldcat-decimals_o
+                                  ELSE -1 ).
+      IF lv_decimals >= 0 OR is_fieldcat-round <> 0.
+* A rounded column shows the value divided by a power of ten.
+        lv_scaled = lv_number.
+        lv_sample = lv_number.
+        DO abs( is_fieldcat-round ) TIMES.
+          lv_scaled = COND #( WHEN is_fieldcat-round > 0 THEN lv_scaled / 10 ELSE lv_scaled * 10 ).
+        ENDDO.
+        lv_number = format_total_value( iv_value    = lv_scaled
+                                        iv_decimals = lv_decimals
+                                        iv_sample   = lv_sample ).
+      ENDIF.
+      result = group_number( lv_number ).
+      IF is_fieldcat-no_sign IS NOT INITIAL.
+        REPLACE FIRST OCCURRENCE OF '-' IN result WITH ''.
+      ENDIF.
+    ELSEIF is_fieldcat-edit IS INITIAL AND is_fieldcat-no_convext IS INITIAL AND iv_value CO ' 0123456789'
+        AND ( is_fieldcat-convexit = 'ALPHA' OR is_fieldcat-edit_mask = '==ALPHA' ).
+      SHIFT result LEFT DELETING LEADING '0'.
+    ENDIF.
+  ENDMETHOD.
+
+  METHOD currency_decimals.
+    result = SWITCH #( to_upper( iv_currency )
+      WHEN 'ADP' OR 'AFA' OR 'BEF' OR 'BIF' OR 'BYB' OR 'BYR' OR 'CLP' OR 'COP' OR 'DJF' OR 'ECS' OR 'ESP' OR 'GNF' OR 'GRD' OR 'HUF' THEN 0
+      WHEN 'IDR' OR 'ISK' OR 'ITL' OR 'JPY' OR 'KMF' OR 'KRW' OR 'LAK' OR 'LUF' OR 'MGF' OR 'MZM' OR 'PTE' OR 'PYG' OR 'ROL' OR 'RWF' THEN 0
+      WHEN 'TJR' OR 'TMM' OR 'TPE' OR 'TRL' OR 'TWD' OR 'UGX' OR 'VND' OR 'VUV' OR 'XAF' OR 'XOF' OR 'XPF' THEN 0
+      WHEN 'BHD' OR 'DEM3' OR 'IQD' OR 'JOD' OR 'KWD' OR 'LYD' OR 'OMR' OR 'TND' THEN 3
+      WHEN 'AU5' OR 'USDN' THEN 5
+      ELSE 2 ).
+* The keys 0 to 14 stand for that many decimals.
+    IF iv_currency IS NOT INITIAL AND iv_currency CO ' 0123456789' AND strlen( iv_currency ) <= 2.
+      result = iv_currency.
+    ENDIF.
+  ENDMETHOD.
+
+  METHOD decimals_of.
+    SPLIT condense( iv_value ) AT '.' INTO DATA(lv_integer) DATA(lv_fraction).
+    result = strlen( lv_fraction ).
+  ENDMETHOD.
+
+  METHOD shift_amount.
+    DATA lv_amount TYPE decfloat34.
+
+    lv_amount = condense( iv_value ).
+    DO abs( iv_from - iv_to ) TIMES.
+      lv_amount = COND #( WHEN iv_from > iv_to THEN lv_amount * 10 ELSE lv_amount / 10 ).
+    ENDDO.
+    result = format_total_value( iv_value    = lv_amount
+                                 iv_decimals = iv_to ).
+  ENDMETHOD.
+
+  METHOD parse_field_value.
+    DATA(lv_value) = condense( iv_value ).
+    result = iv_value.
+    IF is_fieldcat-inttype = 'D'.
+      IF lv_value IS INITIAL.
+        result = `00000000`.
+      ELSEIF matches( val   = lv_value
+                      regex = '^[0-9]{2}[.][0-9]{2}[.][0-9]{4}$' ).
+        SPLIT lv_value AT '.' INTO DATA(lv_day) DATA(lv_month) DATA(lv_year).
+        result = lv_year && lv_month && lv_day.
+      ENDIF.
+    ELSEIF is_fieldcat-inttype = 'T'.
+      result = replace( val  = lv_value
+                        sub  = ':'
+                        with = ''
+                        occ  = 0 ).
+      IF result IS INITIAL.
+        result = `000000`.
+      ENDIF.
+    ELSEIF is_numeric_type( is_fieldcat-inttype ) = abap_true.
+      result = replace( val  = lv_value
+                        sub  = ','
+                        with = ''
+                        occ  = 0 ).
+      IF result CP '*-'.
+        result = |-{ substring( val = result
+                                off = 0
+                                len = strlen( result ) - 1 ) }|.
+      ELSEIF result IS INITIAL.
+        result = `0`.
+      ENDIF.
+      IF is_fieldcat-currency IS NOT INITIAL AND is_number( result ) = abap_true
+          AND currency_decimals( is_fieldcat-currency ) <> is_fieldcat-decimals.
+        result = shift_amount( iv_value = result
+                               iv_from  = currency_decimals( is_fieldcat-currency )
+                               iv_to    = CONV #( is_fieldcat-decimals ) ).
+      ENDIF.
     ENDIF.
   ENDMETHOD.
 
@@ -814,7 +1185,7 @@ CLASS cl_gui_control IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD clear.
-    CLEAR: mv_next_id, mo_focus, mt_snapshots, mv_external_html, mt_objects.
+    CLEAR: mv_next_id, mo_focus, mv_focus_moved, mt_snapshots, mv_external_html, mt_objects.
   ENDMETHOD.
 
   METHOD save_state.
@@ -848,6 +1219,46 @@ CLASS cl_gui_control IMPLEMENTATION.
     mv_external_html = html.
   ENDMETHOD.
 
+  METHOD set_window_title.
+    mv_window_title = title.
+  ENDMETHOD.
+
+  METHOD screen_functions.
+* Only a list on the full screen has some.
+    CLEAR result.
+  ENDMETHOD.
+
+  METHOD screen_status.
+* Only a list on the full screen can have one.
+    CLEAR result.
+  ENDMETHOD.
+
+  METHOD fullscreen_control.
+    IF mv_external_html IS INITIAL.
+      RETURN.
+    ENDIF.
+    LOOP AT mt_snapshots INTO DATA(ls_snapshot) WHERE kind = 'SALV_FULLSCREEN'.
+      DATA(lo_control) = find_control( ls_snapshot-control_id ).
+      IF lo_control IS BOUND AND ls_snapshot-html = mv_external_html.
+        result = lo_control.
+      ENDIF.
+    ENDLOOP.
+  ENDMETHOD.
+
+  METHOD get_screen_functions.
+    DATA(lo_control) = fullscreen_control( ).
+    IF lo_control IS BOUND.
+      result = lo_control->screen_functions( ).
+    ENDIF.
+  ENDMETHOD.
+
+  METHOD get_screen_status.
+    DATA(lo_control) = fullscreen_control( ).
+    IF lo_control IS BOUND.
+      result = lo_control->screen_status( ).
+    ENDIF.
+  ENDMETHOD.
+
   METHOD clear_external_html.
     CLEAR mv_external_html.
   ENDMETHOD.
@@ -857,6 +1268,7 @@ CLASS cl_gui_control IMPLEMENTATION.
 
     DATA lv_host_id TYPE string.
     DATA lv_standalone_height TYPE i VALUE 240.
+    prepare_controls( ).
     IF iv_container_name IS NOT INITIAL.
       LOOP AT mt_snapshots INTO DATA(ls_host_candidate)
           WHERE kind = 'CUSTOM_CONTAINER'.
@@ -888,7 +1300,12 @@ CLASS cl_gui_control IMPLEMENTATION.
     ELSE.
       result = |<section class="gg-controls gg-controls-standalone" aria-label="GUI controls" style="display:flow-root;position:relative;min-height:{ lv_standalone_height }px">|.
     ENDIF.
-    LOOP AT mt_snapshots INTO DATA(ls_snapshot) WHERE kind <> 'EVENT_BRIDGE' AND kind <> 'SALV_FULLSCREEN'.
+    LOOP AT mt_snapshots INTO DATA(ls_snapshot)
+        WHERE kind <> 'SALV_FULLSCREEN'.
+* Docked containers frame the whole screen, see RENDER_DOCKS.
+      IF iv_document = abap_false AND ls_snapshot-kind = 'DOCKING_CONTAINER'.
+        CONTINUE.
+      ENDIF.
       IF iv_container_name IS NOT INITIAL
           AND ls_snapshot-control_id <> lv_host_id
           AND belongs_to_container(
@@ -910,11 +1327,9 @@ CLASS cl_gui_control IMPLEMENTATION.
           CONTINUE.
         ENDIF.
       ENDIF.
-      DATA(lv_style) = docking_style(
-        is_snapshot = ls_snapshot
-        iv_style    = top_level_style(
-          is_snapshot       = ls_snapshot
-          iv_container_name = iv_container_name ) ).
+      DATA(lv_style) = top_level_style(
+        is_snapshot       = ls_snapshot
+        iv_container_name = iv_container_name ).
       DATA(lv_hidden) = COND string( WHEN ls_snapshot-visible = abap_false THEN ' hidden' ELSE '' ).
       DATA(lv_disabled) = COND string( WHEN ls_snapshot-enabled = abap_false THEN ' disabled' ELSE '' ).
       lv_state_class = state_class(
@@ -965,6 +1380,7 @@ CLASS cl_gui_control IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD render_dialogs_html.
+    prepare_controls( ).
     LOOP AT mt_snapshots INTO DATA(ls_snapshot)
         WHERE kind = 'DIALOGBOX_CONTAINER'.
       IF find_control( ls_snapshot-control_id ) IS NOT BOUND.
@@ -987,19 +1403,48 @@ CLASS cl_gui_control IMPLEMENTATION.
     ENDLOOP.
   ENDMETHOD.
 
+  METHOD render_dialogbox.
+* The title bar shows the caption, and its close button raises the CLOSE
+* event of the dialog box.
+    DATA(lv_body) = is_snapshot-html && render_nested_html(
+      iv_parent_id = is_snapshot-control_id
+      is_sapevent  = is_sapevent ).
+    DATA(lo_dialog) = find_control( is_snapshot-control_id ).
+    DATA(lv_modal) = xsdbool( lo_dialog IS BOUND AND lo_dialog->mv_modal = abap_true ).
+    DATA(lv_caption) = escape( COND string( WHEN lv_modal = abap_true AND is_snapshot-payload IS INITIAL
+                                            THEN mv_window_title
+                                            ELSE is_snapshot-payload ) ).
+    result = |{ COND string( WHEN lv_modal = abap_true THEN `<div class="gg-dialog-shield"></div>` ) }|
+             && |<section class="gg-control gg-container gg-dialog-modeless{ COND string( WHEN lv_modal = abap_true THEN ` gg-dialog-modal` ) } { iv_state_class }" style="{ iv_style }" |
+             && |id="{ escape( is_snapshot-control_id ) }" data-control-kind="{ is_snapshot-kind }" data-modeless="{ COND string( WHEN lv_modal = abap_true THEN `false` ELSE `true` ) }" |
+             && |data-dialog-left="{ is_snapshot-left }" data-dialog-top="{ is_snapshot-top }" data-dialog-width="{ is_snapshot-width }" data-dialog-height="{ is_snapshot-height }" |
+             && |role="dialog" aria-modal="{ COND string( WHEN lv_modal = abap_true THEN `true` ELSE `false` ) }" |
+             && |aria-label="{ lv_caption }"{ iv_hidden }>|
+             && |<header class="gg-dialog-title"><span>{ lv_caption }</span>|
+             && COND string( WHEN is_snapshot-kind = 'DIALOGBOX_CONTAINER'
+                             THEN |<button class="gg-dialog-close" type="submit" name="gg_control_event" value="{ escape( |{ is_snapshot-control_id }\|CLOSE| ) }" formnovalidate |
+                                  && `aria-label="Close" title="Close">&#x2715;</button>` )
+             && window_fields_html( is_snapshot-control_id )
+             && `</header>`
+             && |<div class="gg-dialog-body">{ lv_body }</div>|.
+* A list without functions of its own still has the button that goes on.
+    IF lv_modal = abap_true AND is_snapshot-html IS NOT INITIAL.
+      result = result
+               && |<footer class="gg-dialog-footer"><button type="submit" name="gg_control_event" value="{ escape( |{ is_snapshot-control_id }\|CLOSE| ) }" formnovalidate |
+               && |aria-label="Continue" title="Continue">{ zcl_gg_host_icons=>icon( iv_name = `ICON_SYSTEM_OKAY` ) }</button></footer>|.
+    ENDIF.
+    result = result && `</section>`.
+  ENDMETHOD.
+
   METHOD render_control_html.
     CASE is_snapshot-kind.
       WHEN 'DIALOGBOX_CONTAINER'.
-        DATA(lv_dialog_html) = render_nested_html(
-          iv_parent_id = is_snapshot-control_id
-          is_sapevent  = is_sapevent ).
-* The title bar shows the caption, and its close button raises the CLOSE
-* event of the dialog box.
-        result = |<section class="gg-control gg-container gg-dialog-modeless { iv_state_class }" style="{ iv_style }" id="{ escape( is_snapshot-control_id ) }" data-control-kind="DIALOGBOX_CONTAINER" |
-                 && |data-modeless="true" data-dialog-left="{ is_snapshot-left }" data-dialog-top="{ is_snapshot-top }" data-dialog-width="{ is_snapshot-width }" data-dialog-height="{ is_snapshot-height }" |
-                 && |role="dialog" aria-modal="false" aria-label="{ escape( is_snapshot-payload ) }"{ iv_hidden }><header class="gg-dialog-title"><span>{ escape( is_snapshot-payload ) }</span><button |
-                 && |class="gg-dialog-close" type="submit" name="gg_control_event" value="{ escape( |{ is_snapshot-control_id }\|CLOSE| ) }" formnovalidate aria-label="Close" title="Close">&#x2715;</button></header>|
-                 && |<div class="gg-dialog-body">{ lv_dialog_html }</div></section>|.
+        result = render_dialogbox(
+          is_snapshot    = is_snapshot
+          iv_style       = iv_style
+          iv_hidden      = iv_hidden
+          iv_state_class = iv_state_class
+          is_sapevent    = is_sapevent ).
       WHEN 'CUSTOM_CONTAINER' OR 'DOCKING_CONTAINER'.
         DATA(lv_container_html) = ``.
         IF is_snapshot-kind = 'DOCKING_CONTAINER'.
@@ -1009,10 +1454,6 @@ CLASS cl_gui_control IMPLEMENTATION.
         ENDIF.
         result = |<section class="gg-control gg-container { iv_state_class }" style="{ iv_style }" id="{ escape( is_snapshot-control_id ) }" data-control-kind="{ escape( is_snapshot-kind ) }" |
                  && |data-payload="{ escape( is_snapshot-payload ) }" role="region" aria-label="{ escape( is_snapshot-kind ) }"{ iv_hidden }>{ is_snapshot-html }{ lv_container_html }</section>|.
-      WHEN 'LIST_TREE'.
-        DATA(lv_list_tree_heading) = escape( is_snapshot-payload ).
-        result = |<div class="gg-control { iv_state_class }" style="{ iv_style }" id="{ escape( is_snapshot-control_id ) }" data-control-kind="LIST_TREE" data-hierarchy-header="{ lv_list_tree_heading }"{ iv_hidden }|
-                 && |{ iv_disabled }>{ COND string( WHEN is_snapshot-payload IS NOT INITIAL THEN |<h2>{ lv_list_tree_heading }</h2>| ELSE `` ) }{ is_snapshot-html }</div>|.
       WHEN 'SPLITTER_CONTAINER' OR 'EASY_SPLITTER'.
         result = render_splitter_html(
           is_snapshot    = is_snapshot
@@ -1020,7 +1461,7 @@ CLASS cl_gui_control IMPLEMENTATION.
           iv_hidden      = iv_hidden
           iv_state_class = iv_state_class
           is_sapevent    = is_sapevent ).
-      WHEN 'ALV_GRID' OR 'ALV_TREE' OR 'SIMPLE_TREE' OR 'COLUMN_TREE'.
+      WHEN 'ALV_GRID' OR 'ALV_TREE' OR 'SIMPLE_TREE' OR 'LIST_TREE' OR 'COLUMN_TREE'.
         result = |<div class="gg-control { iv_state_class }" style="{ iv_style }" id="{ escape( is_snapshot-control_id ) }" data-control-kind="{ escape( is_snapshot-kind ) }" |
                  && |data-payload="{ escape( is_snapshot-payload ) }"{ iv_hidden }{ iv_disabled }>{ is_snapshot-html }</div>|.
       WHEN 'TOOLBAR'.
@@ -1064,7 +1505,7 @@ CLASS cl_gui_control IMPLEMENTATION.
         DATA(lv_sandbox) = ``.
         DATA(lv_iframe_source) = ``.
         IF lv_srcdoc IS NOT INITIAL.
-          IF is_snapshot-sapevent = abap_true AND is_sapevent-url IS NOT INITIAL.
+          IF is_sapevent-url IS NOT INITIAL AND ( is_snapshot-sapevent = abap_true OR lv_srcdoc CS 'sapevent:gg-navigate:' ).
 * The document registered sapevent and the caller supplied a transport, so its
 * sapevent anchors and forms become forms that submit to it. Submitting a form and, on a real
 * click, replacing the top page are the only two things this needs; scripts
@@ -1078,6 +1519,8 @@ CLASS cl_gui_control IMPLEMENTATION.
             lv_srcdoc = rewrite_sapevent( document   = lv_srcdoc
                                           sapevent   = is_sapevent
                                           control_id = is_snapshot-control_id ).
+* A link to another document of the viewer is no event of the program.
+            REPLACE ALL OCCURRENCES OF '|SAPEVENT|gg-navigate:' IN lv_srcdoc WITH '|NAVIGATE|'.
             lv_sandbox = `allow-forms allow-same-origin allow-top-navigation-by-user-activation`.
           ENDIF.
           lv_iframe_source = |srcdoc="{ escape( lv_srcdoc ) }"|.
@@ -1200,7 +1643,7 @@ CLASS cl_gui_control IMPLEMENTATION.
     lv_value_end = find(
       val = lv_tail
       sub = ';' ).
-    IF lv_value_end > 0.
+    IF lv_value_end >= 0.
       result = substring(
         val = lv_tail
         len = lv_value_end ).
@@ -1223,7 +1666,7 @@ CLASS cl_gui_control IMPLEMENTATION.
   METHOD splitter_track_template.
     DATA lv_mode TYPE i.
     DATA lv_sizes TYPE string.
-    DATA lv_size TYPE string.
+    DATA lv_size TYPE i.
     DATA lt_sizes TYPE string_table.
 
     lv_mode = splitter_payload_integer(
@@ -1233,59 +1676,132 @@ CLASS cl_gui_control IMPLEMENTATION.
     lv_sizes = splitter_payload_value(
       iv_payload = iv_payload
       iv_key     = iv_sizes_key ).
-    IF lv_sizes IS INITIAL.
-      result = |repeat({ iv_track_count },minmax(0,1fr))|.
-      RETURN.
+    IF lv_sizes IS NOT INITIAL.
+      SPLIT lv_sizes AT ',' INTO TABLE lt_sizes.
     ENDIF.
-    SPLIT lv_sizes AT ',' INTO TABLE lt_sizes.
-    IF lines( lt_sizes ) <> iv_track_count.
-      result = |repeat({ iv_track_count },minmax(0,1fr))|.
-      RETURN.
-    ENDIF.
-    LOOP AT lt_sizes INTO lv_size.
-      IF result IS NOT INITIAL.
-        result = result && ` `.
+    SPLIT splitter_payload_value( iv_payload = iv_payload
+                                  iv_key     = iv_sash_key ) AT ',' INTO TABLE DATA(lt_sashes).
+* Each pane but the last is followed by the track of its sash. The last pane
+* takes the space the others leave.
+    DATA(lv_rest) = 100.
+    DO iv_track_count TIMES.
+      DATA(lv_index) = sy-index.
+      lv_size = COND i( WHEN line_exists( lt_sizes[ lv_index ] ) THEN CONV i( lt_sizes[ lv_index ] )
+                        ELSE 100 DIV iv_track_count ).
+      IF lv_index = iv_track_count.
+        result = result && |minmax(0,{ COND i( WHEN lv_mode <> 1 THEN 1
+                                               WHEN lv_rest > 0 THEN lv_rest ) }fr)|.
+        EXIT.
       ENDIF.
-      IF lv_mode = 1.
-        result = result && |{ CONV i( lv_size ) }%|.
-      ELSE.
-        result = result && |{ CONV i( lv_size ) }px|.
-      ENDIF.
-    ENDLOOP.
+      lv_rest = lv_rest - lv_size.
+      result = result
+               && COND string( WHEN lv_mode = 1 THEN |minmax(0,{ lv_size }fr)| ELSE |{ lv_size }px| )
+               && COND string( WHEN VALUE string( lt_sashes[ lv_index ] OPTIONAL ) CP '0*' THEN ` 0px ` ELSE ` 6px ` ).
+    ENDDO.
   ENDMETHOD.
 
-  METHOD docking_style.
-    result = iv_style.
-    IF is_snapshot-kind <> 'DOCKING_CONTAINER'.
+  METHOD render_docks.
+* The docked containers of a screen, in the order they were created: the first
+* one takes its whole side of the window, the next one a side of what is left,
+* and the screen gets the rest. The size of each is a custom property of the
+* page, which its movable bar changes.
+    prepare_controls( ).
+    result-left = `0px`.
+    result-top = `0px`.
+    result-right = `0px`.
+    result-bottom = `0px`.
+    LOOP AT mt_snapshots INTO DATA(ls_snapshot)
+        WHERE kind = 'DOCKING_CONTAINER' AND visible = abap_true.
+      DATA(lv_screen) = splitter_payload_value( iv_payload = ls_snapshot-payload
+                                                iv_key     = `dynnr=` ).
+      IF lv_screen CO ` 0`
+          OR iv_screen IS INITIAL
+          OR lv_screen = iv_screen.
+        add_dock(
+          EXPORTING
+            is_snapshot = ls_snapshot
+            iv_index    = sy-tabix
+            is_sapevent = is_sapevent
+          CHANGING
+            cs_docks    = result ).
+      ENDIF.
+    ENDLOOP.
+    IF result-docked = abap_true.
+      result-style = result-style && |--gg-dl:calc({ result-left });--gg-dt:calc({ result-top });--gg-dr:calc({ result-right });--gg-db:calc({ result-bottom });|.
+    ENDIF.
+  ENDMETHOD.
+
+  METHOD add_dock.
+    CONSTANTS lc_sash TYPE string VALUE `8px`.
+    DATA lv_side TYPE string.
+    DATA lv_place TYPE string.
+    DATA lv_sash TYPE string.
+
+    DATA(lv_state_class) = state_class( iv_focused = is_snapshot-focused ).
+    IF splitter_payload_value( iv_payload = is_snapshot-payload
+                               iv_key     = `floating=` ) = `X`.
+      DATA(ls_window) = is_snapshot.
+      DATA(lv_caption_at) = find( val = is_snapshot-payload
+                                  sub = `caption=` ).
+      ls_window-payload = COND #( WHEN lv_caption_at >= 0 THEN substring( val = is_snapshot-payload
+                                                                          off = lv_caption_at + 8 ) ).
+      cs_docks-html = cs_docks-html && render_dialogbox(
+        is_snapshot    = ls_window
+        iv_style       = |position:absolute;box-sizing:border-box;left:{ ls_window-left }px;top:{ ls_window-top }px;width:{ ls_window-width }px;height:{ ls_window-height }px;|
+        iv_hidden      = ``
+        iv_state_class = lv_state_class
+        is_sapevent    = is_sapevent ).
       RETURN.
     ENDIF.
-    DATA(lv_side) = splitter_payload_integer(
-      iv_payload       = is_snapshot-payload
-      iv_key           = 'side='
-      iv_default_value = 1 ).
-    DATA(lv_extension) = splitter_payload_integer(
-      iv_payload       = is_snapshot-payload
-      iv_key           = 'extension='
-      iv_default_value = 260 ).
-    IF lv_extension < 1.
-      lv_extension = 1.
-    ENDIF.
-    DATA(lv_vertical) = xsdbool( lv_side = 1 OR lv_side = 8 ).
-    IF is_snapshot-width <= 0.
-      IF lv_vertical = abap_true.
-        result = result && |width:{ lv_extension }px;|.
-      ELSE.
-        result = result && `width:100%;`.
-      ENDIF.
-    ENDIF.
-    IF is_snapshot-height <= 0.
-      IF lv_vertical = abap_true.
-        result = result && `height:100%;`.
-      ELSE.
-        result = result && |height:{ lv_extension }px;|.
-      ENDIF.
-    ENDIF.
-    result = result && `overflow:auto;`.
+
+    DATA(lv_size) = |var(--gg-d{ iv_index })|.
+    DATA(lv_ratio) = splitter_payload_integer( iv_payload       = is_snapshot-payload
+                                               iv_key           = `ratio=`
+                                               iv_default_value = 0 ).
+    DATA(lv_extension) = splitter_payload_value( iv_payload = is_snapshot-payload
+                                                 iv_key     = `extension=` ).
+    CASE splitter_payload_value( iv_payload = is_snapshot-payload
+                                 iv_key     = `side=` ).
+      WHEN `2`.
+        lv_side = `top`.
+        lv_place = |left:calc({ cs_docks-left });right:calc({ cs_docks-right });height:{ lv_size };top:calc({ cs_docks-top })|.
+        lv_sash = |left:calc({ cs_docks-left });right:calc({ cs_docks-right });height:{ lc_sash };top:calc({ cs_docks-top } + { lv_size })|.
+        cs_docks-top = |{ cs_docks-top } + { lv_size } + { lc_sash }|.
+      WHEN `4`.
+        lv_side = `bottom`.
+        lv_place = |left:calc({ cs_docks-left });right:calc({ cs_docks-right });height:{ lv_size };bottom:calc({ cs_docks-bottom })|.
+        lv_sash = |left:calc({ cs_docks-left });right:calc({ cs_docks-right });height:{ lc_sash };bottom:calc({ cs_docks-bottom } + { lv_size })|.
+        cs_docks-bottom = |{ cs_docks-bottom } + { lv_size } + { lc_sash }|.
+      WHEN `8`.
+        lv_side = `right`.
+        lv_place = |top:calc({ cs_docks-top });bottom:calc({ cs_docks-bottom });width:{ lv_size };right:calc({ cs_docks-right })|.
+        lv_sash = |top:calc({ cs_docks-top });bottom:calc({ cs_docks-bottom });width:{ lc_sash };right:calc({ cs_docks-right } + { lv_size })|.
+        cs_docks-right = |{ cs_docks-right } + { lv_size } + { lc_sash }|.
+      WHEN OTHERS.
+        lv_side = `left`.
+        lv_place = |top:calc({ cs_docks-top });bottom:calc({ cs_docks-bottom });width:{ lv_size };left:calc({ cs_docks-left })|.
+        lv_sash = |top:calc({ cs_docks-top });bottom:calc({ cs_docks-bottom });width:{ lc_sash };left:calc({ cs_docks-left } + { lv_size })|.
+        cs_docks-left = |{ cs_docks-left } + { lv_size } + { lc_sash }|.
+    ENDCASE.
+    DATA(lv_column) = xsdbool( lv_side = `left` OR lv_side = `right` ).
+    cs_docks-docked = abap_true.
+    cs_docks-style = cs_docks-style && |--gg-d{ iv_index }:|
+                     && COND string( WHEN lv_ratio <= 0 THEN |{ lv_extension }px;|
+                                     WHEN lv_column = abap_true THEN |{ lv_ratio }cqw;|
+                                     ELSE |{ lv_ratio }cqh;| ).
+    cs_docks-html = cs_docks-html
+      && |<section class="gg-control gg-container gg-dock { lv_state_class }" style="{ lv_place }" id="{ escape( is_snapshot-control_id ) }" data-control-kind="DOCKING_CONTAINER" |
+      && |data-dock-side="{ lv_side }" data-payload="{ escape( is_snapshot-payload ) }" role="region" aria-label="Docking container { lv_side }">|
+      && is_snapshot-html
+      && render_nested_html( iv_parent_id = is_snapshot-control_id
+                             is_sapevent  = is_sapevent )
+      && |<input type="hidden" name="{ escape( |gg-ctl:{ is_snapshot-control_id }:extension| ) }"></section>|
+      && |<div class="gg-splitter-sash gg-dock-sash" style="{ lv_sash }" role="separator" tabindex="0" aria-orientation="{ COND string( WHEN lv_column = abap_true THEN `vertical` ELSE `horizontal` ) }" |
+      && |aria-label="Docking bar { lv_side }" data-gg-dock-sash="{ lv_side }" data-gg-dock-size="--gg-d{ iv_index }"></div>|.
+  ENDMETHOD.
+
+  METHOD window_fields_html.
+    result = |<input type="hidden" name="{ escape( |gg-ctl:{ iv_control_id }:window| ) }" data-gg-window>|.
   ENDMETHOD.
 
   METHOD render_splitter_html.
@@ -1312,143 +1828,92 @@ CLASS cl_gui_control IMPLEMENTATION.
       iv_payload     = is_snapshot-payload
       iv_mode_key    = 'row_mode='
       iv_sizes_key   = 'row_heights='
+      iv_sash_key    = 'row_sashes='
       iv_track_count = lv_rows ).
     lv_column_tracks = splitter_track_template(
       iv_payload     = is_snapshot-payload
       iv_mode_key    = 'column_mode='
       iv_sizes_key   = 'column_widths='
+      iv_sash_key    = 'column_sashes='
       iv_track_count = lv_columns ).
     DATA(lv_splitter_html) = render_nested_html(
       iv_parent_id = is_snapshot-control_id
       is_sapevent  = is_sapevent ).
     result = |<section class="gg-control gg-container { iv_state_class }" style="{ iv_style }" id="{ escape( is_snapshot-control_id ) }" data-control-kind="{ escape( is_snapshot-kind ) }" |
              && |data-layout-state="{ escape( is_snapshot-payload ) }" role="region" aria-label="{ escape( is_snapshot-kind ) }"{ iv_hidden }><div class="gg-splitter-layout" style="display:grid;width:100%;height:100%;|
-             && |min-height:0;overflow:hidden;grid-template-columns:{ lv_column_tracks };grid-template-rows:{ lv_row_tracks };">{ lv_splitter_html }</div></section>|.
+             && |min-height:0;overflow:hidden;grid-template-columns:{ lv_column_tracks };grid-template-rows:{ lv_row_tracks };">{ lv_splitter_html }|
+             && splitter_sashes_html( iv_control_id = is_snapshot-control_id
+                                      iv_payload    = is_snapshot-payload
+                                      iv_axis       = 'column'
+                                      iv_count      = lv_columns )
+             && splitter_sashes_html( iv_control_id = is_snapshot-control_id
+                                      iv_payload    = is_snapshot-payload
+                                      iv_axis       = 'row'
+                                      iv_count      = lv_rows )
+             && `</div></section>`.
+  ENDMETHOD.
+
+  METHOD splitter_sashes_html.
+    SPLIT splitter_payload_value( iv_payload = iv_payload
+                                  iv_key     = |{ iv_axis }_sashes=| ) AT ',' INTO TABLE DATA(lt_sashes).
+    DATA(lv_mode) = splitter_payload_integer( iv_payload       = iv_payload
+                                              iv_key           = |{ iv_axis }_mode=|
+                                              iv_default_value = 1 ).
+    DO iv_count - 1 TIMES.
+      DATA(lv_index) = sy-index.
+      DATA(lv_sash) = VALUE string( lt_sashes[ lv_index ] DEFAULT `11` ).
+      IF lv_sash CP '0*'.
+        CONTINUE.
+      ENDIF.
+      DATA(lv_place) = COND string( WHEN iv_axis = 'column' THEN |grid-column:{ lv_index * 2 };grid-row:1/-1|
+                                    ELSE |grid-row:{ lv_index * 2 };grid-column:1/-1| ).
+* The bar between two columns is a vertical separator. A bar that cannot be
+* moved is only a gap.
+      result = result && |<div class="gg-splitter-sash" style="{ lv_place }"|
+               && COND string( WHEN lv_sash CP '*1'
+                               THEN | role="separator" tabindex="0" aria-orientation="{ COND string( WHEN iv_axis = 'column' THEN 'vertical' ELSE 'horizontal' ) }"|
+                                    && | aria-label="{ COND string( WHEN iv_axis = 'column' THEN 'Column' ELSE 'Row' ) } splitter bar { lv_index }"|
+                                    && | data-gg-sash="{ iv_axis }" data-gg-sash-index="{ lv_index }"| )
+               && `></div>`.
+    ENDDO.
+    IF iv_count > 1.
+      result = result && |<input type="hidden" name="{ escape( |gg-ctl:{ iv_control_id }:{ iv_axis }s| ) }" data-gg-sash-sizes="{ iv_axis }" data-gg-sash-mode="{ lv_mode }">|.
+    ENDIF.
   ENDMETHOD.
 
   METHOD render_toolbar_html.
-    DATA lv_button_label TYPE string.
-    DATA lv_button_icon TYPE string.
-    DATA(lv_is_alv_toolbar) = xsdbool( is_snapshot-payload CS 'toolbar-kind=ALV' ).
-    DATA(lv_toolbar_class) = COND string(
-      WHEN lv_is_alv_toolbar = abap_true
-        THEN 'gg-control-toolbar gg-alv-toolbar'
-      ELSE 'gg-control-toolbar' ).
+    DATA lo_toolbar TYPE REF TO cl_gui_toolbar.
 
-    result = |<div class="gg-control { lv_toolbar_class } { iv_state_class }" style="{ iv_style }" id="{ escape( is_snapshot-control_id ) }" role="toolbar" |
-             && |aria-label="{ COND string( WHEN lv_is_alv_toolbar = abap_true THEN 'ALV toolbar' ELSE 'Control toolbar' ) }" data-toolbar-scope="control"{ iv_hidden }>|.
-    LOOP AT is_snapshot-buttons INTO DATA(ls_button).
-      IF lv_is_alv_toolbar = abap_false AND lines( is_snapshot-buttons ) > 6 AND sy-tabix = 7.
-        result = result && '<details class="gg-toolbar-overflow"><summary>More toolbar actions</summary><div role="toolbar" aria-label="More control toolbar actions">'.
-      ENDIF.
-      IF ls_button-butn_type = 3
-          OR ls_button-function IS INITIAL.
-        result = result && |<span class="gg-toolbar-separator" role="separator" aria-orientation="vertical"></span>|.
-        CONTINUE.
-      ENDIF.
-      IF lv_is_alv_toolbar = abap_false AND is_snapshot-html IS NOT INITIAL
-          AND ( ls_button-butn_type = 1 OR ls_button-butn_type = 2 ).
-        CONTINUE.
-      ENDIF.
-      lv_button_label = COND #( WHEN ls_button-text IS INITIAL
-                                THEN ls_button-quickinfo
-                                ELSE ls_button-text ).
-      lv_button_icon = COND string(
-        WHEN ls_button-icon IS INITIAL THEN ``
-        ELSE zcl_gg_host_icons=>icon( iv_name = CONV string( ls_button-icon ) ) ).
-      DATA(lv_toolbar_type) = COND string(
-        WHEN ls_button-butn_type = 1 OR ls_button-butn_type = 2 THEN ' aria-haspopup="menu"'
-        ELSE `` ).
-      DATA(lv_toolbar_menu) = COND string(
-        WHEN ls_button-butn_type = 1 OR ls_button-butn_type = 2
-          THEN | aria-controls="{ escape( is_snapshot-control_id ) }-menu"|
-        ELSE `` ).
-      DATA(lv_toolbar_checked) = COND string(
-        WHEN ls_button-checked IS NOT INITIAL THEN ' aria-pressed="true"'
-        ELSE ' aria-pressed="false"' ).
-      DATA(lv_toolbar_button_class) = state_class(
-        iv_disabled = xsdbool( ls_button-disabled IS NOT INITIAL ) ).
-      IF lv_is_alv_toolbar = abap_true AND ls_button-text IS INITIAL
-          AND ls_button-function IS NOT INITIAL.
-        lv_toolbar_button_class = lv_toolbar_button_class && ` gg-alv-tool-button`.
-      ENDIF.
-      DATA(lv_toolbar_event) = escape( is_snapshot-control_id && '|FUNCTION|' && ls_button-function ).
-      result = result
-               && |<button class="{ lv_toolbar_button_class }" type="submit" name="gg_control_event" value="{ lv_toolbar_event }" formnovalidate title="{ escape( CONV string( ls_button-quickinfo ) ) }" |
-               && |aria-label="{ escape( lv_button_label ) }" aria-keyshortcuts="Enter" data-toolbar-button-type="{ ls_button-butn_type }"{ lv_toolbar_type }{ lv_toolbar_menu }{ lv_toolbar_checked }|
-               && |{ COND string( WHEN ls_button-disabled IS NOT INITIAL THEN ' disabled aria-disabled="true"' ELSE '' ) }>{ lv_button_icon }{ escape( CONV string( ls_button-text ) ) }</button>|.
-    ENDLOOP.
-    IF lv_is_alv_toolbar = abap_false AND lines( is_snapshot-buttons ) > 6.
-      result = result && '</div></details>'.
-    ENDIF.
-    result = result && |{ is_snapshot-html }</div>|.
+    DATA(lv_is_alv_toolbar) = xsdbool( is_snapshot-payload CS 'toolbar-kind=ALV' ).
+    TRY.
+        lo_toolbar ?= find_control( is_snapshot-control_id ).
+      CATCH cx_sy_move_cast_error.
+        CLEAR lo_toolbar.
+    ENDTRY.
+    DATA(lv_buttons) = COND string( WHEN lo_toolbar IS BOUND
+                                    THEN lo_toolbar->render_buttons( lv_is_alv_toolbar ) ).
+    DATA(lv_vertical) = COND abap_bool( WHEN lo_toolbar IS BOUND THEN lo_toolbar->mv_vertical ).
+    DATA(lv_class) = COND string( WHEN lv_is_alv_toolbar = abap_true THEN `gg-control-toolbar gg-alv-toolbar`
+                                  WHEN lv_vertical = abap_true THEN `gg-control-toolbar gg-toolbar-vertical`
+                                  ELSE `gg-control-toolbar` ).
+    result = |<div class="gg-control { lv_class } { iv_state_class }" style="{ iv_style }" id="{ escape( is_snapshot-control_id ) }" role="toolbar" |
+             && |aria-orientation="{ COND string( WHEN lv_vertical = abap_true THEN `vertical` ELSE `horizontal` ) }" |
+             && |aria-label="{ COND string( WHEN lv_is_alv_toolbar = abap_true THEN 'ALV toolbar' ELSE 'Control toolbar' ) }" data-toolbar-scope="control"{ iv_hidden }>{ lv_buttons }</div>|.
   ENDMETHOD.
 
   METHOD render_textedit_html.
-    DATA lt_textedit_lines TYPE string_table.
-    DATA(lv_textedit_attrs) = | data-wordwrap-mode="{ is_snapshot-text_wordwrap_mode }" data-wordwrap-position="{ is_snapshot-text_wordwrap_position }" data-wrap-to-linebreak="{ is_snapshot-text_wrap_to_linebreak }" |
-                              && |data-fixed-font="{ is_snapshot-text_fixed_font }" data-modified="{ is_snapshot-text_modified }" data-cursor-line="{ is_snapshot-text_cursor_line }" |
-                              && |data-cursor-position="{ is_snapshot-text_cursor_pos }" data-protected-from="{ is_snapshot-text_protected_from }" data-protected-to="{ is_snapshot-text_protected_to }"|.
-    SPLIT is_snapshot-payload AT cl_abap_char_utilities=>newline INTO TABLE lt_textedit_lines.
-    DATA(lv_textedit_line_count) = lines( lt_textedit_lines ).
-    IF lv_textedit_line_count = 0.
-      lv_textedit_line_count = 1.
-    ENDIF.
-    DATA(lv_textedit_cursor_line) = COND i( WHEN is_snapshot-text_cursor_line < 1 THEN 1 ELSE is_snapshot-text_cursor_line ).
-    DATA(lv_textedit_cursor_column) = is_snapshot-text_cursor_pos + 1.
-    IF lv_textedit_cursor_column < 1.
-      lv_textedit_cursor_column = 1.
-    ENDIF.
-    DATA(lv_textedit_aria_readonly) = COND string( WHEN is_snapshot-text_readonly = abap_true THEN ' readonly aria-readonly="true"' ELSE '' ).
-* With word wrap off a long line stays one line and the editor scrolls sideways.
-    DATA(lv_textedit_wrap) = COND string( WHEN is_snapshot-text_wordwrap_mode = cl_gui_textedit=>wordwrap_off THEN ' wrap="off"' ELSE '' ).
-    DATA(lv_textedit_style) = iv_style.
-    DATA(lv_shell_style) = iv_style.
-    IF is_snapshot-text_toolbar_mode = abap_true OR is_snapshot-text_statusbar_mode = abap_true.
-      lv_textedit_style = lv_textedit_style && `position:relative;left:auto;top:auto;width:100%;height:auto;flex:1;min-height:0;`.
-      lv_shell_style = lv_shell_style && `display:flex;flex-direction:column;gap:4px;padding:4px;border:1px solid #6b8298;background:#edf5fb;`.
-    ENDIF.
-    IF is_snapshot-text_fixed_font <> 0.
-      lv_textedit_style = lv_textedit_style && `font-family:ui-monospace,SFMono-Regular,Consolas,monospace;`.
-    ENDIF.
-    DATA(lv_textedit_html) = |<textarea class="gg-control { iv_state_class }" style="{ lv_textedit_style }" id="{ escape( is_snapshot-control_id ) }" name="{ escape( |gg-ctl:{ is_snapshot-control_id }:TEXT| ) }" |
-                             && |data-control-kind="TEXTEDIT" aria-label="Text editor"{ lv_textedit_attrs }{ lv_textedit_aria_readonly }{ lv_textedit_wrap }{ iv_hidden }{ iv_disabled }>{ escape( is_snapshot-payload ) }|
-                             && |</textarea>|.
-    IF is_snapshot-text_toolbar_mode = abap_true OR is_snapshot-text_statusbar_mode = abap_true.
-      result = |<section class="gg-textedit-shell gg-control { iv_state_class }" style="{ lv_shell_style }" id="{ escape( is_snapshot-control_id ) }-shell" aria-label="Text editor shell"{ iv_hidden }>|.
-      IF is_snapshot-text_toolbar_mode = abap_true.
-        result = result
-                 && '<div class="gg-textedit-toolbar" style="display:flex;align-items:center;gap:2px;min-height:26px;padding:2px 4px;background:#d9e8f5;border:1px solid #a6bdd0;font:12px system-ui,'
-                 && 'sans-serif" role="toolbar" aria-label="Text editor tools">'.
-        result = result && |<button class="gg-textedit-tool-button" type="submit" name="gg_action" value="COMMAND:TEXTEDIT_CUT" title="Cut" aria-label="Cut">{ zcl_gg_host_icons=>icon( iv_name = 'edit' ) }</button>|.
-        result = result
-                 && |<button class="gg-textedit-tool-button" type="submit" name="gg_action" value="COMMAND:TEXTEDIT_COPY" title="Copy" aria-label="Copy">{ zcl_gg_host_icons=>icon( iv_name = 'file-code' ) }</button>|.
-        result = result
-                 && |<button class="gg-textedit-tool-button" type="submit" name="gg_action" value="COMMAND:TEXTEDIT_PASTE" title="Paste" aria-label="Paste">{ zcl_gg_host_icons=>icon( iv_name = 'folder-open' ) }|
-                 && |</button>|.
-        result = result
-                 && |<button class="gg-textedit-tool-button" type="submit" name="gg_action" value="COMMAND:TEXTEDIT_UNDO" title="Undo" aria-label="Undo">{ zcl_gg_host_icons=>icon( iv_name = 'arrow-back-up' ) }</button>|.
-        result = result
-                 && |<button class="gg-textedit-tool-button" type="submit" name="gg_action" value="COMMAND:TEXTEDIT_REDO" title="Redo" aria-label="Redo">{ zcl_gg_host_icons=>icon( iv_name = 'arrow-forward-up' ) }|
-                 && |</button>|.
-        result = result && |<button class="gg-textedit-tool-button" type="submit" name="gg_action" value="COMMAND:TEXTEDIT_FIND" title="Find" aria-label="Find">{ zcl_gg_host_icons=>icon( iv_name = 'search' ) }</button>|.
-        result = result
-                 && |<button class="gg-textedit-tool-button" type="submit" name="gg_action" value="COMMAND:TEXTEDIT_SAVE" title="Save" aria-label="Save">{ zcl_gg_host_icons=>icon( iv_name = 'device-floppy' ) }</button>|.
-        result = result
-                 && |<button class="gg-textedit-tool-button" type="submit" name="gg_action" value="COMMAND:TEXTEDIT_PRINT" title="Print" aria-label="Print">{ zcl_gg_host_icons=>icon( iv_name = 'printer' ) }</button>|.
-        result = result && '</div>'.
-      ENDIF.
-      result = result && lv_textedit_html.
-      IF is_snapshot-text_statusbar_mode = abap_true.
-        result = result
-                 && |<div class="gg-textedit-statusbar" style="display:flex;justify-content:flex-end;flex:0 0 auto;padding:2px 6px;border-top:1px solid #a6bdd0;color:#40566b;font:11px system-ui,sans-serif" |
-                 && |role="status" aria-label="Text editor status" data-modified="{ is_snapshot-text_modified }"><span style="min-width:160px;padding:2px 6px;border-left:1px solid #d0d9e0">Li { lv_textedit_cursor_line }|
-                 && |, Co { lv_textedit_cursor_column }</span><span style="min-width:160px;padding:2px 6px;border-left:1px solid #d0d9e0">Ln 1 - Ln { lv_textedit_line_count } of { lv_textedit_line_count } lines</span>|
-                 && |</div>|.
-      ENDIF.
-      result = result && '</section>'.
-    ELSE.
-      result = lv_textedit_html.
+    DATA lo_textedit TYPE REF TO cl_gui_textedit.
+
+    TRY.
+        lo_textedit ?= find_control( is_snapshot-control_id ).
+      CATCH cx_sy_move_cast_error.
+        RETURN.
+    ENDTRY.
+    IF lo_textedit IS BOUND.
+      result = lo_textedit->render( iv_style       = iv_style
+                                    iv_state_class = iv_state_class
+                                    iv_hidden      = iv_hidden
+                                    iv_disabled    = iv_disabled ).
     ENDIF.
   ENDMETHOD.
 
@@ -1581,6 +2046,11 @@ CLASS cl_gui_control IMPLEMENTATION.
     READ TABLE mt_snapshots INTO DATA(ls_parent)
       WITH KEY control_id = iv_parent_id.
     DATA(lv_parent_found) = xsdbool( sy-subrc = 0 ).
+    DATA(lv_cell) = 0.
+    DATA(lv_cell_columns) = nmax( val1 = 1
+                                  val2 = splitter_payload_integer( iv_payload       = ls_parent-payload
+                                                                   iv_key           = 'columns='
+                                                                   iv_default_value = 1 ) ).
     LOOP AT mt_snapshots INTO DATA(ls_snapshot)
         WHERE parent_id = iv_parent_id.
       IF ls_snapshot-kind = 'CUSTOM_CONTAINER'
@@ -1591,8 +2061,10 @@ CLASS cl_gui_control IMPLEMENTATION.
           iv_parent_id = ls_snapshot-control_id
           is_sapevent  = is_sapevent ).
         result = result
-                 && |<div class="gg-splitter-cell" style="position:relative;min-width:0;min-height:0;box-sizing:border-box;overflow:auto;border:1px solid #b2c7d8;background:#f7fbff" |
+                 && |<div class="gg-splitter-cell" style="grid-row:{ lv_cell DIV lv_cell_columns * 2 + 1 };grid-column:{ lv_cell MOD lv_cell_columns * 2 + 1 };|
+                 && |position:relative;min-width:0;min-height:0;box-sizing:border-box;overflow:auto" |
                  && |id="{ escape( ls_snapshot-control_id ) }" data-control-kind="SPLITTER_CELL" aria-label="Splitter cell">{ lv_cell_html }</div>|.
+        lv_cell = lv_cell + 1.
         CONTINUE.
       ENDIF.
       DATA(lv_style) = `position:relative;left:0;top:0;box-sizing:border-box;`.
@@ -1624,6 +2096,7 @@ CLASS cl_gui_control IMPLEMENTATION.
 
   METHOD set_focus.
     mo_focus = control.
+    mv_focus_moved = abap_true.
     LOOP AT mt_snapshots INTO DATA(ls_snapshot).
       ls_snapshot-focused = xsdbool( ls_snapshot-control_id = control->control_id ).
       MODIFY mt_snapshots FROM ls_snapshot INDEX sy-tabix.
@@ -1682,8 +2155,22 @@ CLASS cl_gui_control IMPLEMENTATION.
     ENDIF.
   ENDMETHOD.
 
-  METHOD receive_frontend_values.
+  METHOD frontend_values_received.
     RETURN.
+  ENDMETHOD.
+
+  METHOD receive_frontend_values.
+* A window the user moved or resized: left, top, width and height.
+    LOOP AT values INTO DATA(ls_value) WHERE name = `window` AND value CO `-0123456789,`.
+      SPLIT ls_value-value AT `,` INTO TABLE DATA(lt_place).
+      IF lines( lt_place ) = 4.
+        mv_left = lt_place[ 1 ].
+        mv_top = lt_place[ 2 ].
+        mv_width = lt_place[ 3 ].
+        mv_height = lt_place[ 4 ].
+        sync( me ).
+      ENDIF.
+    ENDLOOP.
   ENDMETHOD.
 
   METHOD dispatch_frontend_event.
@@ -1694,12 +2181,91 @@ CLASS cl_gui_control IMPLEMENTATION.
     RETURN.
   ENDMETHOD.
 
+  METHOD prepare_render.
+    RETURN.
+  ENDMETHOD.
+
+  METHOD send_message.
+    cl_gui_cfw=>set_message( text ).
+  ENDMETHOD.
+
+  METHOD leave_page.
+    RETURN.
+  ENDMETHOD.
+
+  METHOD prepare_controls.
+    LOOP AT mt_objects INTO DATA(ls_object).
+      IF ls_object-control->mv_alive = abap_true.
+        ls_object-control->prepare_render( ).
+      ENDIF.
+    ENDLOOP.
+  ENDMETHOD.
+
+  METHOD dialog_html.
+    result = |<div class="gg-dialog-shield"></div><section class="gg-alv-layout-dialog" role="dialog" aria-modal="true" aria-label="{ escape_html( title ) }">|
+             && |<header class="gg-dialog-title"><h3>{ escape_html( title ) }</h3><button class="gg-dialog-close" type="submit" name="gg_control_event" value="{ cancel }" formnovalidate|
+             && | aria-label="Close window" title="Close">&#x2715;</button></header><div class="gg-dialog-content">{ body }</div><footer>{ footer }</footer></section>|.
+  ENDMETHOD.
+
+  METHOD dialog_button.
+    result = |<button type="submit" name="gg_control_event" value="{ event }" formnovalidate aria-label="{ escape_html( label ) }" title="{ escape_html( label ) }">|
+             && |{ COND string( WHEN icon IS NOT INITIAL THEN zcl_gg_host_icons=>icon( iv_name = icon ) ) }{ escape_html( text ) }</button>|.
+  ENDMETHOD.
+
   METHOD frontend_event_value.
     result = control_id && '|' && event.
     LOOP AT params INTO DATA(lv_param).
       result = result && '|' && lv_param.
     ENDLOOP.
     result = escape_html( result ).
+  ENDMETHOD.
+
+  METHOD menu_html.
+    DATA lv_items TYPE string.
+    DATA lt_params TYPE string_table.
+
+    LOOP AT items INTO DATA(ls_item) WHERE hidden = abap_false.
+      IF ls_item-separator = abap_true.
+        lv_items = lv_items && `<li role="separator" class="gg-menu-separator"></li>`.
+        CONTINUE.
+      ENDIF.
+      DATA(lv_icon) = COND string(
+        WHEN ls_item-icon IS NOT INITIAL
+          THEN zcl_gg_host_icons=>icon( iv_name     = ls_item-icon
+                                        iv_fallback = `` ) ).
+      DATA(lv_text) = lv_icon && escape_html( ls_item-text ).
+      IF ls_item-submenu IS BOUND AND ls_item-disabled = abap_false.
+        lv_items = lv_items
+                   && |<li role="none"><details class="gg-submenu"><summary role="menuitem" aria-haspopup="menu">{ lv_text }</summary>|
+                   && menu_html( items  = zcl_gg_context_menu_state=>get_items( ls_item-submenu )
+                                 event  = event
+                                 params = params
+                                 label  = ls_item-text )
+                   && `</details></li>`.
+        CONTINUE.
+      ENDIF.
+      lt_params = params.
+      APPEND ls_item-fcode TO lt_params.
+      lv_items = lv_items
+                 && |<li role="none"><button type="submit" role="{ COND string( WHEN ls_item-checked = abap_true THEN `menuitemcheckbox" aria-checked="true` ELSE `menuitem` ) }" name="gg_control_event"|
+                 && |{ COND string( WHEN ls_item-is_default = abap_true THEN ` class="gg-menu-default"` ) }|
+                 && | value="{ frontend_event_value( event  = event
+                                                     params = lt_params ) }" formnovalidate|
+                 && |{ COND string( WHEN ls_item-disabled = abap_true THEN ` disabled aria-disabled="true"` ) }>{ lv_text }</button></li>|.
+    ENDLOOP.
+    IF lv_items IS NOT INITIAL.
+      result = |<ul class="gg-menu" role="menu" aria-label="{ escape_html( label ) }">{ lv_items }</ul>|.
+    ENDIF.
+  ENDMETHOD.
+
+  METHOD menu_functions.
+    LOOP AT items INTO DATA(ls_item) WHERE hidden = abap_false AND disabled = abap_false.
+      IF ls_item-submenu IS BOUND.
+        APPEND LINES OF menu_functions( zcl_gg_context_menu_state=>get_items( ls_item-submenu ) ) TO result.
+      ELSEIF ls_item-fcode IS NOT INITIAL.
+        APPEND ls_item-fcode TO result.
+      ENDIF.
+    ENDLOOP.
   ENDMETHOD.
 
   METHOD frontend_field_name.
@@ -1804,42 +2370,7 @@ CLASS cl_gui_control IMPLEMENTATION.
     IF sy-subrc <> 0.
       RETURN.
     ENDIF.
-    IF toolbar_mode IS SUPPLIED.
-      ls_snapshot-text_toolbar_mode = toolbar_mode.
-    ENDIF.
-    IF statusbar_mode IS SUPPLIED.
-      ls_snapshot-text_statusbar_mode = statusbar_mode.
-    ENDIF.
-    IF wordwrap_mode IS SUPPLIED.
-      ls_snapshot-text_wordwrap_mode = wordwrap_mode.
-    ENDIF.
-    IF wordwrap_position IS SUPPLIED.
-      ls_snapshot-text_wordwrap_position = wordwrap_position.
-    ENDIF.
-    IF wrap_to_linebreak IS SUPPLIED.
-      ls_snapshot-text_wrap_to_linebreak = wrap_to_linebreak.
-    ENDIF.
-    IF fixed_font IS SUPPLIED.
-      ls_snapshot-text_fixed_font = fixed_font.
-    ENDIF.
-    IF modified IS SUPPLIED.
-      ls_snapshot-text_modified = modified.
-    ENDIF.
-    IF cursor_line IS SUPPLIED.
-      ls_snapshot-text_cursor_line = cursor_line.
-    ENDIF.
-    IF cursor_pos IS SUPPLIED.
-      ls_snapshot-text_cursor_pos = cursor_pos.
-    ENDIF.
-    IF protected_from IS SUPPLIED.
-      ls_snapshot-text_protected_from = protected_from.
-    ENDIF.
-    IF protected_to IS SUPPLIED.
-      ls_snapshot-text_protected_to = protected_to.
-    ENDIF.
-    IF readonly IS SUPPLIED.
-      ls_snapshot-text_readonly = readonly.
-    ENDIF.
+    ls_snapshot-text_readonly = readonly.
     MODIFY mt_snapshots FROM ls_snapshot INDEX sy-tabix.
   ENDMETHOD.
 

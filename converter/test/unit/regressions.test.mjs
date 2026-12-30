@@ -305,3 +305,257 @@ test("chained WRITE keeps a comma inside a template or a literal", async () => {
   assert.match(writes[1], /lo_writer->format_value\( iv_value = `b,c` \)/);
   assert.match(writes[2], /'d,''e'/);
 });
+
+// A method result has no header line, so a loop over one is as safe as a loop
+// over a named table; it used to be refused as an implicit header-line loop.
+// The helper's method definitions keep one parameter per line.
+test("LOOP AT a method result converts, and helper parameters get a line each", async () => {
+  const result = await convertProgram({
+    source: [
+      "REPORT zloop_method.",
+      "TYPES ty_values TYPE STANDARD TABLE OF i WITH DEFAULT KEY.",
+      "CLASS lcl_values DEFINITION.",
+      "  PUBLIC SECTION.",
+      "    CLASS-METHODS get",
+      "      IMPORTING",
+      "        first         TYPE i",
+      "        second        TYPE i OPTIONAL",
+      "      RETURNING",
+      "        VALUE(result) TYPE ty_values.",
+      "ENDCLASS.",
+      "CLASS lcl_values IMPLEMENTATION.",
+      "  METHOD get.",
+      "    result = VALUE #( ( first ) ( second ) ).",
+      "  ENDMETHOD.",
+      "ENDCLASS.",
+      "START-OF-SELECTION.",
+      "  LOOP AT lcl_values=>get( first = 1 ) INTO DATA(gv_value).",
+      "    WRITE / gv_value.",
+      "  ENDLOOP.",
+      "",
+    ].join("\n"),
+    filename: "zloop_method.prog.abap",
+  });
+  assert.ok(!result.diagnostics.some((item) => item.severity === "error"), JSON.stringify(result.diagnostics));
+  const definition = /CLASS-METHODS get[^.]*\./.exec(result.helperSources[0].source)[0].split("\n");
+  for (const line of definition) assert.ok((line.match(/\bTYPE\b/g) ?? []).length <= 1, line);
+  assert.equal(definition.filter((line) => /\bTYPE\b/.test(line)).length, 5);
+});
+
+// A structure is written as one chain. Longer than a source line may be, it
+// gets a line per component; the class was rejected for its line length before.
+test("a structure too long for one line gets a line per component", async () => {
+  const components = Array.from({length: 14}, (_, index) => `         component_${index} TYPE c LENGTH 10,`);
+  const result = await convertProgram({
+    source: ["REPORT zlong_type.", "TYPES: BEGIN OF ty_row,", ...components, "       END OF ty_row.",
+      "DATA gs_row TYPE ty_row.", "START-OF-SELECTION.", "  gs_row-component_1 = 'A'.", "  WRITE gs_row-component_1.", ""].join("\n"),
+    filename: "zlong_type.prog.abap",
+  });
+  const lines = /TYPES: BEGIN OF ty_row,[^.]*\./.exec(result.classSource)[0].split("\n");
+  assert.equal(lines.length, 16);
+  assert.match(lines[1], /^ {13}component_0 +TYPE c LENGTH 10,$/);
+  assert.match(lines[15], /^ {11}END OF ty_row\.$/);
+});
+
+// A SWITCH in a local class is written as one line; past the limit each branch
+// starts a line below the operand.
+test("a calculation too long for one line gets a line per operand", async () => {
+  const names = Array.from({length: 9}, (_, index) => `gv_long_variable_name_${index}`);
+  const result = await convertProgram({
+    source: ["REPORT zlong_sum.",
+      ...names.map((name) => `DATA ${name} TYPE i.`),
+      "DATA gv_total TYPE i.",
+      "START-OF-SELECTION.",
+      `  gv_total = ${names.join("\n    + ")}.`, ""].join("\n"),
+    filename: "zlong_sum.prog.abap",
+  });
+  assert.ok(!result.diagnostics.some((item) => item.severity === "error"), JSON.stringify(result.diagnostics));
+  const lines = result.classSource.split("\n");
+  assert.ok(lines.every((line) => line.length <= 220));
+  assert.equal(lines.filter((line) => /^\s+\+ .*gv_long_variable_name_\d/.test(line)).length, 8);
+});
+
+test("a popup in a method of a local class is replayed, not resumed", async () => {
+  const result = await convertProgram({
+    source: ["REPORT zpopup_method.",
+      "CLASS lcl_ask DEFINITION.", "  PUBLIC SECTION.", "    METHODS ask.", "ENDCLASS.",
+      "CLASS lcl_ask IMPLEMENTATION.", "  METHOD ask.", "    DATA lv_answer TYPE c LENGTH 1.",
+      "    CALL FUNCTION 'POPUP_TO_CONFIRM'", "      EXPORTING", "        text_question = 'Go on?'",
+      "      IMPORTING", "        answer        = lv_answer.", "    WRITE lv_answer.", "  ENDMETHOD.", "ENDCLASS.",
+      "DATA go_ask TYPE REF TO lcl_ask.", "START-OF-SELECTION.", "  go_ask = NEW #( ).", "  go_ask->ask( ).", ""].join("\n"),
+    filename: "zpopup_method.prog.abap",
+  });
+  assert.ok(!result.diagnostics.some((item) => item.severity === "error"), JSON.stringify(result.diagnostics));
+  const sources = [result.classSource, ...result.helperSources.map((item) => item.source)].join("\n");
+  assert.match(sources, /popup_to_confirm\(/);
+  assert.doesNotMatch(sources, /lx_popup_|~resume/);
+});
+
+test("a SWITCH too long for one line gets a line per branch", async () => {
+  const branches = Array.from({length: 9}, (_, index) => `      WHEN gc_long_constant_name_${index} THEN gc_long_constant_name_${8 - index}`);
+  const result = await convertProgram({
+    source: ["REPORT zlong_switch.",
+      ...Array.from({length: 9}, (_, index) => `CONSTANTS gc_long_constant_name_${index} TYPE i VALUE ${index}.`),
+      "CLASS lcl_next DEFINITION.", "  PUBLIC SECTION.", "    METHODS next.", "  PRIVATE SECTION.", "    DATA mv_mode TYPE i.", "ENDCLASS.",
+      "CLASS lcl_next IMPLEMENTATION.", "  METHOD next.", "    mv_mode = SWITCH #( mv_mode", ...branches, "      ELSE gc_long_constant_name_0 ).", "  ENDMETHOD.", "ENDCLASS.",
+      "DATA go_next TYPE REF TO lcl_next.", "START-OF-SELECTION.", "  go_next = NEW #( ).", "  go_next->next( ).", ""].join("\n"),
+    filename: "zlong_switch.prog.abap",
+  });
+  assert.ok(!result.diagnostics.some((item) => item.severity === "error"), JSON.stringify(result.diagnostics));
+  const lines = result.helperSources.map((item) => item.source).join("\n").split("\n");
+  assert.ok(lines.every((line) => line.length <= 220));
+  assert.equal(lines.filter((line) => /^\s+(WHEN|ELSE) .*gc_long_constant_name/.test(line)).length, 10);
+});
+
+// The status name of SET_SCREEN_STATUS may only be known at runtime, so a
+// program that calls it registers all its statuses; other programs do not.
+test("SET_SCREEN_STATUS registers the program's GUI statuses", async () => {
+  const guiStatuses = {ORDERS: {name: "ORDERS", activeUcomm: ["RELEASE"], activePFKeys: [5], pfActions: [{number: 5, ucomm: "RELEASE"}]}};
+  const convert = (statement) => convertProgram({
+    source: ["REPORT zown_status.", "DATA go_alv TYPE REF TO cl_salv_table.", "DATA gv_status TYPE c LENGTH 20.", "START-OF-SELECTION.", statement, ""].join("\n"),
+    filename: "zown_status.prog.abap",
+    guiStatuses,
+  });
+  const own = await convert("  go_alv->set_screen_status( report = sy-repid pfstatus = gv_status ).");
+  const source = own.classSource.replace(/\s+/g, " ");
+  assert.match(source, /zcl_gg_gui_runtime=>register_status\( iv_program = io_session->get_context\( \)-program-program/);
+  assert.match(source, /status = 'ORDERS' active_ucomm = VALUE #\( \( 'RELEASE' \) \) active_pf_keys = VALUE #\( \( 5 \) \)/);
+  const none = await convert("  go_alv->display( ).");
+  assert.doesNotMatch(none.classSource, /register_status/);
+});
+
+test("a local class hands its owner and constructor down to its subclasses", async () => {
+  const result = await convertProgram({
+    source: [
+      "REPORT zinherit.",
+      "CLASS lcl_base DEFINITION.",
+      "  PUBLIC SECTION.",
+      "    METHODS constructor IMPORTING iv_a TYPE i.",
+      "    METHODS show.",
+      "ENDCLASS.",
+      "CLASS lcl_base IMPLEMENTATION.",
+      "  METHOD constructor.",
+      "  ENDMETHOD.",
+      "  METHOD show.",
+      "    WRITE / 'base'.",
+      "  ENDMETHOD.",
+      "ENDCLASS.",
+      "CLASS lcl_sub DEFINITION INHERITING FROM lcl_base.",
+      "  PUBLIC SECTION.",
+      "    METHODS show REDEFINITION.",
+      "ENDCLASS.",
+      "CLASS lcl_sub IMPLEMENTATION.",
+      "  METHOD show.",
+      "    super->show( ).",
+      "  ENDMETHOD.",
+      "ENDCLASS.",
+      "CLASS lcl_three DEFINITION INHERITING FROM lcl_base.",
+      "  PUBLIC SECTION.",
+      "    METHODS constructor.",
+      "ENDCLASS.",
+      "CLASS lcl_three IMPLEMENTATION.",
+      "  METHOD constructor.",
+      "    super->constructor( 3 ).",
+      "  ENDMETHOD.",
+      "ENDCLASS.",
+      "CLASS lcl_global DEFINITION INHERITING FROM zcl_parent.",
+      "ENDCLASS.",
+      "CLASS lcl_global IMPLEMENTATION.",
+      "ENDCLASS.",
+      "START-OF-SELECTION.",
+      "  DATA(lo_sub) = NEW lcl_sub( 5 ).",
+      "  lo_sub->show( ).",
+    ].join("\n"),
+    filename: "zinherit.prog.abap",
+    className: "zcl_inherit",
+    dictionaryFiles: [{
+      filename: "zcl_parent.clas.abap",
+      source: "CLASS zcl_parent DEFINITION PUBLIC.\n  PUBLIC SECTION.\n    METHODS constructor\n      IMPORTING\n        !iv_b TYPE i\n      EXCEPTIONS\n        failed.\nENDCLASS.\nCLASS zcl_parent IMPLEMENTATION.\n  METHOD constructor.\n  ENDMETHOD.\nENDCLASS.\n",
+    }],
+  });
+  const helper = (name) => result.helperSources.find((item) => item.sourceName.toUpperCase() === name).source;
+  assert.match(result.classSource, /NEW zcl_inherit_h2\( io_owner\s+= me\s+io_session = io_session\s+iv_a\s+= 5 \)/);
+  assert.match(helper("LCL_BASE"), /DATA mo_owner/);
+  assert.doesNotMatch(helper("LCL_SUB"), /mo_owner|constructor/);
+  assert.doesNotMatch(helper("LCL_THREE"), /mo_owner/);
+  assert.match(helper("LCL_THREE"), /super->constructor\( io_owner\s+= io_owner\s+io_session = io_session\s+iv_a\s+= 3 \)/);
+  assert.match(helper("LCL_GLOBAL"), /iv_b\s+TYPE i\s+io_owner/);
+  assert.match(helper("LCL_GLOBAL"), /super->constructor\([\s\S]*iv_b\s+= iv_b[\s\S]*failed\s+= 1[\s\S]*RAISE failed\.[\s\S]*mo_owner = io_owner\./);
+});
+
+test("a popup is only resumed where nothing but its own block goes on", async () => {
+  const convert = (body, form = "FORM ask.") => convertProgram({
+    source: `REPORT zpopup_replay.
+DATA gv_answer TYPE c LENGTH 1.
+PARAMETERS p_rows TYPE i.
+START-OF-SELECTION.
+${body}
+${form}
+  CALL FUNCTION 'POPUP_TO_CONFIRM'
+    EXPORTING
+      text_question = 'Go?'
+    IMPORTING
+      answer        = gv_answer.
+  WRITE / gv_answer.
+ENDFORM.`,
+    filename: "zpopup_replay.prog.abap",
+  });
+  const resumes = async (...args) => {
+    const result = await convert(...args);
+    assert.equal(result.supported, true, JSON.stringify(result.diagnostics));
+    return /iv_continuation\s*=/.test(result.classSource);
+  };
+  assert.equal(await resumes("  PERFORM ask."), true);
+  // The caller goes on behind the FORM, a loop with its next pass.
+  assert.equal(await resumes("  PERFORM ask.\n  WRITE / 'after'."), false);
+  assert.equal(await resumes("  DO 2 TIMES.\n    PERFORM ask.\n  ENDDO."), false);
+  // The parameters are gone when the program goes on.
+  assert.equal(await resumes("  PERFORM ask USING 'A'.", "FORM ask USING iv_text TYPE clike."), false);
+});
+
+test("HIDE belongs to the line, also when its WRITE did not run", async () => {
+  const result = await convertProgram({
+    source: `REPORT zhide_line.
+DATA gv_name TYPE c LENGTH 10.
+PARAMETERS p_long AS CHECKBOX.
+START-OF-SELECTION.
+  WRITE / 'row'.
+  IF p_long = 'X'.
+    WRITE 'more'.
+  ENDIF.
+  HIDE gv_name.
+  WRITE / 'next'.
+  HIDE gv_name.
+AT LINE-SELECTION.
+  WRITE / gv_name.`,
+    filename: "zhide_line.prog.abap",
+  });
+  assert.equal(result.supported, true, JSON.stringify(result.diagnostics));
+  assert.match(result.classSource, /ENDIF\.\s+lo_writer->hide\( VALUE #\( \( name = 'GV_NAME' value = \|\{ gv_name \}\| \) \) \)\./);
+  assert.match(result.classSource, /text = 'next' [^\n]*hide = VALUE #\( \( name = 'GV_NAME'/);
+});
+
+test("the fields of a list line are read and changed by name", async () => {
+  const result = await convertProgram({
+    source: `REPORT zlist_fields.
+DATA gv_mark TYPE c LENGTH 1.
+DATA gv_text TYPE c LENGTH 10.
+DATA gv_field TYPE c LENGTH 30.
+START-OF-SELECTION.
+  WRITE: / gv_mark AS CHECKBOX, gv_text INPUT ON.
+AT LINE-SELECTION.
+  GET CURSOR FIELD gv_field.
+  READ LINE 1 FIELD VALUE gv_mark gv_text INTO gv_field.
+  MODIFY LINE 1 FIELD VALUE gv_mark gv_text FROM 'done'.
+  MODIFY CURRENT LINE FIELD FORMAT gv_text COLOR COL_POSITIVE.`,
+    filename: "zlist_fields.prog.abap",
+  });
+  assert.equal(result.supported, true, JSON.stringify(result.diagnostics));
+  const source = result.classSource;
+  assert.match(source, /gv_mark = ls_read_line_1-values\[ name = 'GV_MARK' \]-value\./);
+  assert.match(source, /gv_field = ls_read_line_1-values\[ name = 'GV_TEXT' \]-value\./);
+  assert.match(source, /-values\[ name = 'GV_MARK' \]-value = \|\{ gv_mark \}\|\./);
+  assert.match(source, /-values\[ name = 'GV_TEXT' \]-value = 'done'\./);
+  assert.match(source, /iv_index = io_session->get_list\( \)->get_context\( \)-selected_line/);
+  assert.match(source, /-values\[ name = 'GV_TEXT' \]-format-color = zif_gg_list_proc_types_v1=>color_positive\./);
+});
