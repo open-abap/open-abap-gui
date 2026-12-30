@@ -21,6 +21,7 @@ CLASS zcl_gg_host_dynpro DEFINITION PUBLIC FINAL CREATE PUBLIC.
              lines              TYPE zcl_gg_host_list=>ty_text_lines,
              render_lines       TYPE zcl_gg_host_list=>ty_render_lines,
              list_return_screen TYPE zif_gg_dynpro_types_v1=>ty_screen_number,
+             live_list          TYPE REF TO zcl_gg_host_list,
              states             TYPE zif_gg_dynpro_types_v1=>ty_states,
              screens            TYPE zcl_gg_host_dynpro_builder=>ty_screens,
              controls           TYPE zcl_gg_host_dynpro_builder=>ty_controls,
@@ -66,6 +67,7 @@ CLASS zcl_gg_host_dynpro DEFINITION PUBLIC FINAL CREATE PUBLIC.
         iv_help_request        TYPE zif_gg_dynpro_types_v1=>ty_field_name OPTIONAL
         iv_popup_action        TYPE string OPTIONAL
         it_popup_values        TYPE zif_gg_dynpro_types_v1=>ty_values OPTIONAL
+        it_popup_answers       TYPE zif_gg_compatibility_v1=>ty_popup_answers OPTIONAL
         is_modal_position      TYPE zif_gg_session_types_v1=>ty_modal_position OPTIONAL
         io_resumable           TYPE REF TO zif_gg_resumable_v1 OPTIONAL
         iv_resume_continuation TYPE string OPTIONAL
@@ -489,6 +491,11 @@ CLASS zcl_gg_host_dynpro DEFINITION PUBLIC FINAL CREATE PUBLIC.
         cv_submitted TYPE abap_bool
         ct_values    TYPE zif_gg_dynpro_types_v1=>ty_values.
 
+* Passes a message of a control on to the session.
+    CLASS-METHODS send_control_message
+      IMPORTING
+        io_session TYPE REF TO zcl_gg_host_session.
+
     CLASS-METHODS dispatch_after_input
       IMPORTING
         io_program TYPE REF TO zif_gg_dynpro_v1
@@ -573,13 +580,15 @@ CLASS zcl_gg_host_dynpro IMPLEMENTATION.
     lo_builder = NEW zcl_gg_host_dynpro_builder( ).
     lo_flow = NEW zcl_gg_host_dynpro_flow( ).
     lo_list = NEW zcl_gg_host_list( ).
-    lo_session = NEW zcl_gg_host_session(
-      io_list      = lo_list
-      iv_program   = program_name( io_program )
-      iv_processor = zif_gg_session_types_v1=>processor_dynpro ).
+    lo_session = zcl_gg_host_session=>for_program(
+      iv_session_id = iv_session_id
+      io_list       = lo_list
+      iv_program    = program_name( io_program )
+      iv_processor  = zif_gg_session_types_v1=>processor_dynpro ).
     lo_session->zif_gg_session_v1~get_compatibility( )->set_popup_request(
-      iv_action = iv_popup_action
-      it_values = it_popup_values ).
+      iv_action  = iv_popup_action
+      it_values  = it_popup_values
+      it_earlier = it_popup_answers ).
 
     zcl_gg_host_compatibility=>clear_selection_list_values( ).
     io_program->build_screens( lo_builder ).
@@ -753,6 +762,7 @@ CLASS zcl_gg_host_dynpro IMPLEMENTATION.
 * The cursor belongs to the screen; the next one places its own.
         IF lx_flow->mv_kind = zcx_gg_control_flow=>kind_call_screen
             OR lx_flow->mv_kind = zcx_gg_control_flow=>kind_leave_screen
+            OR lx_flow->mv_kind = zcx_gg_control_flow=>kind_leave_list
             OR lx_flow->mv_kind = zcx_gg_control_flow=>kind_leave_to_screen.
           lo_session->zif_gg_dialog_session_v1~set_cursor( VALUE #( ) ).
         ENDIF.
@@ -762,6 +772,7 @@ CLASS zcl_gg_host_dynpro IMPLEMENTATION.
             lv_screen = ls_screen_call-screen.
             rs_result-modal_position = ls_screen_call-modal.
           WHEN zcx_gg_control_flow=>kind_leave_screen
+              OR zcx_gg_control_flow=>kind_leave_list
               OR zcx_gg_control_flow=>kind_leave_to_screen.
             lv_screen = lo_session->get_next_screen( ).
             IF lv_screen = '0000'.
@@ -837,6 +848,7 @@ CLASS zcl_gg_host_dynpro IMPLEMENTATION.
     IF lx_flow IS BOUND
         AND ( lx_flow->mv_kind = zcx_gg_control_flow=>kind_call_screen
         OR lx_flow->mv_kind = zcx_gg_control_flow=>kind_leave_screen
+        OR lx_flow->mv_kind = zcx_gg_control_flow=>kind_leave_list
         OR lx_flow->mv_kind = zcx_gg_control_flow=>kind_leave_to_screen )
         AND lv_screen IS NOT INITIAL.
       destination_pbo(
@@ -878,6 +890,7 @@ CLASS zcl_gg_host_dynpro IMPLEMENTATION.
     rs_result-title = lo_session->get_title( ).
     rs_result-cursor = lo_session->get_cursor( ).
     rs_result-lines = lo_list->finish_output( ).
+    rs_result-live_list = lo_list.
     rs_result-render_lines = lo_list->get_render_lines( ).
     READ TABLE lt_screens INTO ls_screen WITH KEY number = lv_screen.
     lv_session_id = COND #( WHEN iv_session_id IS INITIAL
@@ -892,7 +905,7 @@ CLASS zcl_gg_host_dynpro IMPLEMENTATION.
       it_controls   = lt_controls ).
     lv_list_page = xsdbool(
       lo_session->is_dialog_suppressed( ) = abap_true
-      OR lo_list->get_context( )-level > 0 ).
+      OR lo_list->is_entered( ) = abap_true ).
     rs_result-page_kind = COND #( WHEN lv_list_page = abap_true
                                   THEN zif_gg_host_html_v1=>page_list
                                   ELSE zif_gg_host_html_v1=>page_dynpro ).
@@ -906,6 +919,7 @@ CLASS zcl_gg_host_dynpro IMPLEMENTATION.
       WHEN lv_list_page = abap_true AND lo_list->get_title( ) IS NOT INITIAL
       THEN lo_list->get_title( )
       ELSE rs_result-title ).
+    zcl_gg_gui_runtime=>set_window_title( COND #( WHEN rs_result-title IS INITIAL THEN ls_screen-title ELSE rs_result-title ) ).
 * What the frontend services handed to the browser goes with either page.
     DATA(lt_frontend_actions) = CAST zcl_gg_host_compatibility(
       lo_session->zif_gg_session_v1~get_compatibility( ) )->get_downloads( ).
@@ -945,6 +959,13 @@ CLASS zcl_gg_host_dynpro IMPLEMENTATION.
             iv_session_id = lv_session_id
             iv_page_id    = lv_page_id ) )
         it_downloads      = lt_frontend_actions ) ).
+    rs_result-html = zcl_gg_host_renderer=>with_docks(
+      iv_html  = rs_result-html
+      is_docks = zcl_gg_gui_runtime=>render_docks(
+        iv_screen   = COND #( WHEN lv_list_page = abap_true THEN `0120` ELSE CONV string( ls_screen-number ) )
+        is_sapevent = zcl_gg_host_renderer=>sapevent_transport(
+          iv_session_id = lv_session_id
+          iv_page_id    = lv_page_id ) ) ).
     render_terminal_page(
       EXPORTING
         iv_session_id = lv_session_id
@@ -1107,6 +1128,7 @@ CLASS zcl_gg_host_dynpro IMPLEMENTATION.
         cv_ucomm     = lv_ucomm
         cv_submitted = lv_submitted
         ct_values    = ct_values ).
+    send_control_message( io_session ).
 
     lv_submit_allowed = validate_submission(
       io_session        = io_session
@@ -1245,6 +1267,7 @@ CLASS zcl_gg_host_dynpro IMPLEMENTATION.
         CHANGING
           ct_values  = ct_values ).
     ENDIF.
+    send_control_message( io_session ).
 
     refresh_after_input(
       EXPORTING
@@ -1703,6 +1726,15 @@ CLASS zcl_gg_host_dynpro IMPLEMENTATION.
         iv_ucomm  = cv_ucomm
       CHANGING
         ct_values = ct_values ).
+  ENDMETHOD.
+
+  METHOD send_control_message.
+    DATA(lv_text) = cl_gui_cfw=>consume_message( ).
+    IF lv_text IS NOT INITIAL.
+      io_session->zif_gg_session_v1~message(
+        is_message = VALUE #( type = zif_gg_session_types_v1=>message_type_success )
+        ia_text    = lv_text ).
+    ENDIF.
   ENDMETHOD.
 
   METHOD dispatch_after_input.

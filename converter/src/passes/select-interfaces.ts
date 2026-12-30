@@ -10,6 +10,7 @@ export function selectInterfaces(ir: ReportIR): string[] {
   if (ir.features.includes("continuation")) interfaces.add("zif_gg_resumable_v1");
   if (ir.screenMetadata?.screens?.length && ir.programKind === "report") interfaces.add("zif_gg_screen_provider_v1");
   if ((ir.routines ?? []).some((routine: Routine) => /^ON_CTMENU(?:_|$)/i.test(String(routine.name ?? "")))) interfaces.add("zif_gg_context_menu_v1");
+  if (ir.alvCallbacks) interfaces.add("zif_gg_alv_callback_v1");
   if (ir.programKind === "module-pool") {
     interfaces.delete("zif_gg_report_v1");
     interfaces.delete("zif_gg_screen_provider_v1");

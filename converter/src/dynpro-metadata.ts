@@ -497,6 +497,11 @@ function parseGuiStatus(values: XmlNode): Metadata {
     note: recordValue(record, "INT_NOTE"),
     attributes: publicRecord(record),
   }));
+  const menuBars = records("ACT", "RSMPE_ACT").map((record) => ({
+    code: recordValue(record, "CODE"),
+    number: integer(record.NO),
+    menuCode: recordValue(record, "MENUCODE"),
+  }));
   const buttons = records("BUT", "RSMPE_BUT").map((record) => ({
     functionKeyCode: recordValue(record, "PFK_CODE"),
     code: recordValue(record, "CODE"),
@@ -539,20 +544,7 @@ function parseGuiStatus(values: XmlNode): Metadata {
       ucomm: item.functionCode,
     })),
     iconBar: applicationToolbar(status, buttons, pfKeys, functions),
-    menus: menuTexts.map((menuText) => ({
-      code: menuText.code,
-      text: menuText.text,
-      path: menuText.path,
-      items: menus.filter((item) => item.code === menuText.code).map((item) => {
-        const func = functions.find((candidate) => candidate.code === item.referenceCode);
-        return item.referenceType === "S"
-          ? { separator: true }
-          : {
-            ucomm: item.referenceCode,
-            text: func?.text ?? item.referenceCode,
-          };
-      }),
-    })).filter((item) => item.items.length),
+    menus: statusMenus(status, menuBars, menus, menuTexts, functions),
     activeUcomm: assignments.filter((item) => item.status === status.name).map((item) => item.function),
   }]));
   return {
@@ -560,6 +552,38 @@ function parseGuiStatus(values: XmlNode): Metadata {
     guiStatuses,
     titlebars,
   };
+}
+
+// The menus of a status: those its menu bar names, in that order. A context
+// menu has no bar, only the menu with the status's own code, and a program
+// without any menu bars shows all its menus.
+function statusMenus(status: Metadata, menuBars: Metadata[], menus: Metadata[], menuTexts: Metadata[], functions: Metadata[]): Metadata[] {
+  const textOf = (code: unknown) => menuTexts.find((item) => item.code === code);
+  const itemsOf = (code: unknown, submenu?: string): Metadata[] => menus
+    .filter((item) => item.code === code)
+    .sort((left, right) => (left.number ?? 0) - (right.number ?? 0))
+    .flatMap((item): Metadata[] => {
+      if (item.referenceType === "S") return submenu === undefined ? [{ separator: true }] : [];
+      if (item.referenceType === "M") {
+        // The page shows one level of submenus.
+        return itemsOf(item.referenceCode, submenu ?? String(textOf(item.referenceCode)?.text ?? item.referenceCode));
+      }
+      const func = functions.find((candidate) => candidate.code === item.referenceCode);
+      return [{ ucomm: item.referenceCode, text: func?.text ?? item.referenceCode, ...(submenu === undefined ? {} : { submenu }) }];
+    });
+  const bar = menuBars
+    .filter((item) => item.code === status.activeCode)
+    .sort((left, right) => (left.number ?? 0) - (right.number ?? 0))
+    .map((item) => item.menuCode);
+  const isContextMenu = String(status.modal ?? "").toUpperCase() === "C";
+  const codes = bar.length ? bar
+    : isContextMenu ? [status.activeCode]
+      : menuBars.length ? []
+        : menuTexts.map((item) => item.code);
+  return codes.map((code) => {
+    const menuText = textOf(code);
+    return { code, text: menuText?.text, path: menuText?.path, items: itemsOf(code) };
+  }).filter((item) => item.items.length);
 }
 
 // The application toolbar in the order of its buttons. A button shows its

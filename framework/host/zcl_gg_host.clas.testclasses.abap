@@ -141,7 +141,12 @@ CLASS lcl_report IMPLEMENTATION.
             it_fieldcatalog = lt_gui_fcat ).
         lo_gui_viewer = NEW cl_gui_html_viewer( parent = lo_gui_container ).
         APPEND '<b>viewer</b>' TO lt_gui_html.
-        lo_gui_viewer->load_data( CHANGING data_table = lt_gui_html ).
+        lo_gui_viewer->load_data(
+          EXPORTING
+            url        = 'page.html'
+          CHANGING
+            data_table = lt_gui_html ).
+        lo_gui_viewer->show_url( 'page.html' ).
         lo_writer->write_field( VALUE #( text = 'GUI report' ) ).
 
       WHEN OTHERS.

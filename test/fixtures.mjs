@@ -117,6 +117,15 @@ export async function submit(page, buttonName = "Execute") {
   await page.waitForLoadState("load");
 }
 
+// Opens a drop-down menu of an ALV toolbar and chooses one of its functions.
+export async function gridMenu(page, buttonName, item) {
+  const toolbar = page.getByRole("toolbar", {name: "ALV toolbar"});
+  await toolbar.getByRole("button", {name: buttonName, exact: true}).click();
+  await page.waitForLoadState("load");
+  await toolbar.getByRole("menuitem", {name: item, exact: true}).click();
+  await page.waitForLoadState("load");
+}
+
 export async function dispatch(page, request) {
   const sessionId = await page.locator("[data-page-kind]").getAttribute("data-session-id");
   const pageId = await page.locator("[data-page-kind]").getAttribute("data-page-id");

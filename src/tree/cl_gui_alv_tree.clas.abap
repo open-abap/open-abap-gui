@@ -1,4 +1,4 @@
-CLASS cl_gui_alv_tree DEFINITION INHERITING FROM cl_alv_tree_base PUBLIC.
+CLASS cl_gui_alv_tree DEFINITION INHERITING FROM cl_alv_tree_base PUBLIC GLOBAL FRIENDS cl_salv_tree.
   PUBLIC SECTION.
 
     METHODS constructor
@@ -96,6 +96,11 @@ CLASS cl_gui_alv_tree DEFINITION INHERITING FROM cl_alv_tree_base PUBLIC.
         VALUE(fieldname) TYPE string
         VALUE(node_key)  TYPE string.
 
+    EVENTS button_click
+      EXPORTING
+        VALUE(fieldname) TYPE lvc_fname
+        VALUE(node_key)  TYPE lvc_nkey.
+
     EVENTS item_double_click
       EXPORTING
         VALUE(fieldname) TYPE any
@@ -121,7 +126,7 @@ CLASS cl_gui_alv_tree DEFINITION INHERITING FROM cl_alv_tree_base PUBLIC.
         i_default            TYPE abap_bool DEFAULT 'X'
         is_hierarchy_header  TYPE any OPTIONAL
         is_exception_field   TYPE any OPTIONAL
-        it_special_groups    TYPE any OPTIONAL
+        it_special_groups    TYPE lvc_t_sgrp OPTIONAL
         it_list_commentary   TYPE any OPTIONAL
         i_logo               TYPE any OPTIONAL
         i_background_id      TYPE any OPTIONAL
@@ -194,7 +199,11 @@ CLASS cl_gui_alv_tree DEFINITION INHERITING FROM cl_alv_tree_base PUBLIC.
         i_node_key     TYPE any
         is_node_layout TYPE any OPTIONAL
         i_outtab_line  TYPE any
-        it_item_layout TYPE lvc_t_laci OPTIONAL.
+        it_item_layout TYPE lvc_t_laci OPTIONAL
+        i_node_text    TYPE lvc_value OPTIONAL
+        i_u_node_text  TYPE abap_bool OPTIONAL
+      EXCEPTIONS
+        node_not_found.
 
     METHODS get_checked_items
       EXPORTING
@@ -232,6 +241,18 @@ CLASS cl_gui_alv_tree DEFINITION INHERITING FROM cl_alv_tree_base PUBLIC.
 
   PROTECTED SECTION.
     METHODS handle_browser_event REDEFINITION.
+
+  PRIVATE SECTION.
+    METHODS change_item_layout
+      IMPORTING
+        is_layout TYPE lvc_s_laci
+      CHANGING
+        cs_node   TYPE ty_html_node.
+
+* Writes the node's row to its line of the program's output table.
+    METHODS update_outtab
+      CHANGING
+        cs_node TYPE ty_html_node.
 ENDCLASS.
 
 CLASS cl_gui_alv_tree IMPLEMENTATION.
@@ -246,13 +267,35 @@ CLASS cl_gui_alv_tree IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD change_item.
+    FIELD-SYMBOLS <row> TYPE any.
+    FIELD-SYMBOLS <component> TYPE any.
+
     READ TABLE mt_html_nodes INTO DATA(ls_node)
       WITH KEY node_key = i_node_key.
-    IF sy-subrc = 0 AND i_fieldname = c_hierarchy_column_name.
-      ls_node-text = i_data.
-      MODIFY mt_html_nodes FROM ls_node INDEX sy-tabix.
-      refresh_tree_html( ).
+    IF sy-subrc <> 0.
+      RAISE node_not_found.
     ENDIF.
+    DATA(lv_index) = sy-tabix.
+    IF i_u_data = abap_true.
+      IF i_fieldname = c_hierarchy_column_name.
+        ls_node-text = i_data.
+      ELSEIF ls_node-data_row IS BOUND.
+        ASSIGN ls_node-data_row->* TO <row>.
+        ASSIGN COMPONENT i_fieldname OF STRUCTURE <row> TO <component>.
+        IF sy-subrc = 0.
+          <component> = i_data.
+        ENDIF.
+        update_outtab( CHANGING cs_node = ls_node ).
+      ENDIF.
+    ENDIF.
+    IF is_item_layout IS SUPPLIED.
+      DATA(ls_layout) = is_item_layout.
+      ls_layout-fieldname = i_fieldname.
+      change_item_layout( EXPORTING is_layout = ls_layout
+                          CHANGING cs_node    = ls_node ).
+    ENDIF.
+    MODIFY mt_html_nodes FROM ls_node INDEX lv_index.
+    refresh_tree_html( ).
   ENDMETHOD.
 
   METHOD unselect_nodes.
@@ -270,32 +313,42 @@ CLASS cl_gui_alv_tree IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD get_subtree.
-    DATA lt_pending TYPE STANDARD TABLE OF string WITH DEFAULT KEY.
-    APPEND i_node_key TO lt_pending.
-    WHILE lt_pending IS NOT INITIAL.
-      READ TABLE lt_pending INTO DATA(lv_pending) INDEX 1.
-      DELETE lt_pending INDEX 1.
-      APPEND lv_pending TO et_subtree_nodes.
-      LOOP AT mt_html_nodes INTO DATA(ls_child)
-          WHERE parent_key = lv_pending.
-        APPEND ls_child-node_key TO lt_pending.
-      ENDLOOP.
-    ENDWHILE.
+    CLEAR et_subtree_nodes.
+    READ TABLE mt_html_nodes TRANSPORTING NO FIELDS WITH KEY node_key = i_node_key.
+    IF sy-subrc <> 0.
+      RETURN.
+    ENDIF.
+    DATA(lv_from) = sy-tabix.
+    DATA(lv_to) = subtree_end( lv_from ) - 1.
+    LOOP AT mt_html_nodes INTO DATA(ls_node) FROM lv_from TO lv_to.
+      APPEND ls_node-node_key TO et_subtree_nodes.
+    ENDLOOP.
   ENDMETHOD.
 
   METHOD collapse_subtree.
-    set_html_node_state( node_key = CONV string( i_node_key )
-                         expanded = abap_false ).
+    DATA lt_subtree TYPE lvc_t_nkey.
+
+    get_subtree( EXPORTING i_node_key       = i_node_key
+                 IMPORTING et_subtree_nodes = lt_subtree ).
+    LOOP AT lt_subtree INTO DATA(lv_node_key).
+      set_html_node_state( node_key = CONV string( lv_node_key )
+                           expanded = abap_false ).
+    ENDLOOP.
   ENDMETHOD.
 
   METHOD get_expanded_nodes.
+    CLEAR ct_expanded_nodes.
     LOOP AT mt_html_nodes INTO DATA(ls_node) WHERE expanded = abap_true.
-      APPEND ls_node-node_key TO ct_expanded_nodes.
+      IF node_has_children( ls_node-node_key ) = abap_true.
+        APPEND ls_node-node_key TO ct_expanded_nodes.
+      ENDIF.
     ENDLOOP.
   ENDMETHOD.
 
   METHOD get_top_node.
-    e_node_key = mv_html_top_node.
+    e_node_key = COND #(
+      WHEN mv_html_top_node IS NOT INITIAL THEN mv_html_top_node
+      ELSE VALUE #( mt_html_nodes[ 1 ]-node_key OPTIONAL ) ).
   ENDMETHOD.
 
   METHOD constructor.
@@ -321,13 +374,28 @@ CLASS cl_gui_alv_tree IMPLEMENTATION.
       fieldname = fieldname
       value     = value
       checked   = checked ).
+    IF result = abap_true AND mo_salv IS BOUND.
+      mo_salv->read_tree_state( ).
+      IF event = 'LAYOUT'.
+        mo_salv->adopt_user_changes( ).
+      ENDIF.
+    ENDIF.
     IF result = abap_true.
+* EXPAND_NC is the expansion of a node that has no children yet; the handler
+* adds them, and the node then shows them.
       IF event = 'TREE_TOGGLE'
+          AND node_has_children( node_key ) = abap_false
           AND ( value = 'true' OR value = 'X' OR value = '1' ).
         RAISE EVENT expand_nc
           EXPORTING
             node_key = CONV lvc_nkey( node_key ).
       ENDIF.
+      RETURN.
+    ENDIF.
+
+    IF mo_salv IS BOUND AND event = 'FUNCTION'.
+      mo_salv->on_function( CONV #( node_key ) ).
+      result = abap_true.
       RETURN.
     ENDIF.
 
@@ -352,6 +420,12 @@ CLASS cl_gui_alv_tree IMPLEMENTATION.
           EXPORTING
             fieldname = fieldname
             node_key  = node_key.
+        result = abap_true.
+      WHEN 'TREE_ITEM_BUTTON'.
+        RAISE EVENT button_click
+          EXPORTING
+            fieldname = CONV lvc_fname( fieldname )
+            node_key  = CONV lvc_nkey( node_key ).
         result = abap_true.
       WHEN 'TREE_ITEM_DOUBLE'.
         RAISE EVENT item_double_click
@@ -380,6 +454,29 @@ CLASS cl_gui_alv_tree IMPLEMENTATION.
               menu      = lo_menu
               node_key  = CONV lvc_nkey( node_key ).
         ENDIF.
+        ms_menu = VALUE #( node_key  = node_key
+                           fieldname = fieldname
+                           items     = zcl_gg_context_menu_state=>get_items( lo_menu ) ).
+        refresh_tree_html( ).
+        result = abap_true.
+      WHEN 'TREE_MENU'.
+        DATA(lt_functions) = menu_functions( COND #( WHEN ms_open_menu IS INITIAL THEN ms_menu-items
+                                                     ELSE ms_open_menu-items ) ).
+        IF NOT line_exists( lt_functions[ table_line = value ] ).
+          RETURN.
+        ENDIF.
+        IF fieldname IS INITIAL.
+          RAISE EVENT node_context_menu_selected
+            EXPORTING
+              fcode    = CONV sy-ucomm( value )
+              node_key = CONV lvc_nkey( node_key ).
+        ELSE.
+          RAISE EVENT item_context_menu_selected
+            EXPORTING
+              fcode     = CONV sy-ucomm( value )
+              fieldname = CONV lvc_fname( fieldname )
+              node_key  = CONV lvc_nkey( node_key ).
+        ENDIF.
         result = abap_true.
       WHEN 'TREE_DRAG_START'.
         lo_drag_drop = NEW #( ).
@@ -404,14 +501,76 @@ CLASS cl_gui_alv_tree IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD get_children.
-    LOOP AT mt_html_nodes INTO DATA(ls_node)
-        WHERE parent_key = i_node_key.
-      APPEND ls_node-node_key TO et_children.
-    ENDLOOP.
+    tree_get_children(
+      EXPORTING
+        i_node_key         = i_node_key
+      IMPORTING
+        et_children        = et_children
+      EXCEPTIONS
+        historic_error     = 1
+        node_key_not_found = 2 ).
+    IF sy-subrc <> 0.
+      CLEAR et_children.
+    ENDIF.
   ENDMETHOD.
 
   METHOD change_node.
-    RETURN.
+    FIELD-SYMBOLS <row> TYPE any.
+    FIELD-SYMBOLS <update> TYPE any.
+    FIELD-SYMBOLS <value> TYPE any.
+
+    READ TABLE mt_html_nodes INTO DATA(ls_node)
+      WITH KEY node_key = i_node_key.
+    IF sy-subrc <> 0.
+      RAISE node_not_found.
+    ENDIF.
+    DATA(lv_index) = sy-tabix.
+    CREATE DATA ls_node-data_row LIKE i_outtab_line.
+    ASSIGN ls_node-data_row->* TO <row>.
+    <row> = i_outtab_line.
+    update_outtab( CHANGING cs_node = ls_node ).
+    IF i_u_node_text = abap_true.
+      ls_node-text = i_node_text.
+    ENDIF.
+* The node layout names each field it changes in a U_ field of its own.
+    IF is_node_layout IS SUPPLIED.
+      ASSIGN COMPONENT 'U_N_IMAGE' OF STRUCTURE is_node_layout TO <update>.
+      IF sy-subrc = 0 AND <update> = abap_true.
+        ASSIGN COMPONENT 'N_IMAGE' OF STRUCTURE is_node_layout TO <value>.
+        ls_node-node_image = <value>.
+      ENDIF.
+      ASSIGN COMPONENT 'U_EXP_IMAGE' OF STRUCTURE is_node_layout TO <update>.
+      IF sy-subrc = 0 AND <update> = abap_true.
+        ASSIGN COMPONENT 'EXP_IMAGE' OF STRUCTURE is_node_layout TO <value>.
+        ls_node-open_image = <value>.
+      ENDIF.
+      ASSIGN COMPONENT 'U_ISFOLDER' OF STRUCTURE is_node_layout TO <update>.
+      IF sy-subrc = 0 AND <update> = abap_true.
+        ASSIGN COMPONENT 'ISFOLDER' OF STRUCTURE is_node_layout TO <value>.
+        ls_node-is_folder = <value>.
+      ENDIF.
+      ASSIGN COMPONENT 'U_EXPANDER' OF STRUCTURE is_node_layout TO <update>.
+      IF sy-subrc = 0 AND <update> = abap_true.
+        ASSIGN COMPONENT 'EXPANDER' OF STRUCTURE is_node_layout TO <value>.
+        ls_node-has_children = <value>.
+      ENDIF.
+      ASSIGN COMPONENT 'U_HIDDEN' OF STRUCTURE is_node_layout TO <update>.
+      IF sy-subrc = 0 AND <update> = abap_true.
+        ASSIGN COMPONENT 'HIDDEN' OF STRUCTURE is_node_layout TO <value>.
+        ls_node-hidden = <value>.
+      ENDIF.
+      ASSIGN COMPONENT 'U_STYLE' OF STRUCTURE is_node_layout TO <update>.
+      IF sy-subrc = 0 AND <update> = abap_true.
+        ASSIGN COMPONENT 'STYLE' OF STRUCTURE is_node_layout TO <value>.
+        ls_node-style = <value>.
+      ENDIF.
+    ENDIF.
+    LOOP AT it_item_layout INTO DATA(ls_item_layout).
+      change_item_layout( EXPORTING is_layout = ls_item_layout
+                          CHANGING cs_node    = ls_node ).
+    ENDLOOP.
+    MODIFY mt_html_nodes FROM ls_node INDEX lv_index.
+    refresh_tree_html( ).
   ENDMETHOD.
 
   METHOD set_selected_nodes.
@@ -450,6 +609,7 @@ CLASS cl_gui_alv_tree IMPLEMENTATION.
     READ TABLE mt_html_nodes INTO DATA(ls_node) WITH KEY selected = abap_true.
     IF sy-subrc = 0.
       e_selected_node = ls_node-node_key.
+      e_fieldname = mv_selected_field.
     ENDIF.
   ENDMETHOD.
 
@@ -457,6 +617,7 @@ CLASS cl_gui_alv_tree IMPLEMENTATION.
     FIELD-SYMBOLS <selected_nodes> TYPE STANDARD TABLE.
     ASSIGN ct_selected_nodes TO <selected_nodes>.
     IF sy-subrc = 0.
+      CLEAR <selected_nodes>.
       LOOP AT mt_html_nodes INTO DATA(ls_node) WHERE selected = abap_true.
         APPEND CONV lvc_nkey( ls_node-node_key ) TO <selected_nodes>.
       ENDLOOP.
@@ -470,6 +631,12 @@ CLASS cl_gui_alv_tree IMPLEMENTATION.
            END OF ty_pending_node.
     DATA lt_pending TYPE STANDARD TABLE OF ty_pending_node WITH DEFAULT KEY.
 
+    IF i_level_count < 1.
+      RAISE illegal_level_count.
+    ENDIF.
+    IF NOT line_exists( mt_html_nodes[ node_key = i_node_key ] ).
+      RAISE node_not_found.
+    ENDIF.
     APPEND VALUE #( node_key = i_node_key level = 1 ) TO lt_pending.
     WHILE lt_pending IS NOT INITIAL.
       READ TABLE lt_pending INTO DATA(ls_pending) INDEX 1.
@@ -481,7 +648,7 @@ CLASS cl_gui_alv_tree IMPLEMENTATION.
       ENDIF.
       ls_node-expanded = abap_true.
       MODIFY mt_html_nodes FROM ls_node INDEX sy-tabix.
-      IF i_level_count > 0 AND ls_pending-level >= i_level_count.
+      IF i_expand_subtree = abap_false AND ls_pending-level >= i_level_count.
         CONTINUE.
       ENDIF.
       LOOP AT mt_html_nodes INTO DATA(ls_child)
@@ -494,49 +661,33 @@ CLASS cl_gui_alv_tree IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD add_node.
-    DATA(lv_key) = |TREE-{ lines( mt_html_nodes ) + 1 }|.
-    DATA(lv_is_folder) = xsdbool( is_node_layout-isfolder = abap_true ).
-    DATA(lv_has_children) = xsdbool( is_node_layout-expander = abap_true ).
+    IF i_relat_node_key IS NOT INITIAL AND i_relat_node_key <> c_virtual_root_node
+        AND NOT line_exists( mt_html_nodes[ node_key = i_relat_node_key ] ).
+      RAISE relat_node_not_found.
+    ENDIF.
+    DATA(lv_key) = new_node_key( ).
+    add_html_node( node_key       = lv_key
+                   parent_key     = CONV string( i_relat_node_key )
+                   relationship   = i_relationship
+                   text           = CONV string( i_node_text )
+                   has_children   = is_node_layout-expander
+                   is_folder      = is_node_layout-isfolder
+                   node_image     = CONV string( is_node_layout-n_image )
+                   open_image     = CONV string( is_node_layout-exp_image )
+                   hidden         = is_node_layout-hidden
+                   style          = is_node_layout-style
+                   it_item_layout = it_item_layout ).
+    READ TABLE mt_html_nodes INTO DATA(ls_node) WITH KEY node_key = lv_key.
+    DATA(lv_index) = sy-tabix.
     IF is_outtab_line IS SUPPLIED.
-      IF i_node_text IS NOT INITIAL.
-        add_html_node( node_key       = lv_key
-                       parent_key     = CONV string( i_relat_node_key )
-                       text           = CONV string( i_node_text )
-                       data_row       = is_outtab_line
-                       has_children   = lv_has_children
-                       is_folder      = lv_is_folder
-                       node_image     = CONV string( is_node_layout-n_image )
-                       open_image     = CONV string( is_node_layout-exp_image )
-                       it_item_layout = it_item_layout ).
-      ELSE.
-        add_html_node( node_key       = lv_key
-                       parent_key     = CONV string( i_relat_node_key )
-                       text           = lv_key
-                       data_row       = is_outtab_line
-                       has_children   = lv_has_children
-                       is_folder      = lv_is_folder
-                       node_image     = CONV string( is_node_layout-n_image )
-                       open_image     = CONV string( is_node_layout-exp_image )
-                       it_item_layout = it_item_layout ).
-      ENDIF.
-    ELSEIF i_node_text IS NOT INITIAL.
-      add_html_node( node_key       = lv_key
-                     parent_key     = CONV string( i_relat_node_key )
-                     text           = CONV string( i_node_text )
-                     has_children   = lv_has_children
-                     is_folder      = lv_is_folder
-                     node_image     = CONV string( is_node_layout-n_image )
-                     open_image     = CONV string( is_node_layout-exp_image )
-                     it_item_layout = it_item_layout ).
-    ELSE.
-      add_html_node( node_key       = lv_key
-                     parent_key     = CONV string( i_relat_node_key )
-                     text           = lv_key
-                     has_children   = lv_has_children
-                     is_folder      = lv_is_folder
-                     node_image     = CONV string( is_node_layout-n_image )
-                     open_image     = CONV string( is_node_layout-exp_image )
-                     it_item_layout = it_item_layout ).
+      CREATE DATA ls_node-data_row LIKE is_outtab_line.
+      ASSIGN ls_node-data_row->* TO FIELD-SYMBOL(<row>).
+      <row> = is_outtab_line.
+    ENDIF.
+    update_outtab( CHANGING cs_node = ls_node ).
+    MODIFY mt_html_nodes FROM ls_node INDEX lv_index.
+    IF mt_filter IS NOT INITIAL AND node_matches_filter( ls_node ) = abap_true.
+      expand_ancestors( ls_node-parent_key ).
     ENDIF.
     e_new_node_key = lv_key.
   ENDMETHOD.
@@ -548,8 +699,13 @@ CLASS cl_gui_alv_tree IMPLEMENTATION.
         i_node_key       = i_node_key
       IMPORTING
         et_subtree_nodes = lt_subtree ).
+    IF lt_subtree IS INITIAL.
+      RAISE node_not_found.
+    ENDIF.
     LOOP AT lt_subtree INTO DATA(lv_node_key).
       DELETE mt_html_nodes WHERE node_key = lv_node_key.
+      DELETE mt_checked_items WHERE nodekey = lv_node_key.
+      DELETE mt_totals WHERE node_key = lv_node_key.
     ENDLOOP.
     refresh_tree_html( ).
   ENDMETHOD.
@@ -572,38 +728,123 @@ CLASS cl_gui_alv_tree IMPLEMENTATION.
     IF it_toolbar_excluding IS SUPPLIED.
       mt_toolbar_excluding = it_toolbar_excluding.
     ENDIF.
+    IF it_special_groups IS SUPPLIED.
+      mt_special_groups = it_special_groups.
+    ENDIF.
+    set_type_from_outtab( ).
+    mv_variant_save = i_save.
+    mv_variant_default = i_default.
+    ms_variant = is_variant.
+    IF ms_variant-report IS NOT INITIAL.
+      DATA(ls_layout) = COND cl_alv_variant=>ty_layout(
+        WHEN ms_variant-variant IS NOT INITIAL THEN cl_alv_variant=>read_layout( ms_variant )
+        WHEN i_default = abap_true THEN cl_alv_variant=>read_default_layout( ms_variant ) ).
+      IF ls_layout-variant IS NOT INITIAL.
+        cl_alv_variant=>apply_layout(
+          EXPORTING
+            is_layout   = ls_layout
+          CHANGING
+            ct_fieldcat = mt_fieldcatalog
+            ct_sort     = mt_sort ).
+      ENDIF.
+    ENDIF.
+* The tree brings its toolbar along, unless the program switched it off.
+    get_toolbar_object( ).
     reveal_filter_matches( ).
     refresh_tree_html( ).
   ENDMETHOD.
 
   METHOD get_outtab_line.
-    FIELD-SYMBOLS <outtab> TYPE STANDARD TABLE.
     FIELD-SYMBOLS <outtab_line> TYPE any.
-    ASSIGN mt_outtab->* TO <outtab>.
+    FIELD-SYMBOLS <item_layout> TYPE any.
+
+    READ TABLE mt_html_nodes INTO DATA(ls_node)
+      WITH KEY node_key = i_node_key.
     IF sy-subrc <> 0.
       RAISE node_not_found.
     ENDIF.
-    DATA(lv_index) = 0.
-    READ TABLE mt_html_nodes INTO DATA(ls_node)
-      WITH KEY node_key = i_node_key.
-    IF sy-subrc = 0.
-      e_node_text = ls_node-text.
-      IF ls_node-data_row IS BOUND.
-        ASSIGN ls_node-data_row->* TO <outtab_line>.
-        IF sy-subrc = 0.
-          e_outtab_line = <outtab_line>.
-          RETURN.
-        ENDIF.
-      ENDIF.
-      DATA(lv_key) = CONV string( i_node_key ).
-      REPLACE FIRST OCCURRENCE OF 'TREE-' IN lv_key WITH ``.
-      lv_index = lv_key.
-    ENDIF.
-    READ TABLE <outtab> ASSIGNING <outtab_line> INDEX lv_index.
-    IF sy-subrc = 0.
+    e_node_text = ls_node-text.
+    IF ls_node-data_row IS BOUND.
+      ASSIGN ls_node-data_row->* TO <outtab_line>.
       e_outtab_line = <outtab_line>.
     ELSE.
-      RAISE node_not_found.
+      CLEAR e_outtab_line.
+    ENDIF.
+    IF et_item_layout IS SUPPLIED.
+      ASSIGN et_item_layout TO <item_layout>.
+      <item_layout> = ls_node-item_layout.
+    ENDIF.
+    IF es_node_layout IS SUPPLIED.
+      es_node_layout = VALUE lvc_s_layn( isfolder  = ls_node-is_folder
+                                         expander  = ls_node-has_children
+                                         hidden    = ls_node-hidden
+                                         n_image   = ls_node-node_image
+                                         exp_image = ls_node-open_image
+                                         style     = ls_node-style ).
+    ENDIF.
+  ENDMETHOD.
+
+  METHOD change_item_layout.
+    READ TABLE cs_node-item_layout INTO DATA(ls_layout) WITH KEY fieldname = is_layout-fieldname.
+    DATA(lv_index) = sy-tabix.
+    IF sy-subrc <> 0.
+      ls_layout = VALUE #( fieldname = is_layout-fieldname ).
+      APPEND ls_layout TO cs_node-item_layout.
+      lv_index = lines( cs_node-item_layout ).
+    ENDIF.
+    IF is_layout-u_class = abap_true.
+      ls_layout-class = is_layout-class.
+    ENDIF.
+    IF is_layout-u_disabled = abap_true.
+      ls_layout-disabled = is_layout-disabled.
+    ENDIF.
+    IF is_layout-u_editable = abap_true.
+      ls_layout-editable = is_layout-editable.
+    ENDIF.
+    IF is_layout-u_hidden = abap_true.
+      ls_layout-hidden = is_layout-hidden.
+    ENDIF.
+    IF is_layout-u_t_image = abap_true.
+      ls_layout-t_image = is_layout-t_image.
+    ENDIF.
+    IF is_layout-u_style = abap_true.
+      ls_layout-style = is_layout-style.
+    ENDIF.
+    IF is_layout-u_chosen = abap_true.
+      ls_layout-chosen = is_layout-chosen.
+      update_checked_items(
+        i_node_key  = CONV #( cs_node-node_key )
+        i_fieldname = is_layout-fieldname
+        i_checked   = is_layout-chosen ).
+    ENDIF.
+    MODIFY cs_node-item_layout FROM ls_layout INDEX lv_index.
+  ENDMETHOD.
+
+  METHOD update_outtab.
+* Every node owns a line of the output table, in the order of the ADD_NODE
+* calls.
+    DATA lr_line TYPE REF TO data.
+    FIELD-SYMBOLS <outtab> TYPE STANDARD TABLE.
+    FIELD-SYMBOLS <line> TYPE any.
+    FIELD-SYMBOLS <row> TYPE any.
+
+    IF mt_outtab IS NOT BOUND.
+      RETURN.
+    ENDIF.
+    ASSIGN mt_outtab->* TO <outtab>.
+    IF sy-subrc <> 0.
+      RETURN.
+    ENDIF.
+    IF cs_node-outtab_index = 0.
+      CREATE DATA lr_line LIKE LINE OF <outtab>.
+      ASSIGN lr_line->* TO <line>.
+      APPEND <line> TO <outtab>.
+      cs_node-outtab_index = lines( <outtab> ).
+    ENDIF.
+    READ TABLE <outtab> ASSIGNING <line> INDEX cs_node-outtab_index.
+    IF sy-subrc = 0 AND cs_node-data_row IS BOUND.
+      ASSIGN cs_node-data_row->* TO <row>.
+      <line> = <row>.
     ENDIF.
   ENDMETHOD.
 

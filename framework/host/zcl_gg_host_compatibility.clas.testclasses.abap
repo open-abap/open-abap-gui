@@ -123,7 +123,7 @@ CLASS ltcl_gg_compatibility_popup IMPLEMENTATION.
       CHANGING
         ct_outtab  = lt_rows ).
     DATA(lv_html) = zcl_gg_gui_runtime=>render_html( ).
-    cl_abap_unit_assert=>assert_true( act = xsdbool( lv_html CS 'gg-classic-alv' ) ).
+    cl_abap_unit_assert=>assert_true( act = xsdbool( lv_html CS 'class="gg-alv"' ) ).
     cl_abap_unit_assert=>assert_true( act = xsdbool( lv_html CS 'Classic flights' ) ).
     cl_abap_unit_assert=>assert_true( act = xsdbool( lv_html CS 'LH400' ) ).
   ENDMETHOD.
@@ -153,18 +153,51 @@ CLASS ltcl_gg_compatibility_popup IMPLEMENTATION.
       CHANGING
         ct_events  = lt_events ).
     cl_abap_unit_assert=>assert_true( act = xsdbool( line_exists( lt_events[ name = 'USER_COMMAND' ] ) ) ).
+* Without layouts there is nothing to offer.
     lo_compatibility->alv_variant_f4(
       EXPORTING
-        is_request = VALUE #( report = 'ZCLASSIC' )
+        is_variant   = VALUE #( report = 'ZCLASSIC' )
+        iv_not_found = 7
+      CHANGING
+        cs_variant   = ls_variant
+        cv_exit      = lv_exit ).
+    cl_abap_unit_assert=>assert_equals(
+      act = sy-subrc
+      exp = 7 ).
+    cl_alv_variant=>save_layout( VALUE #( report  = 'ZCLASSIC'
+                                          variant = '/WIDE'
+                                          text    = 'All columns'
+                                          default = abap_true ) ).
+    lo_compatibility->alv_variant_f4(
+      EXPORTING
+        is_variant = VALUE #( report = 'ZCLASSIC' )
       CHANGING
         cs_variant = ls_variant
         cv_exit    = lv_exit ).
+    DATA(lt_offered) = lo_compatibility->get_value_help_values( ).
+    cl_abap_unit_assert=>assert_equals(
+      act = lt_offered[ 1 ]-value
+      exp = '/WIDE' ).
+    lo_compatibility->clear_value_help_values( ).
+    ls_variant = VALUE #( report = 'ZCLASSIC' ).
+    lo_compatibility->alv_variant_default_get( CHANGING cs_variant = ls_variant ).
     cl_abap_unit_assert=>assert_equals(
       act = ls_variant-variant
-      exp = 'DEFAULT' ).
-    lo_compatibility->alv_commentary_write( CHANGING ct_list_commentary = lt_commentary ).
-    cl_abap_unit_assert=>assert_equals( act = lt_commentary[ 1 ]-info
-                                        exp = 'Classic ALV semantic renderer' ).
+      exp = '/WIDE' ).
+    ls_variant-variant = '/NONE'.
+    lo_compatibility->alv_variant_existence( CHANGING cs_variant = ls_variant ).
+    cl_abap_unit_assert=>assert_equals(
+      act = sy-subrc
+      exp = 1 ).
+    cl_alv_variant=>delete_layout( VALUE #( report  = 'ZCLASSIC'
+                                            variant = '/WIDE' ) ).
+    lt_commentary = VALUE #( ( typ = 'H' info = 'Stock' ) ( typ = 'S' key = 'Plant' info = '1000' ) ).
+    lo_compatibility->alv_commentary_write( it_list_commentary = lt_commentary ).
+    DATA(lt_written) = CAST zcl_gg_host_compatibility( lo_compatibility )->take_commentary( ).
+    cl_abap_unit_assert=>assert_equals( act = lt_written
+                                        exp = lt_commentary ).
+    cl_abap_unit_assert=>assert_char_cp( act = zcl_gg_host_alv_callback=>commentary_html( lt_written )
+                                         exp = '*Stock*Plant*1000*' ).
   ENDMETHOD.
 
   METHOD classic_alv_blocks_are_grouped.

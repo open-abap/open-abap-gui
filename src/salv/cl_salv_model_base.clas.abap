@@ -11,12 +11,30 @@ CLASS cl_salv_model_base DEFINITION PUBLIC.
         set_functions TYPE any OPTIONAL
         report        TYPE any.
 
+  PROTECTED SECTION.
+    DATA mv_status_program TYPE syrepid.
+    DATA mv_status_name TYPE c LENGTH 20.
+
+* The functions of the ALV that a status can offer are the enabled ones.
+    METHODS enable_functions
+      IMPORTING
+        iv_functions TYPE i.
+
 ENDCLASS.
 
 CLASS cl_salv_model_base IMPLEMENTATION.
 
   METHOD set_screen_status.
-    RETURN. " todo, implement method
+    mv_status_program = report.
+    mv_status_name = pfstatus.
+    IF set_functions IS SUPPLIED.
+      enable_functions( set_functions ).
+    ENDIF.
+  ENDMETHOD.
+
+  METHOD enable_functions.
+* Each kind of list has functions of its own.
+    RETURN.
   ENDMETHOD.
 
 ENDCLASS.

@@ -32,7 +32,7 @@ CLASS ltcl_gui_toolbar DEFINITION FINAL FOR TESTING DURATION SHORT RISK LEVEL HA
   PRIVATE SECTION.
     METHODS updates_button_state FOR TESTING.
     METHODS renders_menus_and_events FOR TESTING.
-    METHODS renders_toolbar_overflow FOR TESTING.
+    METHODS renders_every_button FOR TESTING.
 ENDCLASS.
 
 CLASS cl_gui_toolbar DEFINITION LOCAL FRIENDS ltcl_gui_toolbar.
@@ -116,7 +116,7 @@ CLASS ltcl_gui_toolbar IMPLEMENTATION.
     cl_abap_unit_assert=>assert_equals(
       act = lo_handler->dropdown_y
       exp = 34 ).
-    cl_abap_unit_assert=>assert_true( act = xsdbool( lv_html CS 'gg-toolbar-menu' ) ).
+    cl_abap_unit_assert=>assert_true( act = xsdbool( lv_html CS '<ul class="gg-menu" role="menu"' ) ).
     cl_abap_unit_assert=>assert_true( act = xsdbool( lv_html CS 'Menu run' ) ).
     cl_abap_unit_assert=>assert_true( act = xsdbool( lv_html CS '<details class="gg-toolbar-dropdown"' ) ).
     cl_abap_unit_assert=>assert_true( act = xsdbool( lv_html CS 'Unavailable' ) ).
@@ -124,7 +124,7 @@ CLASS ltcl_gui_toolbar IMPLEMENTATION.
     zcl_gg_gui_runtime=>clear( ).
   ENDMETHOD.
 
-  METHOD renders_toolbar_overflow.
+  METHOD renders_every_button.
     zcl_gg_gui_runtime=>clear( ).
     DATA(lo_container) = NEW cl_gui_custom_container( container_name = 'TOOLBAR-OVERFLOW' ).
     DATA(lo_toolbar) = NEW cl_gui_toolbar( parent = lo_container ).
@@ -137,8 +137,9 @@ CLASS ltcl_gui_toolbar IMPLEMENTATION.
         quickinfo = |Button { sy-index }| ).
     ENDDO.
     DATA(lv_html) = zcl_gg_gui_runtime=>render_html( ).
-    cl_abap_unit_assert=>assert_true( act = xsdbool( lv_html CS 'gg-toolbar-overflow' ) ).
-    cl_abap_unit_assert=>assert_true( act = xsdbool( lv_html CS 'More toolbar actions' ) ).
+* SAP GUI shows all buttons next to each other, no control is added.
+    cl_abap_unit_assert=>assert_true( act = xsdbool( lv_html CS 'Button 7' ) ).
+    cl_abap_unit_assert=>assert_true( act = xsdbool( lv_html NS '<details' ) ).
     cl_abap_unit_assert=>assert_true( act = xsdbool( lv_html CS 'aria-keyshortcuts="Enter"' ) ).
     zcl_gg_gui_runtime=>clear( ).
   ENDMETHOD.

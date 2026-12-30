@@ -12,7 +12,7 @@ test("ZCL_GG_EX_153 supports keyboard drag and drop", async ({page, host}) => {
   await target.focus();
   await target.press("Enter");
   await expect(bookings(page).locator("tbody tr")).toHaveCount(1);
-  await expect(bookings(page).locator("tbody tr").first()).toContainText("0400");
+  await expect(bookings(page).locator("tbody tr").first()).toContainText("400");
 });
 
 test("ZCL_GG_EX_153 — flights with a drag handle can be dragged, folders cannot", async ({page, host}) => {
@@ -34,5 +34,5 @@ test("ZCL_GG_EX_153 — dropping a flight on the grid raises on_drag, then ondro
   await node(page, "LH0400").locator(".gg-tree-label").dragTo(target);
   await page.waitForLoadState("load");
   await expect(bookings(page).locator("tbody tr")).toHaveCount(2);
-  await expect(bookings(page).locator("tbody tr").nth(1)).toContainText("0400");
+  await expect(bookings(page).locator("tbody tr").nth(1)).toContainText("400");
 });

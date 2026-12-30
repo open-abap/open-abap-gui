@@ -9,17 +9,19 @@ import { classifyProgram } from "./passes/classify-program.js";
 import { collectDeclarations, renameStarWorkAreas } from "./passes/collect-declarations.js";
 import { liftInlineDeclarations } from "./passes/lift-inline-declarations.js";
 import { screenMetadataOf, undefinedFlowModules } from "./passes/flow-modules.js";
-import { dictionaryIndex, lazyProgramScope } from "./passes/program-scope.js";
+import { dictionaryIndex, inheritedConstructor, lazyProgramScope } from "./passes/program-scope.js";
 import { resolveSelectionTypes } from "./passes/resolve-selection-types.js";
 import { collectSelectionScreens, selectionOptions } from "./passes/collect-selection-screens.js";
 import { collectEvents } from "./passes/collect-events.js";
 import { collectLocalClasses } from "./passes/collect-local-classes.js";
+import { collectAlvCallbacks } from "./passes/alv-callbacks.js";
 import { collectRoutines } from "./passes/collect-routines.js";
 import { analyzeRoutineWrites } from "./passes/analyze-routine-writes.js";
 import { collectModules } from "./passes/collect-modules.js";
 import { buildSourceIndex } from "./source-index.js";
 import { buildStatePlan } from "./passes/lower-state.js";
 import { collectContinuations } from "./passes/lower-continuations.js";
+import { markReplayedPopups } from "./passes/popup-replay.js";
 import { selectInterfaces } from "./passes/select-interfaces.js";
 import { resolveTypes } from "./passes/resolve-types.js";
 import { analyzeReferences } from "./passes/analyze-references.js";
@@ -29,7 +31,7 @@ import { resolveDynamicAssigns, resolveDynamicPerforms } from "./passes/resolve-
 import { collectHeaderLines } from "./passes/header-lines.js";
 import { detectDynamicAlv } from "./passes/analyze-dynamic-alv.js";
 import { scanCapabilities } from "./capability.js";
-import { emitClassSource, emitHelperSources, emitPartialApplication, emitPartialSkeleton, lowerToScaffoldIR } from "./emit/class-source.js";
+import { emitClassSource, emitHelperSources, emitPartialApplication, emitPartialSkeleton, globalSuperClass, lowerToScaffoldIR } from "./emit/class-source.js";
 import { createManifest } from "./emit/manifest.js";
 import { dynproProgramIR } from "./ir/dynpro-ir.js";
 import { loadDynproMetadata } from "./dynpro-metadata.js";
@@ -280,10 +282,15 @@ function buildReportIR(parsed: ParseResult, resolved: ResolvedSources, options: 
   ir.header = headerSettings(classification.header?.text);
   ir.guiStatusMetadata = options.guiStatusMetadata ?? options.guiStatuses ?? {};
   collectLocalClasses(ir, allStatements);
+  for (const localClass of ir.localClasses ?? []) {
+    const parent = globalSuperClass(ir, localClass);
+    localClass.superConstructor = parent && inheritedConstructor(dictionaryIndex(options.dictionaryFiles), parent);
+  }
   collectEvents(ir, allStatements);
   // A FORM's STRUCTURE s is typed LIKE s when s is a data object.
   ir.declarations = collectDeclarations(allStatements);
   collectRoutines(ir);
+  ir.alvCallbacks = collectAlvCallbacks(ir);
   collectHeaderLines(ir);
   ir.dynamicAlv = detectDynamicAlv(ir);
   ir.selections = collectSelectionScreens(ir.declarations);
@@ -309,6 +316,7 @@ function buildReportIR(parsed: ParseResult, resolved: ResolvedSources, options: 
   ir.sourceIndex = buildSourceIndex(ir);
   ir.statePlan = buildStatePlan(ir);
   ir.references = analyzeReferences(ir);
+  markReplayedPopups(ir);
   ir.continuations = collectContinuations(allStatements, [
     ...ir.statePlan.globals,
     ...ir.statePlan.selections,

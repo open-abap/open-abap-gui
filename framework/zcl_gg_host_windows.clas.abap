@@ -120,6 +120,11 @@ CLASS zcl_gg_host_windows DEFINITION PUBLIC FINAL CREATE PRIVATE.
       RETURNING
         VALUE(rv_window) TYPE string.
 
+* The shell of the current window; initial outside of one.
+    CLASS-METHODS shell
+      RETURNING
+        VALUE(rv_shell) TYPE string.
+
 * Whether the request named a GUI session, so several can be open.
     CLASS-METHODS enabled
       RETURNING
@@ -266,6 +271,7 @@ CLASS zcl_gg_host_windows IMPLEMENTATION.
     LOOP AT mt_windows INTO DATA(ls_member) WHERE shell = ls_window-shell.
       APPEND ls_member-window TO lt_windows.
     ENDLOOP.
+    zcl_gg_host_files=>drop( ls_window-shell ).
     LOOP AT lt_windows INTO DATA(lv_window).
       DELETE TABLE mt_suspended WITH TABLE KEY window = lv_window.
       zcl_gg_host_runtime=>close_window( lv_window ).
@@ -428,6 +434,10 @@ CLASS zcl_gg_host_windows IMPLEMENTATION.
     rv_window = mv_current.
   ENDMETHOD.
 
+  METHOD shell.
+    rv_shell = VALUE #( mt_windows[ window = mv_current ]-shell OPTIONAL ).
+  ENDMETHOD.
+
   METHOD enabled.
     rv_enabled = xsdbool( mv_current IS NOT INITIAL ).
   ENDMETHOD.
@@ -447,6 +457,7 @@ CLASS zcl_gg_host_windows IMPLEMENTATION.
 
   METHOD clear.
     CLEAR: mt_windows, mv_current, mv_next, mv_next_shell, mt_suspended, mt_views.
+    zcl_gg_host_files=>clear( ).
   ENDMETHOD.
 
   METHOD new_shell.

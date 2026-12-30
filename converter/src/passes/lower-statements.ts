@@ -32,6 +32,8 @@ export type Replacement = [string, string, string?];
  */
 export interface LoweringContext {
   event: string;
+  /** GET CURSOR FIELD asks for the names of the written fields. */
+  namedWrites?: boolean;
   selections: { name: string; ranges: boolean; screen?: string }[];
   headerLines?: Record<string, string>;
   tablesWorkAreas?: Map<string, string | undefined>;
@@ -46,6 +48,8 @@ export interface LoweringContext {
   ucomm?: string;
   replacements: Replacement[];
   hiddenNames?: string[];
+  /** The hidden names that are globals, which READ LINE sets. */
+  hiddenGlobals?: string[];
   continuations?: Continuation[];
   routines?: Routine[];
   subrc?: string;
@@ -64,6 +68,11 @@ export interface LoweringContext {
   // Local classes whose constructor takes no owner and session: exception
   // classes, see localExceptionClasses in emit/class-source.ts.
   localClassUnbridged?: Set<string>;
+  // The program has FORMs for the events of a REUSE_ALV_* list.
+  alvCallbacks?: boolean;
+  // In the constructor of a class inheriting from a local class: the first
+  // IMPORTING parameter of the superclass's constructor, "" without one.
+  superConstructorParameter?: string;
   localClassRenames?: Record<string, string>;
   controlObjectTypes?: Record<string, string>;
   safeFieldSymbols?: string[];
@@ -473,8 +482,11 @@ export function isMethodSafeLoop(statement: Statement): boolean {
   if (children.indexOf(target) <= children.indexOf(source)) return false;
   // `itab[]` is the table body, for a table without a header line the table
   // itself, so it is a loop source as much as `itab` is.
+  // The result of a method call has no header line at all.
   const chain = source.findDirectExpression(Expressions.SimpleSource2);
-  if (chain?.getChildren().length !== 1 || !isNamedChain(chain.findDirectExpression(Expressions.FieldChain), true)) return false;
+  const operand = source.findDirectExpression(Expressions.Source);
+  const functional = operand?.getChildren().length === 1 && Boolean(operand.findDirectExpression(Expressions.MethodCallChain));
+  if (!functional && (chain?.getChildren().length !== 1 || !isNamedChain(chain.findDirectExpression(Expressions.FieldChain), true))) return false;
   const words = ast.skeleton(target);
   if (words === "TRANSPORTING NO FIELDS") return true;
   if (words === "ASSIGNING _") return true;
@@ -650,6 +662,28 @@ function stripPeriod(text: string): string {
 
 function quote(value: unknown): string {
   return `'${String(value).replaceAll("'", "''")}'`;
+}
+
+// The parts of a GUI status besides its name and its active functions: keys,
+// application toolbar and menus.
+export function guiStatusFields(statusMetadata: Metadata, declaredKeys: number[] = []): string[] {
+  const fields: string[] = [];
+  const activePFKeys = statusMetadata.activePFKeys ?? statusMetadata.active_pf_keys ?? declaredKeys;
+  if (activePFKeys.length) fields.push(`active_pf_keys = VALUE #( ${[...new Set(activePFKeys)].map((key) => `( ${Number(key)} )`).join(" ")} )`);
+  const exitUcomm = statusMetadata.exitUcomm ?? [];
+  if (exitUcomm.length) fields.push(`exit_ucomm = VALUE #( ${exitUcomm.map((command: unknown) => `( '${String(command).toUpperCase()}' )`).join(" ")} )`);
+  const iconBar = statusMetadata.iconBar ?? statusMetadata.icon_bar ?? [];
+  if (iconBar.length) fields.push(`icon_bar = VALUE #( ${iconBar.map((item: Metadata) => `( ucomm = '${String(item.ucomm ?? "").toUpperCase()}' label = ${textLiteral(String(item.label ?? ""))} icon = ${quote(String(item.icon ?? ""))}${item.separator ? " separator = abap_true" : ""} )`).join(" ")} )`);
+  if (statusMetadata.pfActions?.length || statusMetadata.pf_actions?.length) {
+    const actions = statusMetadata.pfActions ?? statusMetadata.pf_actions;
+    fields.push(`pf_actions = VALUE #( ${actions.map((item: Metadata) => `( number = ${Number(item.number ?? item.functionKey)} ucomm = '${String(item.ucomm ?? item.functionCode ?? "").toUpperCase()}' )`).join(" ")} )`);
+  }
+  if (statusMetadata.menus?.length) {
+    fields.push(`menus = VALUE #( ${statusMetadata.menus.map((menu: Metadata) => `( code = ${quote(String(menu.code ?? ""))} text = ${quote(String(menu.text ?? ""))} path = ${quote(String(menu.path ?? ""))} items = VALUE #( ${(
+      menu.items ?? []
+    ).map((item: Metadata) => `( ucomm = '${String(item.ucomm ?? "").toUpperCase()}' text = ${quote(String(item.text ?? ""))}${item.separator ? " separator = abap_true" : ""}${item.submenu ? ` submenu = ${quote(String(item.submenu))}` : ""} )`).join(" ")} ) )`).join(" ")} )`);
+  }
+  return fields;
 }
 
 function titlebarExpression(text: unknown, operands: string[], context: LoweringContext): string {
@@ -844,6 +878,7 @@ const SESSION_VALUE_REWRITES: Replacement[] = [
   // The line and the list an interactive event was triggered on.
   ["sy-lilli", "io_session->get_list( )->get_context( )-selected_line"],
   ["sy-listi", "io_session->get_list( )->get_context( )-list_index"],
+  ["sy-lisel", "io_session->get_list( )->read_line( iv_index = io_session->get_list( )->get_context( )-selected_line )-text"],
   ["sy-pagno", "io_session->get_list( )->get_context( )-page"],
   ["sy-repid", "io_session->get_context( )-program-program"],
   ["sy-batch", "io_session->get_context( )-program-batch"],
@@ -943,6 +978,7 @@ function valueExpression(expression: string, context: LoweringContext): string {
     ["sy-linno", "io_session->get_list( )->get_context( )-line"],
     ["sy-lilli", "io_session->get_list( )->get_context( )-selected_line"],
     ["sy-listi", "io_session->get_list( )->get_context( )-list_index"],
+    ["sy-lisel", "io_session->get_list( )->read_line( iv_index = io_session->get_list( )->get_context( )-selected_line )-text"],
     ["sy-pagno", "io_session->get_list( )->get_context( )-page"],
   ]);
 }
@@ -1028,8 +1064,8 @@ function appendHiddenFields(text: string, fields: string[]): string {
   return `${text.slice(0, position)} hide = VALUE #( ${fields.join(" ")} )${text.slice(position)}`;
 }
 
-function uniqueHiddenFields(fields: string[], existing: string[] = []): string[] {
-  const used = new Set(existing.flatMap((item) => [...item.matchAll(/name\s*=\s*'([^']+)'/gi)].map((match) => match[1])));
+function uniqueHiddenFields(fields: string[]): string[] {
+  const used = new Set<string>();
   return fields.map((field) => {
     const match = /name\s*=\s*'([^']+)'/i.exec(field);
     if (!match || !match[1].startsWith("HIDE_")) return field;
@@ -1134,7 +1170,9 @@ function parseWrite(raw: string, context: LoweringContext): string {
   const formatted = /^'(?:''|[^'])*'$|^\|.*\|$/s.test(value)
     ? expressionText(rest, context)
     : `lo_writer->format_value( iv_value = ${value}${additions.dateMask ? ` iv_date_mask = '${additions.dateMask}'` : ""} )`;
-  const fields = [`text = ${formatted}`];
+  // The name GET CURSOR FIELD returns; a literal or an expression has none.
+  const written = context.namedWrites && /^[A-Z][A-Z0-9_]*(?:-[A-Z][A-Z0-9_]*)*$/i.test(rest) ? rest.toUpperCase() : undefined;
+  const fields = [...(written ? [`name = '${written}'`] : []), `text = ${formatted}`];
   const fieldFormat = [];
   if (colorText === "=" && colorOperand) fieldFormat.push(`color = ${valueExpression(ast.source(colorOperand), context)}`);
   else if (/^\d+$/.test(colorText)) fieldFormat.push(`color = ${colorText}`);
@@ -1142,6 +1180,8 @@ function parseWrite(raw: string, context: LoweringContext): string {
   if (intensified) fieldFormat.push("intensified = abap_true");
   if (inverse) fieldFormat.push("inverse = abap_true");
   if (hotspot) fieldFormat.push("hotspot = abap_true");
+  const inputOff = ast.hasPhrase("INPUT OFF");
+  if (ast.hasPhrase("INPUT") && !inputOff) fieldFormat.push("input = abap_true");
   if (quickinfo) fieldFormat.push(`quickinfo = ${quickinfo}`);
   if (fieldFormat.length) fields.push(`format = VALUE #( ${fieldFormat.join(" ")} )`);
   if (placement.length) fields.push(`placement = VALUE #( ${placement.join(" ")} )`);
@@ -1149,12 +1189,48 @@ function parseWrite(raw: string, context: LoweringContext): string {
   const type = kind === "CHECKBOX" ? "write_checkbox" : kind === "ICON" ? "write_icon" : kind === "SYMBOL" ? "write_symbol" : "write_field";
   if (type === "write_field") return `lo_writer->${type}( VALUE #( ${fields.join(" ")} ) ).`;
   const controlValue = type === "write_checkbox"
-    ? `name = 'CHECKBOX' value = ${valueExpression(rest, context)}`
+    ? `name = '${written ?? "CHECKBOX"}' value = ${valueExpression(rest, context)}`
     : `name = ${/^'[\s\S]*'$/.test(rest) ? rest : quote(valueExpression(rest, context).toUpperCase())}`;
   const typeFields = [controlValue];
+  if (type === "write_checkbox" && inputOff) typeFields.push("read_only = abap_true");
   if (placement.length) typeFields.push(`placement = VALUE #( ${placement.join(" ")} )`);
   if (quickinfo) typeFields.push(`quickinfo = ${quickinfo}`);
   return `lo_writer->${type}( VALUE #( ${typeFields.join(" ")} ) ).`;
+}
+
+const LINE_CLAUSE_END = /\b(?:FIELD\s+VALUE|FIELD\s+FORMAT|LINE\s+FORMAT|LINE\s+VALUE|OF\s+PAGE|OF\s+CURRENT|INDEX)\b/i;
+
+// The words of an addition of READ LINE and MODIFY LINE, up to the next one.
+function lineClause(raw: string, phrase: string): string[] {
+  const start = new RegExp(`\\b${phrase.replace(" ", "\\s+")}\\s+`, "i").exec(raw);
+  if (!start) return [];
+  const rest = raw.slice(start.index + start[0].length).replace(/[.,]\s*$/, "");
+  const end = LINE_CLAUSE_END.exec(rest);
+  return rest.slice(0, end?.index).match(/'(?:''|[^'])*'|`[^`]*`|\S+/g) ?? [];
+}
+
+// FIELD VALUE f1 [INTO g1] f2 ... of READ LINE, or [FROM g1] of MODIFY LINE.
+function listFieldClauses(raw: string, phrase: string, keyword: string): { name: string; other?: string }[] {
+  const words = lineClause(raw, phrase);
+  const result: { name: string; other?: string }[] = [];
+  for (let index = 0; index < words.length; index++) {
+    const other = words[index + 1]?.toUpperCase() === keyword ? words[index + 2] : undefined;
+    result.push({ name: words[index].toUpperCase(), other });
+    if (other !== undefined) index += 2;
+  }
+  return result;
+}
+
+const LIST_FORMAT_WORDS = new Set(["COLOR", "INTENSIFIED", "INVERSE", "HOTSPOT", "INPUT", "ON", "OFF", "RESET"]);
+
+// FIELD FORMAT f1 format f2 format ... of MODIFY LINE.
+function listFieldFormats(raw: string): { name: string; words: string[] }[] {
+  const result: { name: string; words: string[] }[] = [];
+  lineClause(raw, "FIELD FORMAT").map((word) => word.toUpperCase()).forEach((word, index, words) => {
+    if (LIST_FORMAT_WORDS.has(word) || words[index - 1] === "COLOR") result.at(-1)?.words.push(word);
+    else result.push({ name: word, words: [] });
+  });
+  return result;
 }
 
 // The first WRITE format the host cannot preserve, including a switch that
@@ -1333,7 +1409,12 @@ function namesParameter(ast: StatementAst, list: Nodes.ExpressionNode | undefine
 // called without the class name. A single unnamed argument gets the name of
 // the method's first IMPORTING parameter, as it is no longer the only one.
 function bridgeLocalStaticCalls(statement: Statement, context: LoweringContext): Statement {
-  const statics = context.localClassStaticMethods ?? {};
+  // super->constructor( ) of a local superclass takes them the same way.
+  const superConstructor = context.superConstructorParameter;
+  const statics: Record<string, Set<string>> = {
+    ...context.localClassStaticMethods,
+    ...(superConstructor === undefined ? {} : { SUPER: new Set(["CONSTRUCTOR"]) }),
+  };
   const owner = context.localClassOwner;
   if (!owner || !Object.values(statics).some((methods) => methods.size) || typeof statement.text !== "string") return statement;
   const session = context.sessionVariable ?? "io_session";
@@ -1354,8 +1435,10 @@ function bridgeLocalStaticCalls(statement: Statement, context: LoweringContext):
       if (!method || method.end !== tokens[at].start || !(method.node instanceof Nodes.TokenNodeRegex)) return [];
       // class=>method( ), or method( ) of the own class; not object->method( ).
       const arrow = tokens[at - 2]?.token.getStr();
-      const qualified = arrow === "=>" ? tokens[at - 3]?.token.getStr() : undefined;
-      if (arrow === "=>" ? !qualified : ["->", "-", "~"].includes(arrow ?? "")) return [];
+      const before = tokens[at - 3]?.token.getStr();
+      const isSuper = arrow === "->" && before?.toUpperCase() === "SUPER";
+      const qualified = arrow === "=>" || isSuper ? before : undefined;
+      if (arrow === "=>" ? !qualified : !isSuper && ["->", "-", "~"].includes(arrow ?? "")) return [];
       const className = target(qualified, method.token.getStr());
       const [, content] = parameter.getChildren();
       const list = content instanceof Nodes.ExpressionNode ? content : undefined;
@@ -1377,7 +1460,8 @@ function bridgeLocalStaticCalls(statement: Statement, context: LoweringContext):
     } else if (!argumentsText) {
       bridged = bridge;
     } else {
-      const parameter = context.localClassStaticParameters?.[call.className]?.[call.method.toUpperCase()];
+      const parameter = call.className === "SUPER" ? superConstructor
+        : context.localClassStaticParameters?.[call.className]?.[call.method.toUpperCase()];
       bridged = parameter && call.list?.get() instanceof Expressions.Source
         ? `${bridge} ${parameter.toLowerCase()} = ${argumentsText}`
         : `${bridge} ${argumentsText}`;
@@ -1387,11 +1471,13 @@ function bridgeLocalStaticCalls(statement: Statement, context: LoweringContext):
   // CALL METHOD class=>method, without parentheses.
   const ast = statementAst(text);
   const source = ast?.is(Statements.Call) ? ast.findDirect(Expressions.MethodSource) : undefined;
+  const isSuper = Boolean(source && statics.SUPER && ast!.source(source).toUpperCase() === "SUPER->CONSTRUCTOR");
   const qualified = source?.findDirectExpression(Expressions.ClassName);
-  const method = qualified ? source!.findDirectExpression(Expressions.AttributeName) : source?.findDirectExpression(Expressions.SourceField);
+  const method = isSuper ? source : qualified ? source!.findDirectExpression(Expressions.AttributeName) : source?.findDirectExpression(Expressions.SourceField);
   const body = ast?.findDirect(Expressions.MethodCallBody);
-  if (ast && source && method && source.getChildren().length === (qualified ? 3 : 1) && !body?.findDirectExpression(Expressions.MethodCallParam)
-      && target(qualified ? ast.source(qualified) : undefined, ast.source(method))
+  if (ast && source && method && !body?.findDirectExpression(Expressions.MethodCallParam)
+      && (isSuper || (source.getChildren().length === (qualified ? 3 : 1)
+        && target(qualified ? ast.source(qualified) : undefined, ast.source(method))))
       && !ast.findEvery(Expressions.ParameterName).some((name) => ast.source(name).toUpperCase() === "IO_OWNER")) {
     const exporting = body?.findDirectExpression(Expressions.MethodParameters)?.getFirstToken();
     text = exporting?.getUpperStr() === "EXPORTING"
@@ -1477,7 +1563,7 @@ function functionArgument(ast: StatementAst, name: string): string | undefined {
   return value ? ast.source(value) : undefined;
 }
 
-function lowerPerformCall(raw: string, routine: Routine | undefined, context: LoweringContext): string {
+export function lowerPerformCall(raw: string, routine: Routine | undefined, context: LoweringContext): string {
   const receiver = context.ownerPrefix ?? "";
   const session = context.sessionVariable ?? "io_session";
   if (!routine) return "* TODO GGCONV-E516: PERFORM of a FORM the program does not define requires manual conversion.";
@@ -1539,7 +1625,7 @@ function lowerSingleStatement(statement: Statement, context: LoweringContext): s
       const explicitType = created.explicitType?.toUpperCase();
       const resolvedTargetType = target && String(context.controlObjectTypes?.[target] ?? "").toUpperCase();
       const resolvedExplicitType = explicitType
-        && Object.values(context.controlObjectTypes ?? {}).some((value) => String(value).toUpperCase() === `LOCAL:${explicitType}`)
+        && Object.keys(context.localClassRenames ?? {}).some((name) => name.toUpperCase() === explicitType)
         ? `LOCAL:${explicitType}`
         : "";
       const objectType = resolvedExplicitType || resolvedTargetType;
@@ -1680,21 +1766,7 @@ function lowerSingleStatement(statement: Statement, context: LoweringContext): s
     const fields = [`status = '${name.toUpperCase()}'`];
     if (active.length) fields.push(`active_ucomm = VALUE #( ${active.map((command) => `( '${command}' )`).join(" ")} )`);
     if (excluded.length) fields.push(`excluded_ucomm = VALUE #( ${excluded.map((command) => `( '${command}' )`).join(" ")} )`);
-    const activePFKeys = statusMetadata.activePFKeys ?? statusMetadata.active_pf_keys ?? context.activePFKeys ?? [];
-    if (activePFKeys.length) fields.push(`active_pf_keys = VALUE #( ${[...new Set(activePFKeys)].map((key) => `( ${Number(key)} )`).join(" ")} )`);
-    const exitUcomm = statusMetadata.exitUcomm ?? [];
-    if (exitUcomm.length) fields.push(`exit_ucomm = VALUE #( ${exitUcomm.map((command: unknown) => `( '${String(command).toUpperCase()}' )`).join(" ")} )`);
-    const iconBar = statusMetadata.iconBar ?? statusMetadata.icon_bar ?? [];
-    if (iconBar.length) fields.push(`icon_bar = VALUE #( ${iconBar.map((item: Metadata) => `( ucomm = '${String(item.ucomm ?? "").toUpperCase()}' label = ${textLiteral(String(item.label ?? ""))} icon = ${quote(String(item.icon ?? ""))}${item.separator ? " separator = abap_true" : ""} )`).join(" ")} )`);
-    if (statusMetadata.pfActions?.length || statusMetadata.pf_actions?.length) {
-      const actions = statusMetadata.pfActions ?? statusMetadata.pf_actions;
-      fields.push(`pf_actions = VALUE #( ${actions.map((item: Metadata) => `( number = ${Number(item.number ?? item.functionKey)} ucomm = '${String(item.ucomm ?? item.functionCode ?? "").toUpperCase()}' )`).join(" ")} )`);
-    }
-    if (statusMetadata.menus?.length) {
-      fields.push(`menus = VALUE #( ${statusMetadata.menus.map((menu: Metadata) => `( code = ${quote(String(menu.code ?? ""))} text = ${quote(String(menu.text ?? ""))} path = ${quote(String(menu.path ?? ""))} items = VALUE #( ${(
-        menu.items ?? []
-      ).map((item: Metadata) => `( ucomm = '${String(item.ucomm ?? "").toUpperCase()}' text = ${quote(String(item.text ?? ""))}${item.separator ? " separator = abap_true" : ""} )`).join(" ")} ) )`).join(" ")} )`);
-    }
+    fields.push(...guiStatusFields(statusMetadata, context.activePFKeys));
     const target = context.event === "dynpro" ? "io_session->get_dialog( )" : "io_session->get_list( )";
     const body = `${target}->set_status( VALUE #( ${fields.join(" ")}${dynamicExcluding ? " excluded_ucomm = lt_ggconv_excluded" : ""} ) ).`;
     if (!dynamicExcluding) return body;
@@ -1850,7 +1922,7 @@ function lowerSingleStatement(statement: Statement, context: LoweringContext): s
       ...context.replacements,
       ["sy-repid", "io_session->get_context( )-program-program"],
       screenNumberRewrite(context),
-    ])) ?? rewriteStatementValues(raw.replace(/,\s*$/, "."), context);
+    ]), context.alvCallbacks ? context.localClassOwner ?? "me" : undefined) ?? rewriteStatementValues(raw.replace(/,\s*$/, "."), context);
     const popupContinuation = context.continuations?.find(item => item.filename === statement.filename
       && item.span.start.line === statement.span.start.line && item.span.start.column === statement.span.start.column);
     if (popupContinuation && functionName?.startsWith("POPUP_")) {
@@ -1909,18 +1981,38 @@ function lowerSingleStatement(statement: Statement, context: LoweringContext): s
       if (cursorLine) assignments.push(`${replaceOutsideStrings(cursorLine, context.replacements)} = is_context-cursor_row`);
       return assignments.map((item) => `${item}.`).join("\n");
     }
-    if (!cursorField) return "DATA(ls_cursor) = io_session->get_list( )->get_cursor( ).";
-    const assignments = [`${replaceOutsideStrings(cursorField, context.replacements)} = ls_cursor-field`];
-    if (cursorLine) assignments.push(`${replaceOutsideStrings(cursorLine, context.replacements)} = ls_cursor-line`);
-    return [`DATA(ls_cursor) = io_session->get_list( )->get_cursor( ).`, ...assignments.map((item) => `${item}.`)].join("\n");
+    const cursor = "io_session->get_list( )->get_cursor( )";
+    const targets = [
+      [cursorField, "field"],
+      [simple(operand("VALUE")), "value"],
+      [simple(operand("OFFSET")), "offset"],
+      [simple(operand("LINE")), "line"],
+    ].flatMap(([target, component]) => target ? [`${replaceOutsideStrings(target, context.replacements)} = ${cursor}-${component}.`] : []);
+    // Without a field under the cursor GET CURSOR FIELD fails.
+    const found = cursorField ? `${cursor}-field IS INITIAL` : `${cursor}-line = 0`;
+    return [...targets, `sy-subrc = COND #( WHEN ${found} THEN 4 ELSE 0 ).`].join("\n");
   }
   if (statement.kind === "ReadLine") {
+    const counter = context.temporaries ?? { count: 0 };
+    counter.count++;
+    const line = `ls_read_line_${counter.count}`;
     const number = /^READ LINE _/.test(ast?.words() ?? "") ? operand("LINE") : undefined;
-    if (number === undefined) return undefined;
-    const index = valueExpression(number, context);
+    const index = number === undefined ? "io_session->get_list( )->get_context( )-selected_line" : valueExpression(number, context);
     const levelOperand = operand("INDEX");
     const level = levelOperand !== undefined ? valueExpression(levelOperand, context) : undefined;
-    return `DATA(ls_line) = io_session->get_list( )->read_line( ${level ? `iv_level = ${level} ` : ""}iv_index = ${index} ).\nsy-subrc = COND #( WHEN ls_line-index > 0 THEN 0 ELSE 4 ).`;
+    const take = (list: string, name: string, target: string) => [
+      `IF line_exists( ${line}-${list}[ name = '${name}' ] ).`,
+      `${target} = ${line}-${list}[ name = '${name}' ]-value.`,
+      "ENDIF.",
+    ];
+    const fields = listFieldClauses(raw, "FIELD VALUE", "INTO");
+    return [
+      `DATA(${line}) = io_session->get_list( )->read_line( ${level ? `iv_level = ${level} ` : ""}iv_index = ${index} iv_select = abap_true ).`,
+      `sy-subrc = COND #( WHEN ${line}-index > 0 THEN 0 ELSE 4 ).`,
+      // The line gives back what HIDE stored for it.
+      ...(context.hiddenGlobals ?? []).flatMap((name) => take("fields", name, replaceOutsideStrings(name.toLowerCase(), context.replacements))),
+      ...fields.flatMap(({ name, other }) => take("values", name, replaceOutsideStrings((other ?? name).toLowerCase(), context.replacements))),
+    ].join("\n");
   }
   if (statement.kind === "ModifyLine") {
     // MODIFY LINE n [INDEX level] or MODIFY CURRENT LINE, with LINE FORMAT
@@ -1930,7 +2022,7 @@ function lowerSingleStatement(statement: Statement, context: LoweringContext): s
     const line = `ls_modify_line_${counter.count}`;
     const number = /^MODIFY LINE _/.test(ast?.words() ?? "") ? operand("LINE") : undefined;
     const level = operand("INDEX");
-    const index = number ? valueExpression(number, context) : "io_session->get_list( )->get_context( )-line";
+    const index = number ? valueExpression(number, context) : "io_session->get_list( )->get_context( )-selected_line";
     const lines = [`DATA(${line}) = io_session->get_list( )->read_line( ${level ? `iv_level = ${valueExpression(level, context)} ` : ""}iv_index = ${index} ).`];
     // The additions after LINE FORMAT, each word in upper case.
     const children = ast?.node.getChildren() ?? [];
@@ -1949,6 +2041,25 @@ function lowerSingleStatement(statement: Statement, context: LoweringContext): s
       lines.push(`${line}-format-color = ${toggle?.toUpperCase() === "OFF" ? "zif_gg_list_proc_types_v1=>color_background"
         : constant ? `zif_gg_list_proc_types_v1=>${constant}` : valueExpression(value ?? "", context)}.`);
     }
+    // FIELD VALUE f [FROM g] writes the field's content, FIELD FORMAT f ... its
+    // format, LINE VALUE FROM wa the whole line.
+    for (const { name, other } of listFieldClauses(raw, "FIELD VALUE", "FROM")) {
+      lines.push(`IF line_exists( ${line}-values[ name = '${name}' ] ).`,
+        `${line}-values[ name = '${name}' ]-value = ${expressionText(other ?? name.toLowerCase(), context)}.`, "ENDIF.");
+    }
+    for (const { name, words: formats } of listFieldFormats(raw)) {
+      const target = `${line}-values[ name = '${name}' ]-format`;
+      const changes = formats.flatMap((word, at): string[] => {
+        const field = ({ INTENSIFIED: "intensified", INVERSE: "inverse", HOTSPOT: "hotspot", INPUT: "input" } as Record<string, string>)[word];
+        if (field) return [`${target}-${field} = abap_${formats[at + 1] === "OFF" ? "false" : "true"}.`];
+        if (word !== "COLOR") return [];
+        const constant = LIST_COLOR_CONSTANTS[(formats[at + 1] ?? "") as keyof typeof LIST_COLOR_CONSTANTS];
+        return [`${target}-color = ${constant ? `zif_gg_list_proc_types_v1=>${constant}` : formats[at + 1]}.`];
+      });
+      if (changes.length) lines.push(`IF line_exists( ${line}-values[ name = '${name}' ] ).`, ...changes, "ENDIF.");
+    }
+    const whole = /\bLINE\s+VALUE\s+FROM\s+(\S+?)[\s.]*$/i.exec(raw)?.[1] ?? /\bLINE\s+VALUE\s+FROM\s+(\S+)/i.exec(raw)?.[1];
+    if (whole) lines.push(`${line}-text = ${valueExpression(whole, context)}.`);
     lines.push(`io_session->get_list( )->modify_line( ${line} ).`);
     return lines.join("\n");
   }
@@ -2269,7 +2380,6 @@ function commentedSource(statement: Statement): string {
 
 export function lowerStatements(statements: Statement[], context: LoweringContext): LoweredStatement[] {
   const output: LoweredStatement[] = [];
-  let pendingHidden: string[] = [];
   let lastWriteIndex = -1;
   const screenLoops: { kind: "screen" | "other"; symbol?: string; replacement?: Replacement; guarded?: boolean }[] = [];
   const usedScreenNames = context.screenStateNames ?? new Set<string>();
@@ -2297,12 +2407,13 @@ export function lowerStatements(statements: Statement[], context: LoweringContex
     .filter((name) => !local.includes(name) && statements.some((statement) => referencedFieldSymbols(statement.text).includes(name)));
   for (let index = 0; index < statements.length; index++) {
     let statement = statements[index];
-    // HIDE stores its fields for the line written last. Before any WRITE of
-    // this block they go to the next one.
+    // HIDE stores its fields for the current line of the list. Right after a
+    // WRITE they are part of it; anything else between them may have changed
+    // the line, as a WRITE in a branch that did not run.
     if (statement.kind === "Hide") {
-      const fields = uniqueHiddenFields(hiddenFieldEntries(statement.text, context), pendingHidden);
-      if (lastWriteIndex >= 0) output[lastWriteIndex].text = appendHiddenFields(output[lastWriteIndex].text, fields);
-      else pendingHidden.push(...fields);
+      const fields = uniqueHiddenFields(hiddenFieldEntries(statement.text, context));
+      if (lastWriteIndex >= 0 && lastWriteIndex === output.length - 1) output[lastWriteIndex].text = appendHiddenFields(output[lastWriteIndex].text, fields);
+      else output.push({ text: `lo_writer->hide( VALUE #( ${fields.join(" ")} ) ).`, statement, supported: true });
       continue;
     }
     const screenBinding = statement.kind === "LoopAtScreen" ? screenLoopBinding(statement.text, usedScreenNames) : undefined;
@@ -2368,14 +2479,6 @@ export function lowerStatements(statements: Statement[], context: LoweringContex
       const item = { text: [lowered, ...following].join("\n"), statement, supported: !lowered.includes("TODO GGCONV") };
       // WRITE ... TO writes no line, so HIDE does not attach to it.
       const listWrite = statement.kind === "Write" && !writeToTarget(statement);
-      if (pendingHidden.length && !listWrite && lastWriteIndex >= 0) {
-        output[lastWriteIndex].text = appendHiddenFields(output[lastWriteIndex].text, pendingHidden);
-        pendingHidden = [];
-      }
-      if (listWrite && pendingHidden.length) {
-        item.text = appendHiddenFields(item.text, pendingHidden);
-        pendingHidden = [];
-      }
       if (statement.kind === "EndLoop" && screenLoops.at(-1)?.guarded) item.text = `${item.text}\nENDIF.`;
       output.push(item);
       if (listWrite) lastWriteIndex = output.length - 1;
@@ -2384,11 +2487,6 @@ export function lowerStatements(statements: Statement[], context: LoweringContex
       if (statement.kind === "EndLoop") screenLoops.pop();
     } else output.push({ text: omitted, statement, supported: false });
   }
-  if (pendingHidden.length) output.push({
-    text: `* TODO GGCONV-E501: HIDE values had no following WRITE statement.`,
-    statement: statements.at(-1)!,
-    supported: false,
-  });
   for (const item of output) item.text = mergeAdjacentTemplates(item.text);
   // SCREEN read before any LOOP AT SCREEN ran is the initial work area.
   const workArea = screenWorkAreaOf(context);

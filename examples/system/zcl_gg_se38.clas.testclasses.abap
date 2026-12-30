@@ -36,8 +36,8 @@ CLASS ltcl_gg_se38 IMPLEMENTATION.
                                         exp = '0200' ).
 * The whole source shows in a read-only, unwrapped text editor in a fixed font.
     cl_abap_unit_assert=>assert_true( act = xsdbool( ls_result-html CS 'data-control-kind="TEXTEDIT"' ) ).
-    cl_abap_unit_assert=>assert_true( act = xsdbool( ls_result-html CS 'readonly aria-readonly="true" wrap="off"' ) ).
-    cl_abap_unit_assert=>assert_true( act = xsdbool( ls_result-html CS 'data-fixed-font="1"' ) ).
+    cl_abap_unit_assert=>assert_true( act = xsdbool( ls_result-html CS 'wrap="off" readonly aria-readonly="true"' ) ).
+    cl_abap_unit_assert=>assert_true( act = xsdbool( ls_result-html CS 'gg-textedit-fixed' ) ).
     cl_abap_unit_assert=>assert_true( act = xsdbool( ls_result-html CS |REPORT zgg_ex_015.{ cl_abap_char_utilities=>newline }| ) ).
     cl_abap_unit_assert=>assert_true( act = xsdbool( ls_result-html CS 'WRITE p_carr.</textarea>' ) ).
     cl_abap_unit_assert=>assert_false( act = xsdbool( ls_result-html CS 'O_LINE_' ) ).

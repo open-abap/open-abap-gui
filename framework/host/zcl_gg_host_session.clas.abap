@@ -22,6 +22,23 @@ CLASS zcl_gg_host_session DEFINITION PUBLIC FINAL CREATE PUBLIC.
              value TYPE REF TO data,
            END OF ty_memory_entry.
 
+* The session of a running program. An event handler keeps the session it was
+* created with, so every request of the program works with the same one.
+    CLASS-METHODS for_program
+      IMPORTING
+        iv_session_id     TYPE string
+        io_list           TYPE REF TO zcl_gg_host_list
+        iv_program        TYPE zif_gg_session_types_v1=>ty_program OPTIONAL
+        iv_batch          TYPE abap_bool DEFAULT abap_false
+        iv_processor      TYPE zif_gg_session_types_v1=>ty_processor DEFAULT zif_gg_session_types_v1=>processor_report
+        it_request_values TYPE zif_gg_selection_screen_types=>ty_values OPTIONAL
+      RETURNING
+        VALUE(ro_session) TYPE REF TO zcl_gg_host_session.
+
+    CLASS-METHODS forget
+      IMPORTING
+        iv_session_id TYPE string.
+
     METHODS constructor
       IMPORTING
         io_list           TYPE REF TO zcl_gg_host_list
@@ -125,9 +142,21 @@ CLASS zcl_gg_host_session DEFINITION PUBLIC FINAL CREATE PUBLIC.
       RETURNING
         VALUE(rv_text) TYPE string.
 
+    TYPES: BEGIN OF ty_running,
+             session_id TYPE string,
+             session    TYPE REF TO zcl_gg_host_session,
+           END OF ty_running.
+    CLASS-DATA mt_running TYPE STANDARD TABLE OF ty_running WITH DEFAULT KEY.
     DATA mo_list      TYPE REF TO zcl_gg_host_list.
     DATA mo_compatibility TYPE REF TO zif_gg_compatibility_v1.
     DATA mv_program   TYPE zif_gg_session_types_v1=>ty_program.
+
+    CLASS-METHODS abap_program
+      IMPORTING
+        iv_program        TYPE csequence
+      RETURNING
+        VALUE(rv_program) TYPE zif_gg_session_types_v1=>ty_program.
+
     DATA mv_event     TYPE zif_gg_session_types_v1=>ty_event.
     DATA mv_selection_ucomm TYPE zif_gg_selection_screen_types=>ty_ucomm.
     DATA mv_batch     TYPE abap_bool.
@@ -152,6 +181,8 @@ CLASS zcl_gg_host_session DEFINITION PUBLIC FINAL CREATE PUBLIC.
     DATA mt_error_fields TYPE string_table.
     DATA mv_error_raised TYPE abap_bool.
 
+    METHODS renew.
+
     METHODS unsupported
       IMPORTING
         iv_operation TYPE string.
@@ -160,10 +191,64 @@ ENDCLASS.
 
 CLASS zcl_gg_host_session IMPLEMENTATION.
 
+  METHOD for_program.
+    READ TABLE mt_running INTO DATA(ls_running) WITH KEY session_id = iv_session_id.
+    IF sy-subrc = 0.
+      ro_session = ls_running-session.
+      ro_session->renew( ).
+      ro_session->mo_list = io_list.
+      ro_session->mv_program = abap_program( iv_program ).
+      ro_session->mv_batch = iv_batch.
+      ro_session->mv_processor = iv_processor.
+      ro_session->mt_request_values = it_request_values.
+      RETURN.
+    ENDIF.
+    ro_session = NEW #(
+      io_list           = io_list
+      iv_program        = iv_program
+      iv_batch          = iv_batch
+      iv_processor      = iv_processor
+      it_request_values = it_request_values ).
+    APPEND VALUE #( session_id = iv_session_id
+                    session    = ro_session ) TO mt_running.
+  ENDMETHOD.
+
+  METHOD abap_program.
+* The host runs a class; the program it was made from is what sy-repid holds.
+    DATA ls_transaction TYPE zif_gg_transaction_v1=>ty_transaction.
+
+    rv_program = iv_program.
+    IF iv_program IS INITIAL.
+      RETURN.
+    ENDIF.
+    DATA(lv_class_name) = to_upper( iv_program ).
+    TRY.
+        CALL METHOD (lv_class_name)=>('ZIF_GG_TRANSACTION_V1~GET_TRANSACTION')
+          RECEIVING
+            rs_transaction = ls_transaction.
+        IF ls_transaction-program IS NOT INITIAL.
+          rv_program = ls_transaction-program.
+        ENDIF.
+      CATCH cx_root.
+        rv_program = iv_program.
+    ENDTRY.
+  ENDMETHOD.
+
+  METHOD forget.
+    DELETE mt_running WHERE session_id = iv_session_id.
+  ENDMETHOD.
+
+  METHOD renew.
+    mo_compatibility = NEW zcl_gg_host_compatibility( ).
+    CLEAR: mv_event, mv_selection_ucomm, mv_screen, mv_suppress, mv_next_screen, mv_title, ms_status, ms_cursor,
+           ms_selection_call, ms_screen_call, ms_transaction_call, ms_submit_call, ms_continuation,
+           mt_memory_lines, mt_memory_render_lines, mt_messages, mt_field_context, mt_error_fields, mv_error_raised.
+  ENDMETHOD.
+
   METHOD constructor.
     mo_list    = io_list.
     mo_compatibility = NEW zcl_gg_host_compatibility( ).
-    mv_program = iv_program.
+    mv_program = abap_program( iv_program ).
     mv_batch   = iv_batch.
     mv_processor = iv_processor.
     mv_screen = iv_screen.

@@ -134,6 +134,8 @@ CLASS zcl_gg_workbench_utility DEFINITION PUBLIC FINAL CREATE PUBLIC.
            END OF ty_command.
     TYPES ty_commands TYPE STANDARD TABLE OF ty_command WITH DEFAULT KEY.
 
+    CONSTANTS form_list TYPE string VALUE `gg-list-form`.
+
     CLASS-METHODS standard_commands
       RETURNING
         VALUE(rt_commands) TYPE ty_commands.
@@ -160,6 +162,16 @@ CLASS zcl_gg_workbench_utility DEFINITION PUBLIC FINAL CREATE PUBLIC.
       RETURNING
         VALUE(rv_html)  TYPE string.
 
+* What a button posts to run a function: the command goes to the program, or an
+* event with the page's own fields to the control that offers the function.
+    CLASS-METHODS command_attributes
+      IMPORTING
+        iv_ucomm       TYPE zif_gg_session_types_v1=>ty_ucomm
+        iv_form        TYPE string
+        is_status      TYPE zif_gg_session_types_v1=>ty_gui_status
+      RETURNING
+        VALUE(rv_html) TYPE string.
+
     CLASS-METHODS render_application_menus
       IMPORTING
         iv_runtime      TYPE abap_bool
@@ -183,6 +195,10 @@ CLASS zcl_gg_workbench_utility DEFINITION PUBLIC FINAL CREATE PUBLIC.
       RETURNING
         VALUE(rv_enabled) TYPE abap_bool.
 
+
+    CLASS-METHODS textedit_script
+      RETURNING
+        VALUE(rv_html) TYPE string.
 ENDCLASS.
 
 CLASS zcl_gg_workbench_utility IMPLEMENTATION.
@@ -208,6 +224,9 @@ CLASS zcl_gg_workbench_utility IMPLEMENTATION.
 * pointer opens it stays plain, so only the hovered entry is marked.
       '.wb-menu-action:hover,.wb-menu-action:focus-visible{background:#d9e8f7}.wb-menu-action:focus{outline:0}' &&
       '.wb-menu-action:disabled{background:#eee;color:#808080;cursor:default}' &&
+      '.wb-menu-action:has(>kbd){display:flex;justify-content:space-between;gap:28px;white-space:nowrap}.wb-menu-action>kbd{font:inherit}' &&
+      '.wb-submenu{position:relative}.wb-submenu>.wb-menu-popup{display:none;top:-4px;left:100%}.wb-submenu:hover>.wb-menu-popup,.wb-submenu:focus-within>.wb-menu-popup{display:block}' &&
+      '.wb-submenu>.wb-menu-action::after{content:"\25B8";float:right}' &&
       '.wb-menu-separator{display:block;height:1px;margin:3px 4px;background:#b4c8db}' &&
       '.wb-commandbar{height:38px;display:flex;align-items:center;gap:2px;padding:0 0 0 18px;background:linear-gradient(#f7faff,#e4edf7);border-bottom:1px solid var(--gg-border-dark);box-sizing:border-box}' &&
       '.wb-command-input{width:190px;height:28px;padding:3px 9px;border:1px solid var(--gg-border-dark);border-radius:2px;background:var(--gg-action);box-sizing:border-box;color:#1d2d3e;font:inherit;'
@@ -353,17 +372,30 @@ CLASS zcl_gg_workbench_utility IMPLEMENTATION.
         is_status  = is_status ).
   ENDMETHOD.
 
+  METHOD command_attributes.
+    READ TABLE is_status-controls INTO DATA(ls_control) WITH KEY ucomm = iv_ucomm.
+    IF sy-subrc <> 0.
+      rv_html = | form="{ iv_form }" formnovalidate name="gg_action" value="COMMAND:{ zcl_gg_host_html=>escape_attribute( CONV string( iv_ucomm ) ) }"|.
+      RETURN.
+    ENDIF.
+    rv_html = | form="{ form_list }" formnovalidate name="gg_control_event" value="{ zcl_gg_host_html=>escape_attribute( ls_control-event ) }"|
+      && COND string( WHEN ls_control-command IS NOT INITIAL THEN | data-gg-alv-command="{ zcl_gg_host_html=>escape_attribute( ls_control-command ) }"| ).
+  ENDMETHOD.
+
   METHOD render_application_menus.
     DATA lv_items TYPE string.
     DATA lv_state TYPE string.
     DATA lv_command TYPE string.
     DATA lv_enabled TYPE abap_bool.
+    DATA lv_submenu TYPE string.
+    DATA lv_key TYPE string.
 
     LOOP AT is_status-menus INTO DATA(ls_menu).
       CLEAR lv_items.
       LOOP AT ls_menu-items INTO DATA(ls_item).
         IF ls_item-separator = abap_true.
-          lv_items = lv_items && '<li class="wb-menu-separator" role="separator"></li>'.
+          lv_items = lv_items && COND string( WHEN lv_submenu IS NOT INITIAL THEN `</ul></div></li>` ) && '<li class="wb-menu-separator" role="separator"></li>'.
+          CLEAR lv_submenu.
           CONTINUE.
         ENDIF.
         lv_enabled = is_command_enabled(
@@ -376,12 +408,31 @@ CLASS zcl_gg_workbench_utility IMPLEMENTATION.
         lv_state = COND string( WHEN lv_enabled = abap_true THEN '' ELSE ' disabled' ).
         lv_command = COND string(
           WHEN iv_runtime = abap_true AND lv_enabled = abap_true
-          THEN | form="{ iv_content_form }" formnovalidate name="gg_action" value="COMMAND:{ zcl_gg_host_html=>escape_attribute( CONV string( ls_item-ucomm ) ) }"|
-          ELSE '' ).
+          THEN command_attributes( iv_ucomm  = ls_item-ucomm
+                                   iv_form   = iv_content_form
+                                   is_status = is_status ) ).
+        IF ls_item-submenu <> lv_submenu.
+          lv_items = lv_items && COND string( WHEN lv_submenu IS NOT INITIAL THEN `</ul></div></li>` ).
+          IF ls_item-submenu IS NOT INITIAL.
+            lv_items = lv_items && |<li role="none" class="wb-submenu"><button class="wb-menu-action" type="button" role="menuitem" aria-haspopup="menu">{ zcl_gg_host_html=>escape_text( ls_item-submenu ) }</button>|
+              && |<div class="wb-menu-popup" role="menu" aria-label="{ zcl_gg_host_html=>escape_attribute( ls_item-submenu ) }"><ul role="none">|.
+          ENDIF.
+          lv_submenu = ls_item-submenu.
+        ENDIF.
+        DATA(lv_shown) = replace( val  = ls_item-key
+                                  sub  = `Control`
+                                  with = `Ctrl` ).
+        lv_key = COND #( WHEN ls_item-key IS NOT INITIAL
+          THEN | aria-keyshortcuts="{ ls_item-key }"><span>{ zcl_gg_host_html=>escape_text( ls_item-text ) }</span><kbd aria-hidden="true">{ lv_shown }</kbd>|
+          ELSE |>{ zcl_gg_host_html=>escape_text( ls_item-text ) }| ).
         lv_items = lv_items &&
-          |<li role="none"><button class="wb-menu-action" type="submit"{ lv_command } aria-label="{ zcl_gg_host_html=>escape_attribute( ls_item-text ) }"{ lv_state }>{ zcl_gg_host_html=>escape_text( ls_item-text ) }|
+          |<li role="none"><button class="wb-menu-action" type="submit"{ lv_command } aria-label="{ zcl_gg_host_html=>escape_attribute( ls_item-text ) }"{ lv_state }{ lv_key }|
           && |</button></li>|.
       ENDLOOP.
+      IF lv_submenu IS NOT INITIAL.
+        lv_items = lv_items && `</ul></div></li>`.
+        CLEAR lv_submenu.
+      ENDIF.
       rv_html = rv_html &&
         |<details class="wb-menu-dropdown" data-menu-code="{ zcl_gg_host_html=>escape_attribute( CONV string( ls_menu-code ) ) }"><summary class="wb-menu" role="menuitem">|
         && |{ zcl_gg_host_html=>escape_text( ls_menu-text ) }</summary><div class="wb-menu-popup" role="menu"><ul role="none">{ lv_items }</ul></div></details>|.
@@ -398,26 +449,41 @@ CLASS zcl_gg_workbench_utility IMPLEMENTATION.
       'm.querySelector("summary").addEventListener("mouseenter",function(){var o=opened();if(o&&o!==m){m.open=true;}});});' &&
       'document.addEventListener("click",function(event){var o=opened();if(o&&!o.contains(event.target)){o.open=false;}});' &&
       'window.addEventListener("keydown",function(event){var o=opened();if(!o||event.key!=="Escape"){return;}' &&
-      'event.preventDefault();event.stopPropagation();o.open=false;o.querySelector("summary").focus();},true);}());</script>'.
+      'event.preventDefault();event.stopPropagation();o.open=false;o.querySelector("summary").focus();},true);' &&
+* The keys of the entries work with the menus closed. A dialog box in front has
+* its own keys, and a key of the standard toolbar is run by that.
+      'window.addEventListener("keydown",function(event){if(event.altKey||event.metaKey||document.querySelector(".gg-dialog-modal:not([hidden]),.gg-alv-layout-dialog")){return;}' &&
+      'var name=event.key.length===1?event.key.toUpperCase():event.key;var key=(event.ctrlKey?"Control+":"")+(event.shiftKey?"Shift+":"")+name;' &&
+      'if(name.length===1&&!event.ctrlKey){return;}var entry=Array.prototype.filter.call(document.querySelectorAll(".wb-menu-action[name=gg_control_event][aria-keyshortcuts]"),' &&
+      'function(b){return b.getAttribute("aria-keyshortcuts")===key&&!b.disabled;})[0];if(entry){event.preventDefault();event.stopImmediatePropagation();entry.click();}},true);}());</script>'.
   ENDMETHOD.
 
   METHOD render_pf_keys.
     DATA lv_map TYPE string.
+    DATA lv_keys TYPE string.
 
     LOOP AT is_status-pf_actions INTO DATA(ls_pf_action).
       IF lv_map IS NOT INITIAL.
         lv_map = lv_map && ';'.
+      ENDIF.
+* A key whose function a control runs presses this button.
+      IF ls_pf_action-number <= 24 AND line_exists( is_status-controls[ ucomm = ls_pf_action-ucomm ] ).
+        DATA(lv_command) = command_attributes( iv_ucomm  = ls_pf_action-ucomm
+                                               iv_form   = form_list
+                                               is_status = is_status ).
+        lv_keys = lv_keys && |<button hidden tabindex="-1" data-gg-pf="{ ls_pf_action-number }"{ lv_command }></button>|.
       ENDIF.
       lv_map = lv_map && |{ ls_pf_action-number }:{ zcl_gg_host_html=>escape_attribute( CONV string( ls_pf_action-ucomm ) ) }|.
     ENDLOOP.
     IF lv_map IS INITIAL OR iv_runtime = abap_false.
       RETURN.
     ENDIF.
-    rv_html = '<span hidden data-pf-map="'
+    rv_html = lv_keys && '<span hidden data-pf-map="'
               && lv_map
               && '"></span><script>(function(){var node=document.querySelector("[data-pf-map]");if(!node){return;}var map={};(node.getAttribute("data-pf-map")||"").split(";").forEach(function(item){var pair=item.split("'
               && ':");if(pair.length===2){map[pair[0]]=pair[1];}});document.addEventListener("keydown",function(event){var match=/^F([1-9]|1[0-9]|2[0-4])$/.exec(event.key||"");if(!match){return;}'
               && 'var number=Number(match[1]);if(event.shiftKey&&number<=12){number=number+12;}var key=String(number);'
+              && 'var own=document.querySelector("[data-gg-pf=\""+key+"\"]");if(own){event.preventDefault();event.stopImmediatePropagation();own.click();return;}'
               && 'var ucomm=map[key];if(!ucomm){return;}var field=document.activeElement;if(key==="1"&&field&&field.closest&&field.closest(".gg-dynpro-field,.gg-field")){return;}'
               && 'var form=document.getElementById("gg-dynpro-form");if(!form){return;}var action=form.querySelector("input[name=action]");if(action){action.value="PF";}var keyField=document["cr"+"eateElement"]("input")'
               && ';keyField.type="hidden";keyField.name="pf_key";keyField.value=key;form.appendChild(keyField);var ucommField=document["cr"+"eateElement"]("input");ucommField.type="hidden";ucommField.name="ucomm";'
@@ -470,7 +536,9 @@ CLASS zcl_gg_workbench_utility IMPLEMENTATION.
       lv_type = COND #( WHEN iv_runtime = abap_true AND ls_icon-ucomm IS NOT INITIAL THEN `submit` ELSE `button` ).
       CLEAR lv_command.
       IF iv_runtime = abap_true AND lv_enabled = abap_true AND ls_icon-ucomm IS NOT INITIAL.
-        lv_command = | form="{ iv_content_form }" formnovalidate name="gg_action" value="COMMAND:{ zcl_gg_host_html=>escape_attribute( CONV string( ls_icon-ucomm ) ) }"|.
+        lv_command = command_attributes( iv_ucomm  = ls_icon-ucomm
+                                         iv_form   = iv_content_form
+                                         is_status = is_status ).
       ENDIF.
       lv_buttons = lv_buttons &&
         |<button class="wb-toolbar-button" type="{ lv_type }"{ lv_command } aria-label="{ zcl_gg_host_html=>escape_attribute( lv_label ) }" title="{ zcl_gg_host_html=>escape_attribute( lv_label ) }" |
@@ -635,7 +703,9 @@ CLASS zcl_gg_workbench_utility IMPLEMENTATION.
         lv_label = COND #( WHEN lv_program_back = abap_true THEN `Back` WHEN iv_runtime = abap_true THEN `Return to workbench` ELSE ls_command-label ).
         IF lv_enabled = abap_true.
           IF lv_program_back = abap_true.
-            lv_command = | form="{ iv_content_form }" formnovalidate name="gg_action" value="COMMAND:{ zcl_gg_host_html=>escape_attribute( CONV string( lv_ucomm ) ) }"|.
+            lv_command = command_attributes( iv_ucomm  = lv_ucomm
+                                             iv_form   = iv_content_form
+                                             is_status = is_status ).
             lv_dispatch = abap_true.
           ELSE.
             lv_command = | form="{ form_workbench }"|.
@@ -644,7 +714,9 @@ CLASS zcl_gg_workbench_utility IMPLEMENTATION.
       ELSE.
         lv_label = ls_command-label.
         IF lv_enabled = abap_true.
-          lv_command = | form="{ iv_content_form }" formnovalidate name="gg_action" value="COMMAND:{ zcl_gg_host_html=>escape_attribute( CONV string( lv_ucomm ) ) }"|.
+          lv_command = command_attributes( iv_ucomm  = lv_ucomm
+                                           iv_form   = iv_content_form
+                                           is_status = is_status ).
           lv_dispatch = abap_true.
         ENDIF.
       ENDIF.
@@ -1027,7 +1099,13 @@ CLASS zcl_gg_workbench_utility IMPLEMENTATION.
                                                                  && 'if(!event.defaultPrevented&&!event.shiftKey&&!event.altKey&&event.ctrlKey&&(event.key==="p"||event.key==="P")){'
                                                                  && 'if(click(".wb-command-button--print:not(:disabled)")){event.preventDefault();return;}}if(event.altKey&&event.key==="F4"){if(click(".wb-command-button-'
                                                                  && '-exit:not(:disabled)")||click("button[name=\"gg_action\"][value=\"EXIT\"]:not(:disabled)")){event.preventDefault();return;}}'
-                                                                 && 'if(event.key==="Escape"||event.key==="F12"&&!event.shiftKey&&!event.defaultPrevented){'
+                                                                 && 'var box=Array.from(document.querySelectorAll(".gg-dialog-modal:not([hidden]),.gg-alv-layout-dialog")).pop();if(box){'
+      && 'if(event.key==="Escape"||event.key==="F12"){box.querySelector(".gg-dialog-close").click();event.preventDefault();return;}'
+      && 'var go=box.querySelector("[aria-label=Continue]");if(go&&event.key==="Enter"&&field&&!field.matches("input,button,select,textarea")){'
+      && 'go.click();event.preventDefault();return;}'
+      && 'if(event.key==="Enter"&&box.contains(field)&&field.matches("input")&&box.matches(".gg-alv-layout-dialog")){var first=box.querySelector("footer button");'
+      && 'if(first){first.click();event.preventDefault();return;}}}'
+      && 'if(event.key==="Escape"||event.key==="F12"&&!event.shiftKey&&!event.defaultPrevented){'
                                                                  && 'var modal=document.querySelector(".gg-value-help-modal:not([hidden])");if(modal){var close=modal.querySelector("[data-value-h'
                                                                  && 'elp-close]");if(close){close.click();event.preventDefault();return;}}if(document.querySelector("[data-range-editor-modal]:not([hidden])")){return;}'
                                                                  && 'if(click(".wb-command-button--cancel:not(:disabled)")||click("button[name=\"gg_ac'
@@ -1066,42 +1144,43 @@ CLASS zcl_gg_workbench_utility IMPLEMENTATION.
     REPLACE FIRST OCCURRENCE OF '</body></html>' IN rv_html WITH '<script>(function(){var deduplicate=function(){var lists=document.querySelectorAll("[data-range-list]");for(var i=0;i<lists.length;'
                                                                  && 'i++){var rows=lists[i].querySelectorAll(".gg-range-row");for(var j=1;j<rows.length;j++){var button=rows[j].querySelector("[data-range-editor-open]");'
                                                                  && 'if(button){button.remove();}}}};var buttons=document.querySelectorAll("[data-range-editor-apply]");for(var k=0;k<buttons.length;'
-                                                                 && 'k++){buttons[k].addEventListener("click",function(){deduplicate();});}}());</script></body></html>'.
+      && 'k++){buttons[k].addEventListener("click",function(){deduplicate();});}}());</script></body></html>'.
     REPLACE FIRST OCCURRENCE OF '</body></html>' IN rv_html WITH '<script>(function(){document.querySelectorAll("[data-selection-ucomm]").forEach(function(field){field.addEventListener("change",'
-                                                                 && 'function(){var ucomm=field.getAttribute("data-selection-ucomm"),form=field.closest("form");if(!ucomm||!form){return;}'
-                                                                 && 'var button=document["cr"+"eateElement"]("button");button.type="submit";button.name="gg_ucomm";button.value=ucomm;button.formNoValidate=true;'
-                                                                 && 'button.hidden=true;form.appendChild(button);button.click();});});}());</script></body></html>'.
+      && 'function(){var ucomm=field.getAttribute("data-selection-ucomm"),form=field.closest("form");if(!ucomm||!form){return;}'
+      && 'var button=document["cr"+"eateElement"]("button");button.type="submit";button.name="gg_ucomm";button.value=ucomm;button.formNoValidate=true;'
+      && 'button.hidden=true;form.appendChild(button);button.click();});});}());</script></body></html>'.
     REPLACE FIRST OCCURRENCE OF '</body></html>' IN rv_html WITH '<script>(function(){var trees=document.querySelectorAll(".gg-alv-tree table[role=\"tree\"]");var rows=function(t){return Array.prototype.slice.call(t.que'
-                                                                 && 'rySelectorAll("tbody tr[role=\"treeitem\"]"));};var emit=function(n,r,x){var d={controlId:r&&r.closest("table").getAttribute("data-gg-control-id")||""'
-                                                                 && ',nodeKey:r&&r.getAttribute("data-node-key")||""};for(var k in x){d[k]=x[k];}document.dispatchEvent(new CustomEvent(n,{detail:d,bubbles:true}));};'
-                                                                 && 'var update=function(t){var open=[];rows(t).forEach(function(r){var l=parseInt(r.getAttribute("aria-level")||"1",10),v=l===1||open[l-1]===true;'
-                                                                 && 'r.hidden=!v;open[l]=v&&r.getAttribute("aria-expanded")==="true";open.length=l+1;});};var select=function(t,r,a){if(r.getAttribute("data-tree-selection'
-                                                                 && '")!=="multiple"||!a){t.querySelectorAll("tr[aria-selected=\"true\"]").forEach(function(x){x.setAttribute("aria-selected","false");'
-                                                                 && 'x.removeAttribute("aria-current");});}r.setAttribute("aria-selected","true");r.setAttribute("aria-current","true");emit("gg-alv-tree-select",r,'
-                                                                 && '{selectedKeys:rows(t).filter(function(x){return x.getAttribute("aria-selected")==="true";}).map(function(x){return x.getAttribute("data-node-key");})}'
-                                                                 && ');};trees.forEach(function(t){update(t);t.addEventListener("click",function(e){if(e.button!==0){return;}var x=e.target,'
-                                                                 && 'r=x.closest?x.closest("tr[role=\"treeitem\"]"):null,a=x.closest?x.closest("[data-tree-action]"):null;if(!r){return;}'
-                                                                 && 'if(a&&a.getAttribute("data-tree-action")==="toggle"){var ex=r.getAttribute("aria-expanded")!=="true";r.setAttribute("aria-expanded",'
-                                                                 && 'ex?"true":"false");var b=a;b.setAttribute("aria-label",(ex?"Collapse ":"Expand ")+(r.querySelector(".gg-tree-node-label")||{}).textContent||"");'
-                                                                 && 'update(t);emit("gg-alv-tree-toggle",r,{expanded:ex});e.preventDefault();return;}if(a&&a.getAttribute("data-tree-action")==="link"){emit("gg-alv-tree-l'
-                                                                 && 'ink-click",r,{fieldname:a.getAttribute("data-item-name")||""});e.preventDefault();return;}if(a&&a.getAttribute("data-tree-action")==="button"){emit("g'
-                                                                 && 'g-alv-tree-item-button",r,{fieldname:a.getAttribute("data-item-name")||""});e.preventDefault();return;}select(t,r,e.ctrlKey||e.metaKey);});'
-                                                                 && 't.addEventListener("dblclick",function(e){var x=e.target,r=x.closest?x.closest("tr[role=\"treeitem\"]"):null,a=x.closest?x.closest("[data-tree-action]'
-                                                                 && '"):null;if(r){emit(a&&a.getAttribute("data-tree-action")==="link"?"gg-alv-tree-item-double-click":"gg-alv-tree-node-double-click",r,'
-                                                                 && '{fieldname:a&&a.getAttribute("data-item-name")||""});}});t.addEventListener("change",function(e){var x=e.target,'
-                                                                 && 'r=x.closest?x.closest("tr[role=\"treeitem\"]"):null;if(r&&x.matches("input[type=\"checkbox\"]")){emit("gg-alv-tree-checkbox-change",r,'
-                                                                 && '{fieldname:x.getAttribute("aria-label")||"",checked:x.checked});}});t.addEventListener("keydown",function(e){var r=e.target.closest?e.target.closest("'
-                                                                 && 'tr[role=\"treeitem\"]"):null,v=rows(t).filter(function(x){return !x.hidden;}),i=v.indexOf(r),z;if(!r){return;}if(e.key==="ArrowRight"){if(r.getAttribu'
-                                                                 && 'te("data-has-children")==="true"&&r.getAttribute("aria-expanded")==="false"){r.querySelector("[data-tree-action=\"toggle\"]").click();}else{z=v[i+1];'
-                                                                 && 'if(z){z.focus();}}e.preventDefault();}else if(e.key==="ArrowLeft"){if(r.getAttribute("aria-expanded")==="true"){r.querySelector("[data-tree-action=\"t'
-                                                                 && 'oggle\"]").click();}else{z=v[i-1];if(z){z.focus();}}e.preventDefault();}else if(e.key==="ArrowDown"||e.key==="ArrowUp"){z=v[i+(e.key==="ArrowDown"?1:-'
-                                                                 && '1)];if(z){z.focus();}e.preventDefault();}else if(e.key==="Home"||e.key==="End"){z=v[e.key==="Home"?0:v.length-1];if(z){z.focus();}e.preventDefault();}'
-                                                                 && 'else if(e.key==="Enter"){emit("gg-alv-tree-node-double-click",r,{});e.preventDefault();}else if(e.key===" "){select(t,r,e.ctrlKey||e.metaKey);'
-                                                                 && 'e.preventDefault();}});});}());</script></body></html>'.
+      && 'rySelectorAll("tbody tr[role=\"treeitem\"]"));};var emit=function(n,r,x){var d={controlId:r&&r.closest("table").getAttribute("data-gg-control-id")||""'
+      && ',nodeKey:r&&r.getAttribute("data-node-key")||""};for(var k in x){d[k]=x[k];}document.dispatchEvent(new CustomEvent(n,{detail:d,bubbles:true}));};'
+      && 'var update=function(t){var open=[];rows(t).forEach(function(r){var l=parseInt(r.getAttribute("aria-level")||"1",10),v=l===1||open[l-1]===true;'
+      && 'r.hidden=!v;open[l]=v&&r.getAttribute("aria-expanded")==="true";open.length=l+1;});};var field=function(x){var c=x.closest?x.closest("td[data-fieldname]"):null;'
+      && 'return c?c.getAttribute("data-fieldname"):"";};var select=function(t,r,a,c){if(r.getAttribute("data-tree-selection'
+      && '")!=="multiple"||!a){t.querySelectorAll("tr[aria-selected=\"true\"]").forEach(function(x){x.setAttribute("aria-selected","false");'
+      && 'x.removeAttribute("aria-current");});}r.setAttribute("aria-selected","true");r.setAttribute("aria-current","true");emit("gg-alv-tree-select",r,'
+      && '{fieldname:c||"",selectedKeys:rows(t).filter(function(x){return x.getAttribute("aria-selected")==="true";}).map(function(x){return x.getAttribute("data-node-key");})}'
+      && ');};trees.forEach(function(t){update(t);t.addEventListener("click",function(e){if(e.button!==0){return;}var x=e.target,'
+      && 'r=x.closest?x.closest("tr[role=\"treeitem\"]"):null,a=x.closest?x.closest("[data-tree-action]"):null;if(!r){return;}'
+      && 'if(a&&a.getAttribute("data-tree-action")==="toggle"){var ex=r.getAttribute("aria-expanded")!=="true";r.setAttribute("aria-expanded",'
+      && 'ex?"true":"false");var b=a;b.setAttribute("aria-label",(ex?"Collapse ":"Expand ")+(r.querySelector(".gg-tree-node-label")||{}).textContent||"");'
+      && 'update(t);emit("gg-alv-tree-toggle",r,{expanded:ex});e.preventDefault();return;}if(a&&a.getAttribute("data-tree-action")==="link"){emit("gg-alv-tree-l'
+      && 'ink-click",r,{fieldname:a.getAttribute("data-item-name")||""});e.preventDefault();return;}if(a&&a.getAttribute("data-tree-action")==="button"){emit("g'
+      && 'g-alv-tree-item-button",r,{fieldname:a.getAttribute("data-item-name")||""});e.preventDefault();return;}select(t,r,e.ctrlKey||e.metaKey,field(x));});'
+      && 't.addEventListener("dblclick",function(e){var x=e.target,r=x.closest?x.closest("tr[role=\"treeitem\"]"):null,f=field(x);'
+      && 'if(r){emit(f&&t.getAttribute("data-item-selection")==="true"?"gg-alv-tree-item-double-click":"gg-alv-tree-node-double-click",r,'
+      && '{fieldname:f});}});t.addEventListener("change",function(e){var x=e.target,'
+      && 'r=x.closest?x.closest("tr[role=\"treeitem\"]"):null;if(r&&x.matches("input[type=\"checkbox\"]")){emit("gg-alv-tree-checkbox-change",r,'
+      && '{fieldname:x.getAttribute("aria-label")||"",checked:x.checked});}});t.addEventListener("keydown",function(e){var r=e.target.closest?e.target.closest("'
+      && 'tr[role=\"treeitem\"]"):null,v=rows(t).filter(function(x){return !x.hidden;}),i=v.indexOf(r),z;if(!r){return;}if(e.key==="ArrowRight"){if(r.getAttribu'
+      && 'te("data-has-children")==="true"&&r.getAttribute("aria-expanded")==="false"){r.querySelector("[data-tree-action=\"toggle\"]").click();}else{z=v[i+1];'
+      && 'if(z){z.focus();}}e.preventDefault();}else if(e.key==="ArrowLeft"){if(r.getAttribute("aria-expanded")==="true"){r.querySelector("[data-tree-action=\"t'
+      && 'oggle\"]").click();}else{z=v[i-1];if(z){z.focus();}}e.preventDefault();}else if(e.key==="ArrowDown"||e.key==="ArrowUp"){z=v[i+(e.key==="ArrowDown"?1:-'
+      && '1)];if(z){z.focus();}e.preventDefault();}else if(e.key==="Home"||e.key==="End"){z=v[e.key==="Home"?0:v.length-1];if(z){z.focus();}e.preventDefault();}'
+      && 'else if(e.key==="Enter"){emit("gg-alv-tree-node-double-click",r,{});e.preventDefault();}else if(e.key===" "){select(t,r,e.ctrlKey||e.metaKey);'
+      && 'e.preventDefault();}});});}());</script></body></html>'.
     REPLACE FIRST OCCURRENCE OF '</body></html>' IN rv_html WITH '<script>(function(){var emit=function(name,row,extra){var detail={controlId:row&&row.closest("table").getAttribute("data-gg-control-id")||"",'
-                                                                 && 'nodeKey:row&&row.getAttribute("data-node-key")||""};for(var key in extra){detail[key]=extra[key];}document.dispatchEvent(new CustomEvent(name,'
-                                                                 && '{detail:detail,bubbles:true}));};document.querySelectorAll(".gg-alv-tree table[role=\"tree\"]").forEach(function(tree){tree.querySelectorAll("tbody tr'
-                                                                 && '[role=\"treeitem\"]").forEach(function(row){row.draggable=true;});tree.addEventListener("contextmenu",function(event){var row=event.target.closest?eve'
+      && 'nodeKey:row&&row.getAttribute("data-node-key")||""};for(var key in extra){detail[key]=extra[key];}document.dispatchEvent(new CustomEvent(name,'
+      && '{detail:detail,bubbles:true}));};document.querySelectorAll(".gg-alv-tree table[role=\"tree\"]").forEach(function(tree){tree.querySelectorAll("tbody tr'
+      && '[role=\"treeitem\"]").forEach(function(row){row.draggable=true;});tree.addEventListener("contextmenu",function(event){var row=event.target.closest?eve'
                                                                  && 'nt.target.closest("tr[role=\"treeitem\"]"):null;if(row){var cell=event.target.closest("td[data-fieldname]");'
                                                                  && 'emit("gg-alv-tree-context-menu",row,{fieldname:cell?cell.getAttribute("data-fieldname"):""'
                                                                  && '});}});tree.addEventListener("dragstart",function(event){var row=event.target.closest?event.target.closest("tr[role=\"treeitem\"]"):null;'
@@ -1111,6 +1190,48 @@ CLASS zcl_gg_workbench_utility IMPLEMENTATION.
                                                                  && 'function(event){var row=event.target.closest?event.target.closest("tr[role=\"treeitem\"]"):null;if(!row){return;}event.preventDefault();'
                                                                  && 'emit("gg-alv-tree-drop",row,{sourceNodeKey:event.dataTransfer?event.dataTransfer.getData("text/plain")||"":""});});});}());</script></body></html>'.
     REPLACE ALL OCCURRENCES OF 'tree.addEventListener("contextmenu",function(event){var row=' IN rv_html WITH 'tree.addEventListener("contextmenu",function(event){event.preventDefault();event.stopPropagation();var row='.
+* A context menu opens where the user asked for it: the page remembers the
+* place over the round trip. Copying a text needs no round trip.
+    REPLACE FIRST OCCURRENCE OF '</body></html>' IN rv_html
+      WITH '<script>(function(){var key="gg-context-place",at=null;try{at=JSON.parse(sessionStorage.getItem(key));sessionStorage.removeItem(key);}catch(e){at=null;}'
+      && 'var m=at&&document.querySelector(".gg-context-popup>.gg-menu");if(m){m.style.position="fixed";m.style.left="0px";m.style.top="0px";'
+      && 'var r=m.getBoundingClientRect();m.style.left=Math.max(0,Math.min(at.x,innerWidth-r.width-4))+"px";m.style.top=Math.max(0,Math.min(at.y,innerHeight-r.height-4))+"px";}'
+      && 'window.addEventListener("contextmenu",function(e){var t=e.target.closest&&e.target.closest("[data-gg-context-event]");'
+      && 'if(t){try{sessionStorage.setItem(key,JSON.stringify({x:e.clientX,y:e.clientY}));}catch(x){}}},true);'
+      && 'window.addEventListener("click",function(e){var b=e.target.closest&&e.target.closest("[data-gg-copy]");if(!b){return;}e.preventDefault();e.stopImmediatePropagation();'
+      && 'var text=b.getAttribute("data-gg-copy"),p=b.closest(".gg-context-popup");if(navigator.clipboard){navigator.clipboard.writeText(text).catch(function(){});}if(p){p.remove();}},true);'
+      && '}());</script></body></html>'.
+* The frozen columns of a grid, and its row marks, stay in place when the
+* others scroll.
+    REPLACE FIRST OCCURRENCE OF '</body></html>' IN rv_html
+      WITH '<script>(function(){document.querySelectorAll(".gg-alv-grid-area>table").forEach(function(t){var h=t.querySelector("th[data-gg-frozen]")||t.querySelector("th.gg-alv-selector");'
+      && 'if(!h){return;}var z=t.getBoundingClientRect().left,edge=h.getBoundingClientRect().right-z+0.5,list=[];Array.from(t.rows).forEach(function(r){Array.from(r.cells).forEach(function(c){'
+      && 'var b=c.getBoundingClientRect();if(b.right-z<=edge){list.push([c,b.left-z,h.hasAttribute("data-gg-frozen")&&b.right-z>edge-1]);}});});'
+      && 'list.forEach(function(x){x[0].classList.add("gg-frozen");x[0].style.left=x[1]+"px";if(x[2]){x[0].classList.add("gg-frozen-edge");}});});}());</script></body></html>'.
+* A program that sets the focus to a control moves it into the control, unless
+* a field with an error has it.
+    REPLACE FIRST OCCURRENCE OF '</body></html>' IN rv_html
+      WITH '<script>(function(){var c=document.querySelector(".gg-focus-now");if(!c||document.querySelector("[aria-invalid=true][autofocus]")){return;}'
+      && 'var all="input:not([type=hidden]):not(:disabled),select:not(:disabled),textarea:not(:disabled),button:not(:disabled),[tabindex],a[href],iframe";'
+      && 'var e=c.querySelector("textarea:not(:disabled),td.gg-state-current,td.gg-grid-cell[data-fieldname],[role=treeitem]")||c.querySelector(all)||c;'
+      && 'if(e.tabIndex<0){e.tabIndex=-1;}e.focus();}());</script></body></html>'.
+* The calendar opens at its focus date and keeps its place over a round trip.
+* At either end it goes on to the months beyond. Shift extends an interval.
+    REPLACE FIRST OCCURRENCE OF '</body></html>' IN rv_html
+      WITH '<script>(function(){document.querySelectorAll(".gg-calendar-week-scroll").forEach(function(s,n){var key="gg-calendar-"+n+"-"+s.getAttribute("data-first"),left=null;'
+      && 'try{left=sessionStorage.getItem(key);sessionStorage.removeItem(key);}catch(e){}var d=s.querySelector(".gg-calendar-focus");'
+      && 'if(left!==null){s.scrollLeft=Number(left);}else if(d){s.scrollLeft=d.getBoundingClientRect().left-s.getBoundingClientRect().left-s.clientWidth/2;}'
+      && 'var f=s.closest("form"),busy=false,post=function(value,keep){if(!f||busy){return;}busy=!keep;var b=document["cr"+"eateElement"]("button");b.type="submit";b.name="gg_control_event";b.value=value;'
+      && 'b.hidden=true;b.formNoValidate=true;f.appendChild(b);b.click();};if(f){f.addEventListener("submit",function(){try{if(!busy){sessionStorage.setItem(key,s.scrollLeft);}}catch(e){}});}'
+      && 's.addEventListener("wheel",function(e){var by=Math.abs(e.deltaX)>Math.abs(e.deltaY)?e.deltaX:e.deltaY,end=s.scrollWidth-s.clientWidth;e.preventDefault();'
+      && 'if(by>0&&s.scrollLeft>=end-1){post(s.getAttribute("data-gg-scroll-next"));}else if(by<0&&s.scrollLeft<=1){post(s.getAttribute("data-gg-scroll-previous"));}else{s.scrollLeft+=by;}},'
+      && '{passive:false});s.addEventListener("click",function(e){var b=e.target.closest("[data-gg-shift-click-event]");if(b&&e.shiftKey){e.preventDefault();post(b.getAttribute("data-gg-shift-click-event"),true);}});'
+      && '});}());</script></body></html>'.
+* An open menu closes when the user clicks elsewhere or presses Escape.
+    REPLACE FIRST OCCURRENCE OF '</body></html>' IN rv_html
+      WITH '<script>(function(){var close=function(target){document.querySelectorAll(".gg-toolbar-dropdown[open]").forEach(function(d){if(!target||!d.contains(target)){d.open=false;}});'
+      && 'document.querySelectorAll(".gg-context-popup").forEach(function(p){if(!target||!p.contains(target)){p.remove();}});};'
+      && 'document.addEventListener("pointerdown",function(e){close(e.target);});document.addEventListener("keydown",function(e){if(e.key==="Escape"){close(null);}});}());</script></body></html>'.
 * A drag source (data-gg-drag) dropped on a drop target (data-gg-drop) with a
 * flavor in common posts the DROP event of the target.
     REPLACE FIRST OCCURRENCE OF '</body></html>' IN rv_html WITH '<script>(function(){var common=function(t,types){var f=(t.getAttribute("data-gg-drop-flavors")||"").split(",");for(var i=0;i<f.length;'
@@ -1126,17 +1247,139 @@ CLASS zcl_gg_workbench_utility IMPLEMENTATION.
                                                                  && 'b.value=t.getAttribute("data-gg-drop")+"|"+source+"|"+flavor;b.hidden=true;b.formNoValidate=true;form.appendChild(b);b.click();});}());</script>'
                                                                  && '</body></html>'.
 * A control element with data-gg-click-event or data-gg-dblclick-event posts
-* that control event, such as the events of a tree node or grid cell.
+* that control event, such as the events of a tree node or grid cell; an input
+* with data-gg-change-event posts it when its value changes.
     REPLACE FIRST OCCURRENCE OF '</body></html>' IN rv_html WITH '<script>(function(){var timer=null;var post=function(element,value){var form=element.closest("form");if(!form||!value){return;}'
                                                                  && 'var button=document["cr"+"eateElement"]("button");button.type="submit";button.name="gg_control_event";button.value=value;button.hidden=true;'
                                                                  && 'button.formNoValidate=true;form.appendChild(button);button.click();};var find=function(event,name){return event.target.closest?event.target.closest("['
                                                                  && '"+name+"]"):null;};document.addEventListener("click",function(event){var element=find(event,"data-gg-click-event");if(!element){return;}'
-                                                                 && 'event.preventDefault();clearTimeout(timer);var value=element.getAttribute("data-gg-click-event");if(element.hasAttribute("data-gg-dblclick-event")){ti'
+                                                                 && 'event.preventDefault();clearTimeout(timer);var value=element.getAttribute("data-gg-click-event"),extended=event.shiftKey?"data-gg-shift-click-event":'
+                                                                 && '"data-gg-ctrl-click-event";if((event.ctrlKey||event.metaKey||event.shiftKey)&&element.hasAttribute(extended)){post(element,element.getAttribute('
+                                                                 && 'extended));return;}if(element.hasAttribute("data-gg-dblclick-event")){ti'
                                                                  && 'mer=setTimeout(function(){post(element,value);},300);}else{post(element,value);}});document.addEventListener("dblclick",'
                                                                  && 'function(event){var element=find(event,"data-gg-dblclick-event");if(!element){return;}clearTimeout(timer);post(element,'
                                                                  && 'element.getAttribute("data-gg-dblclick-event"));});document.addEventListener("keydown",function(event){if(event.key!=="Enter"){return;}'
                                                                  && 'var element=find(event,"data-gg-click-event");if(!element){return;}event.preventDefault();post(element,element.getAttribute("data-gg-dblclick-event")|'
-                                                                 && '|element.getAttribute("data-gg-click-event"));});}());</script></body></html>'.
+                                                                 && '|element.getAttribute("data-gg-click-event"));});document.addEventListener("change",function(event){'
+                                                                 && 'var element=find(event,"data-gg-change-event");if(element){post(element,element.getAttribute("data-gg-change-event"));}});}());'
+                                                                 && '</script></body></html>'.
+* In the page of an HTML viewer no script runs, so this page listens there: a
+* key or a new selection in the form of a dynamic document presses the hidden
+* button of the event, and the field that asked for it gets the focus. A link
+* to a position scrolls there: the frame would load the outer page instead.
+    REPLACE FIRST OCCURRENCE OF '</body></html>' IN rv_html WITH '<script>(function(){var bind=function(frame){var d=null;try{d=frame.contentDocument;}catch(e){return;}'
+      && 'if(!d||d.ggBound||!d.querySelector("[data-gg-for],[data-gg-focus],a[href^=\"#\"]")){return;}d.ggBound=true;var press=function(e,name){var t=e.target;if(!t.hasAttribute||!t.hasAttribute(name)){return;}'
+      && 'var b=d.querySelector("[data-gg-for=\""+t.getAttribute(name)+"\"]");if(b){e.preventDefault();b.click();}};d.addEventListener("keydown",function(e){'
+      && 'if(e.key==="Enter"){press(e,"data-gg-enter");}else if(e.key==="F1"){press(e,"data-gg-f1");}});d.addEventListener("change",function(e){press(e,"data-gg-select");});'
+      && 'd.addEventListener("click",function(e){var a=e.target.closest?e.target.closest("a[href^=\"#\"]"):null;if(!a){return;}e.preventDefault();var n=decodeURIComponent(a.getAttribute("href").slice(1)),'
+      && 't=d.getElementById(n)||d.getElementsByName(n)[0];if(t){t.scrollIntoView();}});'
+      && 'var f=d.querySelector("[data-gg-focus]");if(f){f.focus();}};document.querySelectorAll("iframe").forEach(function(f){f.addEventListener("load",function(){bind(f);});bind(f);});}());'
+      && '</script></body></html>'.
+* Dragging the bar of a splitter, or moving it with the arrow keys, resizes the
+* two panes next to it; the sizes travel with the next request.
+    REPLACE FIRST OCCURRENCE OF '</body></html>' IN rv_html WITH '<script>(function(){var resize=function(sash,delta){var grid=sash.parentNode,axis=sash.getAttribute("data-gg-sash"),'
+      && 'prop=axis==="column"?"gridTemplateColumns":"gridTemplateRows",field=Array.from(grid.children).filter(function(c){return c.getAttribute("data-gg-sash-sizes")===axis;})[0],'
+      && 'tracks=getComputedStyle(grid)[prop].split(" ").map(parseFloat),at=Number(sash.getAttribute("data-gg-sash-index"))*2-1,both=tracks[at-1]+tracks[at+1];'
+      && 'tracks[at-1]=Math.max(0,Math.min(both,tracks[at-1]+delta));tracks[at+1]=both-tracks[at-1];var panes=tracks.filter(function(t,i){return i%2===0;}),'
+      && 'total=panes.reduce(function(a,b){return a+b;},0)||1,relative=field.getAttribute("data-gg-sash-mode")==="1",left=100;'
+      && 'field.value=panes.map(function(p,i){if(!relative){return Math.round(p);}var s=i===panes.length-1?left:Math.min(left,Math.round(p*100/total));left-=s;return s;}).join(",");'
+      && 'grid.style[prop]=tracks.map(function(t,i){return i%2?t+"px":relative||i===tracks.length-1?"minmax(0,"+t+"fr)":t+"px";}).join(" ");};'
+      && 'document.addEventListener("pointerdown",function(e){var s=e.target.closest&&e.target.closest("[data-gg-sash]");if(!s||e.button!==0){return;}e.preventDefault();s.focus();'
+      && 's.setPointerCapture(e.pointerId);s.classList.add("gg-splitter-sash--active");var column=s.getAttribute("data-gg-sash")==="column",at=column?e.clientX:e.clientY;'
+      && 'var move=function(m){var to=column?m.clientX:m.clientY;resize(s,to-at);at=to;};var stop=function(){s.classList.remove("gg-splitter-sash--active");'
+      && 's.removeEventListener("pointermove",move);s.removeEventListener("pointerup",stop);s.removeEventListener("pointercancel",stop);};'
+      && 's.addEventListener("pointermove",move);s.addEventListener("pointerup",stop);s.addEventListener("pointercancel",stop);});'
+      && 'document.addEventListener("keydown",function(e){var s=e.target.closest&&e.target.closest("[data-gg-sash]");if(!s){return;}'
+      && 'var keys=s.getAttribute("data-gg-sash")==="column"?["ArrowLeft","ArrowRight"]:["ArrowUp","ArrowDown"],i=keys.indexOf(e.key);if(i<0){return;}'
+      && 'e.preventDefault();resize(s,i?16:-16);});}());</script></body></html>'.
+* The keyboard in an ALV grid: the arrows, Tab, Home, End and the page keys move
+* the current cell, F2 is a double click, and Enter stays in the grid. The page
+* sends the edit and delayed events the program registered.
+    REPLACE FIRST OCCURRENCE OF '</body></html>' IN rv_html WITH '<script>(function(){var grids=Array.from(document.querySelectorAll(".gg-alv")).filter(function(g){return g.querySelector("[data-gg-current-cell]");});'
+      && 'if(!grids.length){return;}var busy=false;var post=function(g,name){var f=g.closest("form");if(!f||busy){return;}'
+      && 'busy=true;var b=document["cr"+"eateElement"]("button");'
+      && 'b.type="submit";b.name="gg_control_event";b.value=g.getAttribute(name);b.hidden=true;b.formNoValidate=true;f.appendChild(b);b.click();};'
+      && 'var key=function(g){return g.querySelector("[data-gg-current-cell]").name;};var rows=function(g){return Array.from(g.querySelectorAll("tr[data-row-index]")).filter(function(r){'
+      && 'return r.getClientRects().length;});};var cells=function(r){return Array.from(r.querySelectorAll("td.gg-grid-cell[data-fieldname]"));};'
+      && 'var entry=function(c){return c.querySelector("input:not([type=hidden]):not(:disabled),select:not(:disabled),button:not(:disabled)");};'
+      && 'var focus=function(c){var e=entry(c);if(e){e.focus();if(e.select){e.select();}}else{c.tabIndex=-1;c.focus();}};'
+      && 'var state=function(g){return {cell:g.querySelector("[data-gg-current-cell]").value,rows:Array.from(g.querySelectorAll("[data-gg-row-mark]:not(:disabled)")).map(function(i){return i.value;}).join()};};'
+      && 'var watch=function(g){var on=g.getAttribute("data-gg-delayed-on");if(!on){return;}var was=g.ggState,now=state(g);clearTimeout(g.ggTimer);["cell","rows"].forEach(function(k){'
+      && 'var m=new RegExp(k+"([0-9]+)").exec(on);if(m&&was[k]!==now[k]){g.ggTimer=setTimeout(function(){post(g,"data-gg-delayed-event");},Number(m[1])||1000);}});};'
+      && 'var go=function(g,c){var r=c.closest("tr"),i=g.querySelector("[data-gg-current-cell]");i.value=r.getAttribute("data-row-index")+":"+c.getAttribute("data-fieldname");'
+      && 'g.querySelectorAll(".gg-state-current").forEach(function(d){d.classList.remove("gg-state-current");});c.classList.add("gg-state-current");'
+      && 'c.scrollIntoView({block:"nearest",inline:"nearest"});focus(c);watch(g);};'
+      && 'grids.forEach(function(g){g.ggState=state(g);var c=g.querySelector("td.gg-state-current")||g.querySelector("td.gg-grid-cell[data-fieldname]");if(c&&!entry(c)){c.tabIndex=0;}'
+      && 'var was=null;try{was=sessionStorage.getItem("gg-grid-focus");}catch(e){}if(was&&was===key(g)&&g.querySelector("td.gg-state-current")){focus(g.querySelector("td.gg-state-current"));}});'
+      && 'try{sessionStorage.removeItem("gg-grid-focus");}catch(e){}'
+      && 'document.addEventListener("submit",function(){var a=document.activeElement,c=a&&a.closest&&a.closest(".gg-alv td.gg-grid-cell");'
+      && 'if(c){try{sessionStorage.setItem("gg-grid-focus",key(c.closest(".gg-alv")));}catch(e){}}},true);'
+      && 'document.addEventListener("click",function(e){var g=e.target.closest&&e.target.closest(".gg-alv");if(!g||grids.indexOf(g)<0){return;}setTimeout(function(){watch(g);},0);'
+      && 'var c=e.target.closest("td.gg-grid-cell[data-fieldname]");if(c&&!e.target.closest("input,select,button,a")){c.tabIndex=-1;c.focus({preventScroll:true});}});'
+      && 'document.addEventListener("focusin",function(e){var c=e.target.closest&&e.target.closest(".gg-alv td.gg-grid-cell[data-fieldname]"),g=c&&c.closest(".gg-alv");'
+      && 'if(!g||grids.indexOf(g)<0||c.classList.contains("gg-state-current")||!c.closest("tr[data-row-index]")||!e.target.matches("input,select")){return;}'
+      && 'g.querySelectorAll(".gg-state-current").forEach(function(d){d.classList.remove("gg-state-current");});c.classList.add("gg-state-current");'
+      && 'g.querySelector("[data-gg-current-cell]").value=c.closest("tr").getAttribute("data-row-index")+":"+c.getAttribute("data-fieldname");watch(g);});'
+      && 'document.addEventListener("change",function(e){var c=e.target.closest&&e.target.closest(".gg-alv td.gg-grid-cell"),g=c&&c.closest("[data-gg-edit-on]");'
+      && 'if(g&&g.getAttribute("data-gg-edit-on").indexOf("modified")>=0){setTimeout(function(){post(g,"data-gg-edit-event");},0);}});'
+      && 'window.addEventListener("keydown",function(e){var t=e.target,c=t&&t.closest&&t.closest(".gg-alv tr[data-row-index]>td.gg-grid-cell[data-fieldname]"),g=c&&c.closest(".gg-alv");'
+      && 'if(!g||grids.indexOf(g)<0||e.altKey||e.ctrlKey||e.metaKey){return;}var field=t.matches("input[type=text]"),list=t.matches("select"),done=function(){e.preventDefault();e.stopImmediatePropagation();};'
+      && 'if(e.key==="Enter"){if(t.matches("button,a")){return;}done();var on=g.getAttribute("data-gg-edit-on")||"";if(on.indexOf("enter")>=0){post(g,"data-gg-edit-event");}return;}'
+      && 'if(e.key==="F2"&&!e.shiftKey){done();c.dispatchEvent(new MouseEvent("dblclick",{bubbles:true}));return;}if(list&&/^Arrow(Up|Down)$/.test(e.key)||e.shiftKey&&e.key!=="Tab"){return;}'
+      && 'var all=rows(g),r=c.closest("tr"),y=all.indexOf(r),line=cells(r),x=line.indexOf(c),to=null;var page=Math.max(1,Math.floor((g.querySelector(".gg-alv-grid-area").clientHeight||200)/r.offsetHeight)-2);'
+      && 'var atStart=!field||t.selectionStart===0&&(t.selectionEnd===0||t.selectionEnd===t.value.length),atEnd=!field||t.selectionEnd===t.value.length&&(t.selectionStart===t.value.length||t.selectionStart===0);'
+      && 'switch(e.key){case"ArrowDown":y++;break;case"ArrowUp":y--;break;case"PageDown":y=Math.min(all.length-1,y+page);break;case"PageUp":y=Math.max(0,y-page);break;'
+      && 'case"ArrowRight":if(!atEnd){return;}x++;break;case"ArrowLeft":if(!atStart){return;}x--;break;case"Home":if(field){return;}x=0;break;case"End":if(field){return;}x=line.length-1;break;'
+      && 'case"Tab":x+=e.shiftKey?-1:1;if(x<0){y--;x=line.length-1;}else if(x>=line.length){y++;x=0;}break;default:return;}'
+      && 'to=all[y]&&cells(all[y])[x];if(!to){if(e.key!=="Tab"){done();}return;}done();go(g,to);},true);}());</script></body></html>'.
+* The bar of a docked container works the same way: it changes the size of the
+* container, and the screen gets the rest.
+    REPLACE FIRST OCCURRENCE OF '</body></html>' IN rv_html WITH '<script>(function(){var resize=function(sash,delta){var dock=sash.previousElementSibling,page=sash.closest(".gg-page--docked"),'
+      && 'side=sash.getAttribute("data-gg-dock-sash"),column=side==="left"||side==="right",size=column?dock.offsetWidth:dock.offsetHeight,room=column?page.clientWidth:page.clientHeight;'
+      && 'size=Math.max(0,Math.min(room-16,size+(side==="left"||side==="top"?delta:-delta)));page.style.setProperty(sash.getAttribute("data-gg-dock-size"),size+"px");'
+      && 'dock.querySelector("input[name$=\":extension\"]").value=Math.round(size);window.dispatchEvent(new Event("resize"));};'
+      && 'document.querySelectorAll(".gg-dock").forEach(function(d){if(d.getAttribute("data-payload").indexOf("ratio=0;")<0){var c=/left|right/.test(d.getAttribute("data-dock-side"));'
+      && 'd.querySelector("input[name$=\":extension\"]").value="="+Math.round(c?d.offsetWidth:d.offsetHeight);}});'
+      && 'document.addEventListener("pointerdown",function(e){var s=e.target.closest&&e.target.closest("[data-gg-dock-sash]");if(!s||e.button!==0){return;}e.preventDefault();s.focus();'
+      && 's.setPointerCapture(e.pointerId);s.classList.add("gg-splitter-sash--active");var column=s.getAttribute("aria-orientation")==="vertical",at=column?e.clientX:e.clientY;'
+      && 'var move=function(m){var to=column?m.clientX:m.clientY;resize(s,to-at);at=to;};var stop=function(){s.classList.remove("gg-splitter-sash--active");'
+      && 's.removeEventListener("pointermove",move);s.removeEventListener("pointerup",stop);s.removeEventListener("pointercancel",stop);};'
+      && 's.addEventListener("pointermove",move);s.addEventListener("pointerup",stop);s.addEventListener("pointercancel",stop);});'
+      && 'document.addEventListener("keydown",function(e){var s=e.target.closest&&e.target.closest("[data-gg-dock-sash]");if(!s){return;}'
+      && 'var keys=s.getAttribute("aria-orientation")==="vertical"?["ArrowLeft","ArrowRight"]:["ArrowUp","ArrowDown"],i=keys.indexOf(e.key);if(i<0){return;}'
+      && 'e.preventDefault();resize(s,i?16:-16);});}());</script></body></html>'.
+* A window moves with its title bar and is resized at its corner; the place it
+* ends up in travels with the next request.
+    REPLACE FIRST OCCURRENCE OF '</body></html>' IN rv_html WITH '<script>(function(){var keep=function(w){var f=w.querySelector("[data-gg-window]");if(f&&w.offsetWidth){'
+      && 'f.value=[w.offsetLeft,w.offsetTop,w.offsetWidth,w.offsetHeight].map(Math.round).join(",");}};document.addEventListener("pointerdown",function(e){'
+      && 'var t=e.target.closest&&e.target.closest(".gg-dialog-title"),w=t&&t.closest(".gg-dialog-modeless");if(!w||e.button!==0||e.target.closest("button")||!t.querySelector("[data-gg-window]")){return;}'
+      && 'e.preventDefault();t.setPointerCapture(e.pointerId);var x=e.clientX-w.offsetLeft,y=e.clientY-w.offsetTop;var move=function(m){w.style.left=Math.max(0,m.clientX-x)+"px";'
+      && 'w.style.top=Math.max(0,m.clientY-y)+"px";keep(w);};var stop=function(){t.removeEventListener("pointermove",move);t.removeEventListener("pointerup",stop);'
+      && 't.removeEventListener("pointercancel",stop);};t.addEventListener("pointermove",move);t.addEventListener("pointerup",stop);t.addEventListener("pointercancel",stop);});'
+      && 'if(window.ResizeObserver){document.querySelectorAll(".gg-dialog-modeless").forEach(function(w){var first=true;new ResizeObserver(function(){if(first){first=false;return;}keep(w);}).observe(w);});}'
+      && '}());</script></body></html>'.
+* The keys a tree control listens to go to the node or item with the focus, or
+* else to the selected node. The page also reports which node is at the top,
+* and scrolls to where the program or the previous page left the tree.
+    REPLACE FIRST OCCURRENCE OF '</body></html>' IN rv_html WITH '<script>(function(){var trees=document.querySelectorAll(".gg-tree-control");if(!trees.length){return;}'
+      && 'var post=function(element,value){var form=element.closest("form");if(!form){return;}var button=document["cr"+"eateElement"]("button");'
+      && 'button.type="submit";button.name="gg_control_event";button.value=value;button.hidden=true;button.formNoValidate=true;form.appendChild(button);'
+      && 'button.click();};var code=function(e){var plain={F1:1,Delete:2,Insert:3,F4:4,Enter:5},cut={x:6,c:7,v:8};if(e.altKey||e.shiftKey){return 0;}'
+      && 'return(e.ctrlKey||e.metaKey?cut[(e.key||"").toLowerCase()]:plain[e.key])||0;};window.addEventListener("keydown",function(e){var key=code(e),'
+      && 'tree=key&&e.target.closest&&e.target.closest(".gg-tree-control");if(!tree||e.target.closest(".gg-context-popup")){return;}'
+      && 'var name="data-gg-key-"+key,element=e.target.closest("["+name+"]")||tree.querySelector(".gg-state-selected["+name+"],.gg-state-selected ["+name+"]");'
+      && 'if(!element){return;}e.preventDefault();e.stopImmediatePropagation();post(element,element.getAttribute(name));},true);'
+      && 'var rows=function(tree){return Array.from(tree.querySelectorAll("[data-node-key]")).filter(function(r){return r.offsetHeight>0;});};'
+      && 'var byKey=function(tree,key){return rows(tree).filter(function(r){return r.getAttribute("data-node-key")===key;})[0];};'
+      && 'var head=function(tree){var h=tree.querySelector("thead,.gg-tree-header");return h?h.offsetHeight:0;};'
+      && 'var offset=function(tree,row){return row.getBoundingClientRect().top-tree.getBoundingClientRect().top-head(tree);};'
+      && 'trees.forEach(function(tree){var top=byKey(tree,tree.getAttribute("data-gg-top-node")),shown=byKey(tree,tree.getAttribute("data-gg-ensure-visible")),'
+      && 'command=Number(tree.getAttribute("data-gg-scroll-command")),page=tree.clientHeight-head(tree),first=rows(tree)[0],line=first?first.offsetHeight:20;'
+      && 'if(top){tree.scrollTop+=offset(tree,top);}if(shown){var y=offset(tree,shown);if(y<0){tree.scrollTop+=y;}else if(y+shown.offsetHeight>page){'
+      && 'tree.scrollTop+=y+shown.offsetHeight-page;}}if(command){tree.scrollTop=[0,tree.scrollTop-line,tree.scrollTop+line,tree.scrollTop-page,'
+      && 'tree.scrollTop+page,0,tree.scrollHeight][command]||0;}});window.addEventListener("submit",function(){trees.forEach(function(tree){'
+      && 'var field=tree.querySelector("input[type=hidden]"),row=rows(tree).filter(function(r){return offset(tree,r)>=-r.offsetHeight/2;})[0];'
+      && 'if(field&&row){field.value=row.getAttribute("data-node-key");}});},true);}());</script></body></html>'.
     REPLACE FIRST OCCURRENCE OF '</body></html>' IN rv_html WITH '<script>(function(){if(!document.querySelector(".gg-alv-tree table[role=\"tree\"]")){return;}var post=function(name,'
                                                                  && 'detail){if(window.__ggDisableTreeTransport){return;}var form=document.querySelector(".gg-page--dynpro form,.gg-page--selection form,'
                                                                  && '.gg-page--list form");if(!form){return;}var add=function(field,value){var input=document["cr"+"eateElement"]("input");input.type="hidden";'
@@ -1163,10 +1406,75 @@ CLASS zcl_gg_workbench_utility IMPLEMENTATION.
                                                                  && 'copy(text).then(function(){d.remove();}).catch(function(){var status=d.querySelector("[role=alert]");if(!status){status=document["cr"+"eateElement"]("'
                                                                  && 'p");status.setAttribute("role","alert");d.appendChild(status);}status.textContent="Clipboard unavailable. Choose another format.";});},true);}());'
                                                                  && '</script></body></html>'.
-    REPLACE FIRST OCCURRENCE OF '</body></html>' IN rv_html WITH '<script>document.addEventListener("click",function(e){var b=e.target.closest&&e.target.closest("[data-gg-row-select]");if(!b){return;}'
+    REPLACE FIRST OCCURRENCE OF '</body></html>' IN rv_html WITH '<script>document.addEventListener("click",function(e){var a=e.target.closest&&e.target.closest("[data-gg-select-all]");if(a){'
+                                                                 && 'var l=Array.from(a.closest("table").querySelectorAll("[data-gg-row-select]")),z=l.some(function(x){return x.getAttribute("aria-pressed")!=="true";});'
+                                                                 && 'l.forEach(function(x){if((x.getAttribute("aria-pressed")==="true")!==z){x.click();}});return;}'
+                                                                 && 'var b=e.target.closest&&e.target.closest("[data-gg-row-select]");if(!b){return;}'
                                                                  && 'var r=b.closest("tr"),i=b.parentNode.querySelector("input[type=hidden]"),selected=b.getAttribute("aria-pressed")!=="true";'
                                                                  && 'b.setAttribute("aria-pressed",String(selected));i.disabled=!selected;r.setAttribute("aria-selected",String(selected));'
                                                                  && 'r.classList.toggle("gg-state-selected",selected);});</script></body></html>'.
+* A grid opens where it was scrolled to and posts that position; a program can
+* have the text of the current cell marked.
+    REPLACE FIRST OCCURRENCE OF '</body></html>' IN rv_html WITH '<script>'
+      && '(function(){var areas=Array.from(document.querySelectorAll(".gg-alv>.gg-alv-grid-area"));if(!areas.length){return;}'
+      && 'var find=function(a){return a.parentNode.querySelector("[data-gg-grid-scroll]");},head=function(a){var h=a.querySelector("thead");return h?h.offsetHeight:0;},'
+      && 'rows=function(a){return Array.from(a.querySelectorAll("tr[data-row-index]"));},cols=function(a){return Array.from(a.querySelectorAll("th[data-fieldname]"));};'
+      && 'areas.forEach(function(a){var f=find(a);if(!f){return;}var p=f.value.split(":"),top=a.getBoundingClientRect(),'
+      && 'r=rows(a).filter(function(x){return x.getAttribute("data-row-index")===p[0];})[0],c=cols(a).filter(function(x){return x.getAttribute("data-fieldname")===p[1];})[0];'
+      && 'if(r){a.scrollTop+=r.getBoundingClientRect().top-top.top-a.clientTop-head(a);}if(c){a.scrollLeft+=c.getBoundingClientRect().left-top.left-a.clientLeft;}'
+      && 'var hit=f.hasAttribute("data-reveal")&&a.querySelector(".gg-state-current");if(hit){var y=hit.getBoundingClientRect(),z=a.getBoundingClientRect();'
+      && 'if(y.top<z.top+head(a)||y.bottom>z.bottom-18){a.scrollTop+=y.top-z.top-head(a)-1;}if(y.left<z.left||y.right>z.right){a.scrollLeft+=y.left-z.left-8;}}'
+      && 'var t=a.querySelector("[data-gg-select-text]");if(t){var i=t.querySelector("input:not([type=hidden])");if(i){i.focus();i.select();}else{'
+      && 'var s=window.getSelection(),g=document["cr"+"eateRange"]();g.selectNodeContents(t);s.removeAllRanges();s.addRange(g);}}});'
+      && 'window.addEventListener("submit",function(){areas.forEach(function(a){var f=find(a);if(!f){return;}var b=a.getBoundingClientRect(),'
+      && 'r=a.scrollTop>0&&rows(a).filter(function(x){return x.getBoundingClientRect().bottom>b.top+a.clientTop+head(a)+2;})[0],'
+      && 'c=a.scrollLeft>0&&cols(a).filter(function(x){return x.getBoundingClientRect().right>b.left+a.clientLeft+2;})[0];'
+      && 'f.value=(r?r.getAttribute("data-row-index"):"0")+":"+(c?c.getAttribute("data-fieldname"):"");});},true);}());</script></body></html>'.
+* Dragging a column header moves the column, key columns among themselves;
+* dragging the edge of a header changes the width, and a double click on it
+* fits the width to the values. The grid gets it with the next request.
+    REPLACE FIRST OCCURRENCE OF '</body></html>' IN rv_html WITH '<script>(function(){var drag=null,skip=false,sel=".gg-alv th[data-gg-column-select]",'
+      && 'mark=function(){document.querySelectorAll(".gg-col-before,.gg-col-after").forEach(function(h){h.classList.remove("gg-col-before","gg-col-after");});},'
+      && 'head=function(e){return e.target.closest?e.target.closest(sel):null;},edge=function(h,e){var r=h.getBoundingClientRect();if(r.right-e.clientX<5){return h;}'
+      && 'var p=h.previousElementSibling;return e.clientX-r.left<4&&p&&p.matches(sel)?p:null;},'
+      && 'cells=function(h){var row=h.parentNode,n=row.cells.length;return Array.from(h.closest("table").rows).filter(function(r){return r.cells.length===n;});},'
+      && 'put=function(h,key,value){var g=h.closest(".gg-alv"),c=g.querySelector("[data-gg-current-cell]");if(!c){return;}var name=c.name.replace(/current$/,key),'
+      && 'i=Array.from(g.querySelectorAll("input[type=hidden]")).find(function(x){return x.name===name;});if(!i){i=c.cloneNode();i.removeAttribute("data-gg-current-cell");'
+      && 'i.name=name;c.after(i);}i.value=value;},'
+      && 'size=function(h,w){var at=h.cellIndex;cells(h).forEach(function(r){var s=r.cells[at].style;s.maxWidth=w?w+"px":"";if(r.cells[at]===h){s.width=s.minWidth=w?w+"px":"";}});};'
+      && 'document.addEventListener("pointermove",function(e){if(!drag){var h=head(e);'
+      && 'if(h){h.classList.toggle("gg-col-edge",!!edge(h,e));}return;}var d=e.clientX-drag.x;'
+      && 'if(drag.size){drag.width=Math.max(16,Math.round(drag.start+d));size(drag.th,drag.width);return;}if(Math.abs(d)>5){drag.moved=true;}if(!drag.moved){return;}mark();'
+      && 'var t=document.elementFromPoint(e.clientX,e.clientY);t=t&&t.closest?t.closest(sel):null;drag.to=null;'
+      && 'if(!t||t===drag.th||'
+      && 't.parentNode!==drag.th.parentNode||t.classList.contains("gg-grid-key")!==drag.th.classList.contains("gg-grid-key")){return;}'
+      && 'var r=t.getBoundingClientRect();drag.to=t;drag.after=e.clientX>r.left+r.width/2;t.classList.add(drag.after?"gg-col-after":"gg-col-before");});'
+      && 'document.addEventListener("pointerdown",function(e){skip=false;var h=head(e);if(!h||e.button!==0||!h.closest(".gg-alv").querySelector("[data-gg-current-cell]")){return;}var s=edge(h,e);'
+      && 'drag={size:!!s,th:s||h,x:e.clientX,start:(s||h).getBoundingClientRect().width};e.preventDefault();});'
+      && 'document.addEventListener("pointerup",function(){var d=drag;drag=null;mark();if(!d){return;}if(d.size){skip=true;if(d.width){put(d.th,"width:"+d.th.getAttribute("data-fieldname"),d.width);}return;}'
+      && 'if(!d.moved){return;}skip=true;if(!d.to){return;}var a=d.th.cellIndex,b=d.to.cellIndex,row=d.th.parentNode;cells(d.th).forEach(function(r){'
+      && 'var x=r.cells[a],y=r.cells[b];if(d.after){y.after(x);}else{y.before(x);}});'
+      && 'put(d.th,"order",Array.from(row.querySelectorAll("th[data-fieldname]")).map(function(h){return h.getAttribute("data-fieldname");}).join(","));});'
+      && 'window.addEventListener("click",function(e){if(skip&&head(e)){e.stopImmediatePropagation();}skip=false;},true);'
+      && 'window.addEventListener("dblclick",function(e){var h=head(e),s=h&&edge(h,e);if(s){'
+      && 'e.stopImmediatePropagation();size(s,0);put(s,"width:"+s.getAttribute("data-fieldname"),0);}},true);}());</script></body></html>'.
+* A click on a column header marks the column (with Ctrl in addition to the
+* others); a click on a cell makes it the current cell.
+    REPLACE FIRST OCCURRENCE OF '</body></html>' IN rv_html WITH '<script>document.addEventListener("click",function(e){'
+                                                                 && 'var c=e.target.closest&&e.target.closest(".gg-alv [data-gg-column-select],.gg-alv-tree [data-gg-column-select],.gg-alv td.gg-grid-cell");'
+                                                                 && 'if(!c){return;}var t=c.closest("table"),g=c.closest(".gg-alv,.gg-alv-tree");'
+                                                                 && 'if(c.tagName==="TH"){var on=!(e.ctrlKey&&c.getAttribute("aria-selected")==="true");'
+                                                                 && 't.querySelectorAll("[data-gg-column-select]").forEach(function(h){var s=h===c?on:(e.ctrlKey&&h.getAttribute("aria-selected")==="true");'
+                                                                 && 'h.setAttribute("aria-selected",String(s));h.querySelector("input[type=hidden]").disabled=!s;'
+                                                                 && 't.querySelectorAll("tbody td").forEach(function(d){if(d.getAttribute("data-fieldname")===h.getAttribute("data-fieldname")){d.classList.toggle('
+                                                                 && '"gg-state-selected",s);}});});return;}var r=c.closest("tr"),i=g.querySelector("[data-gg-current-cell]"),f=c.getAttribute("data-fieldname");'
+                                                                 && 'if(!i||!f||!r.hasAttribute("data-row-index")){return;}i.value=r.getAttribute("data-row-index")+":"+f;'
+                                                                 && 't.querySelectorAll(".gg-state-current").forEach(function(d){d.classList.remove("gg-state-current");});c.classList.add("gg-state-current");'
+                                                                 && 'var m=r.getAttribute("data-gg-row-click");if(m){var k=m==="multiple"&&e.ctrlKey;t.querySelectorAll("tr[data-gg-row-click]").forEach(function(x){'
+                                                                 && 'var w=x.getAttribute("aria-selected")==="true",s=x===r?!(k&&w):k&&w;'
+                                                                 && 'var n=Array.from(g.querySelectorAll("[data-gg-row-mark]")).find(function(q){return q.value===x.getAttribute("data-row-index");});if(n){n.disabled=!s;}'
+                                                                 && 'x.setAttribute("aria-selected",String(s));x.classList.toggle("gg-state-selected",s);});}},true);'
+                                                                 && '</script></body></html>'.
     REPLACE FIRST OCCURRENCE OF '</body></html>' IN rv_html WITH '<script>(function(){document.addEventListener("keydown",function(e){if(!document.querySelector(".gg-page--list")||e.defaultPrevented){return;}var c="",'
                                                                  && 'k=(e.key||"").toLowerCase();if(e.ctrlKey&&k==="f"){c="%SC";}else if(e.ctrlKey&&k==="g"){c="%SC+";}else if(e.ctrlKey&&k==="p"){c="PRI";}'
                                                                  && 'else if(e.key==="F21"||e.shiftKey&&e.key==="F9"){c="P--";}else if(e.key==="F22"||e.shiftKey&&e.key==="F10"){c="P-";}'
@@ -1182,15 +1490,35 @@ CLASS zcl_gg_workbench_utility IMPLEMENTATION.
                                                                  && 'function(e){var t=e.target.closest&&e.target.closest("[data-gg-context-event]");if(t){e.preventDefault();post(t,'
                                                                  && 't.getAttribute("data-gg-context-event"));}});document.addEventListener("keydown",function(e){if(e.key==="F4"){var t=e.target.closest&&e.target.closest'
                                                                  && '("td[data-f4]");var b=t&&t.querySelector(".gg-help-button");if(b){e.preventDefault();b.click();}}});document.addEventListener("click",'
-                                                                 && 'function(e){var b=e.target.closest&&e.target.closest("[data-gg-alv-command]");if(!b){return;}e.preventDefault();'
-                                                                 && 'var c=b.getAttribute("data-gg-alv-command"),table=b.closest(".gg-alv").querySelector("table");if(c==="&PRINT"){window.print();return;}'
+                                                                 && 'function(e){var p=e.target.closest&&e.target.closest(".gg-toolbar-dropdown button,.gg-toolbar-split>button"),'
+                                                                 && 'm=p&&/[|]FUNCTION[|]&PRINT_(BACK|PREV)(_ALL)?$/.exec(p.value);'
+                                                                 && 'if(m){e.preventDefault();var o=p.closest("details");if(o){o.open=false;}'
+                                                                 && 'document.body.classList.toggle("gg-print-all",Boolean(m[2]));window.print();return;}'
+                                                                 && 'var b=e.target.closest&&e.target.closest("[data-gg-alv-command]");if(!b){return;}e.preventDefault();'
+                                                                 && 'var c=b.getAttribute("data-gg-alv-command"),table=(b.closest(".gg-alv")||document.querySelector(".gg-external .gg-alv")).querySelector("table");'
+                                                                 && 'if(c==="&PRINT"){window.print();return;}'
+                                                                 && 'var save=function(text,type,name){var url=URL.createObjectURL(new Blob([text],{type:type})),a=document["cr"+"eateElement"]("a");a.href=url;'
+                                                                 && 'a.download=name;a.click();setTimeout(function(){URL.revokeObjectURL(url);},1000);};'
                                                                  && 'var rows=Array.from(table.rows).map(function(r){return Array.from(r.cells).filter(function(c){return c.hasAttribute("data-fieldname");}'
-                                                                 && ').map(function(c){var i=c.querySelector("input,select");return i?i.value:c.textContent.trim();});});var text;if(c==="&XML"){var esc=function(v){return'
-                                                                 && ' v.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");};text="<table>"+rows.map(function(r){return "<row>'
-                                                                 && '"+r.map(function(c){return "<cell>"+esc(c)+"</cell>";}).join("")+"</row>";}).join("")+"</table>";}else{text=rows.map(function(r){return r.map(function'
-                                                                 && '(c){return String.fromCharCode(34)+c.replace(/"/g,String.fromCharCode(34,34))+String.fromCharCode(34);}).join(",");}).join("\r\n");}'
-                                                                 && 'var url=URL.createObjectURL(new Blob([text],{type:c==="&XML"?"application/xml":"text/csv"})),a=document["cr"+"eateElement"]("a");a.href=url;'
-                                                                 && 'a.download=c==="&XML"?"table.xml":"table.csv";a.click();setTimeout(function(){URL.revokeObjectURL(url);},1000);},true);}());</script></body></html>'.
+                                                                 && ').map(function(c){var i=c.querySelector("input:not([type=hidden]),select");'
+                                                                 && 'return i?i.value:c.textContent.trim();});});var esc=function(v){return'
+                                                                 && ' v.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");};'
+                                                                 && 'if(c==="&XML"){save("<table>"+rows.map(function(r){return "<row>"+r.map(function(c){return "<cell>"+esc(c)+"</cell>";}).join("")+"</row>";}'
+                                                                 && ').join("")+"</table>","application/xml","table.xml");}'
+                                                                 && 'else if(c==="&XXL"){save("<?xml version=\"1.0\"?><?mso-application progid=\"Excel.Sheet\"?>'
+                                                                 && '<Workbook xmlns=\"urn:schemas-microsoft-com:office:spreadsheet\" '
+                                                                 && 'xmlns:ss=\"urn:schemas-microsoft-com:office:spreadsheet\">'
+                                                                 && '<Worksheet ss:Name=\"Sheet1\"><Table>"+rows.map(function(r){return "<Row>"+r.map(function(c){'
+                                                                 && 'return "<Cell><Data ss:Type=\"String\">"+esc(c)+"</Data></Cell>";}).join("")+"</Row>";}).join("")+"</Table></Worksheet></Workbook>",'
+                                                                 && '"application/xml","export.xml");}'
+                                                                 && 'else if(c==="&HTML"){save("<!DOCTYPE html><html><head>'
+                                                                 && '<meta charset=\"utf-8\"></head><body><table border=\"1\">"+rows.map(function(r,i){var t=i?"td":"th";'
+                                                                 && 'return "<tr>"+r.map(function(c){return "<"+t+">"+esc(c)'
+                                                                 && '+"</"+t+">";}).join("")+"</tr>";}).join("")+"</table></bo"+"dy></ht"+"ml>","text/html","export.htm");}'
+                                                                 && 'else{save(rows.map(function(r){return r.map(function'
+                                                                 && '(c){return String.fromCharCode(34)+c.replace(/"/g,String.fromCharCode(34,'
+                                                                 && '34))+String.fromCharCode(34);}).join(",");}).join("\r\n"),"text/csv","table.csv");}'
+                                                                 && '},true);}());</script></body></html>'.
     REPLACE FIRST OCCURRENCE OF '</body></html>' IN rv_html WITH '<script>(function(){var picked=null;var announce=function(text){var n=document.querySelector(".wb-status-feedback");if(n){n.textContent=text;}};'
                                                                  && 'document.addEventListener("keydown",function(e){var t=e.target.closest&&e.target.closest("[data-gg-drag],[data-gg-drop]");if(!t){return;}'
                                                                  && 'if(e.ctrlKey&&e.key===" "&&t.hasAttribute("data-gg-drag")){e.preventDefault();picked=t;announce("Item picked up. Focus a drop target and press Enter;'
@@ -1200,6 +1528,7 @@ CLASS zcl_gg_workbench_utility IMPLEMENTATION.
                                                                  && 'if(!flavor){announce("This target does not accept the item");return;}var f=t.closest("form"),b=document["cr"+"eateElement"]("button");if(!f){return;}'
                                                                  && 'b.type="submit";b.name="gg_control_event";b.value=t.getAttribute("data-gg-drop")+"|"+picked.getAttribute("data-gg-drag")+"|"+flavor;b.hidden=true;'
                                                                  && 'b.formNoValidate=true;f.appendChild(b);picked=null;e.preventDefault();e.stopImmediatePropagation();b.click();}},true);}());</script></body></html>'.
+    REPLACE FIRST OCCURRENCE OF '</body></html>' IN rv_html WITH textedit_script( ) && '</body></html>'.
     IF iv_type = zif_gg_session_types_v1=>message_type_info AND iv_message IS NOT INITIAL.
       DATA(lv_info_dialog) = |<div class="gg-popup-modal" role="alertdialog" aria-modal="true" aria-label="Information" data-info-message><div class="gg-popup-panel gg-value-help-panel"><h2>Information</h2><p>|
                              && |{ zcl_gg_host_html=>escape_text( iv_message ) }</p><button type="button" data-info-close>OK</button></div></div>|.
@@ -1209,6 +1538,88 @@ CLASS zcl_gg_workbench_utility IMPLEMENTATION.
                                                                    && 'function(e){if(!d.isConnected){return;}if(e.key==="Enter"||e.key==="Escape"){e.preventDefault();e.stopImmediatePropagation();close();}'
                                                                    && 'else if(e.key==="Tab"){e.preventDefault();e.stopImmediatePropagation();b.focus();}},true);}());</script></body></html>'.
     ENDIF.
+  ENDMETHOD.
+
+  METHOD textedit_script.
+* The text editor works in the browser, as it does in SAP GUI: its tools, the
+* protected lines and the status bar need no round trip.
+    rv_html = `<script>`
+      && '(function(){'
+      && 'var make=function(n){return document["cr"+"eateElement"](n);};'
+      && 'var post=function(t,v){var f=t.closest("form");if(!f){return;}var b=make("button");b.name="gg_control_event";b.value=v;b.type="submit";b.formNoValidate=true;b.hidden=true;f.appendChild(b);b.click();};'
+      && 'document.querySelectorAll(".gg-textedit-shell").forEach(function(s){'
+      && 'var t=s.querySelector("textarea");if(!t){return;}'
+      && 'var part=function(n){return s.querySelector("[data-text-part="+n+"]");},tool=function(n){return s.querySelector("[data-text-tool="+n+"]");};'
+      && 'var posted=part("selection"),marks=part("marks"),layer=part("layer"),position=part("position"),shown=part("lines"),dialog=part("find"),file=part("file");'
+      && 'var body=t.parentNode,flags=marks.value.split(""),old=t.value,term="",undo=0,redo=0,readonly=t.readOnly||t.disabled;'
+      && 'var field=function(n){return dialog.querySelector("[data-text-find="+n+"]");};'
+      && 'var height=function(){return parseFloat(getComputedStyle(t).lineHeight)||16;};'
+      && 'var place=function(o){var h=t.value.slice(0,o).split("\n");return {line:h.length,pos:h[h.length-1].length+1};};'
+      && 'var offset=function(line,pos){var l=t.value.split("\n"),o=0;for(var i=0;i<line-1&&i<l.length;i++){o+=l[i].length+1;}return Math.min(o+pos-1,t.value.length);};'
+      && 'var locked=function(from,to){var a=place(from).line,b=place(to);if(to>from&&b.pos===1){b.line--;}for(var i=a;i<=b.line;i++){if((flags[i-1]||0)&1){return true;}}return false;};'
+      && 'var enable=function(n,on){var b=tool(n);if(b){b.disabled=!on;}};'
+      && 'var colored=function(){return body.classList.contains("gg-textedit-colored");};'
+      && 'var paint=function(){if(!colored()){return;}var c=t.getAttribute("data-comments");layer.textContent="";'
+      && 't.value.split("\n").forEach(function(text,i){var row=make("div"),f=flags[i]||0;row.textContent=text||"\u200b";'
+      && 'if(f&2||c&&text.slice(0,c.length)===c){row.className="gg-textedit-highlight";}if(f&4){row.className+=" gg-textedit-breakpoint";}layer.appendChild(row);});'
+      && 'layer.style.width=t.clientWidth+"px";layer.scrollTop=t.scrollTop;layer.scrollLeft=t.scrollLeft;};'
+      && 'var update=function(){var a=place(t.selectionStart),b=place(t.selectionEnd),count=t.value.split("\n").length,h=height(),any=t.selectionStart!==t.selectionEnd;'
+      && 'var first=Math.min(count,Math.floor(t.scrollTop/h+0.5)+1),last=Math.max(first,Math.min(count,Math.floor((t.scrollTop+t.clientHeight-8)/h)));'
+      && 'posted.value=[a.line,a.pos,b.line,b.pos,first,last].join(",");marks.value=flags.join("");'
+      && 'if(position){position.textContent="Li "+a.line+", Co "+a.pos+(any?" - Li "+b.line+", Co "+b.pos:"");shown.textContent="Ln "+first+" - Ln "+last+" of "+count+" lines";}'
+      && 'var free=!readonly&&!locked(t.selectionStart,t.selectionEnd);'
+      && 'enable("cut",any&&free);enable("copy",any);enable("paste",free);enable("undo",undo>0);enable("redo",redo>0);enable("find",t.value!=="");enable("next",term!=="");'
+      && 'enable("load",!readonly&&!flags.some(function(f){return f&1;}));enable("save",true);};'
+      && 'var reveal=function(){var h=height(),top=(place(t.selectionStart).line-1)*h;if(top<t.scrollTop||top+h>t.scrollTop+t.clientHeight){t.scrollTop=Math.max(0,top-t.clientHeight/3);}};'
+      && 'var insert=function(text){if(readonly||locked(t.selectionStart,t.selectionEnd)){return false;}t.focus();if(!document.execCommand(text===""?"delete":"insertText",false,text)){t.setRangeText(text,t.sele'
+      && 'ctionStart,t.selectionEnd,"end");'
+      && 't.dispatchEvent(new Event("input",{bubbles:true}));}return true;};'
+      && 'var search=function(from){var v=field("term").value||term;if(!v){return null;}term=v;var p=v.replace(/[.*+?^${}()|[\]\\]/g,"\\$&");if(field("word").checked){p="(?<![A-Za-z0-9_])"+p+"(?![A-Za-z0-9_])";'
+      && '}'
+      && 'var r=new RegExp(p,field("case").checked?"g":"gi");r.lastIndex=from;return r.exec(t.value);};'
+      && 'var next=function(from){var m=search(from);field("message").textContent=m?"":"The text was not found";if(m){t.setSelectionRange(m.index,m.index+m[0].length);reveal();}update();return m;};'
+      && 'var ask=function(){var chosen=t.value.slice(t.selectionStart,t.selectionEnd);dialog.hidden=false;field("message").textContent="";'
+      && 'if(chosen&&chosen.indexOf("\n")<0){field("term").value=chosen;}field("term").focus();field("term").select();};'
+      && 'var close=function(){dialog.hidden=true;t.focus();};'
+      && 'var download=function(name){var u=URL.createObjectURL(new Blob([t.value.replace(/\n/g,"\r\n")],{type:"text/plain"})),a=make("a");a.href=u;a.download=name;a.click();setTimeout(function(){URL.revokeObje'
+      && 'ctURL(u);},1000);};'
+      && 'var run={cut:function(){t.focus();document.execCommand("cut");},copy:function(){t.focus();document.execCommand("copy");},'
+      && 'paste:function(){t.focus();navigator.clipboard.readText().then(function(x){insert(x.replace(/\r\n/g,"\n"));},function(){});},'
+      && 'undo:function(){t.focus();document.execCommand("undo");},redo:function(){t.focus();document.execCommand("redo");},'
+      && 'find:ask,next:function(){if(!next(t.selectionEnd)){ask();field("message").textContent="The text was not found";}else{t.focus();}},'
+      && 'load:function(){file.value="";file.click();},save:function(){download("text.txt");}};'
+      && 'var act={next:function(){next(t.selectionEnd);},cancel:close,'
+      && 'replace:function(){var m=search(t.selectionStart);if(m&&m.index===t.selectionStart&&m[0].length===t.selectionEnd-t.selectionStart){insert(field("with").value);}next(t.selectionEnd);},'
+      && 'all:function(){var n=0,m=search(0);while(m){t.setSelectionRange(m.index,m.index+m[0].length);var end=m.index+m[0].length;if(insert(field("with").value)){n++;end=t.selectionEnd;}m=search(end);}'
+      && 'field("message").textContent=n+" replaced";update();}};'
+      && 's.addEventListener("click",function(e){var b=e.target.closest("[data-text-tool],[data-text-action]");if(!b){return;}e.preventDefault();var n=b.getAttribute("data-text-tool");if(n){run[n]();}else{act[b'
+      && '.getAttribute("data-text-action")]();if(!dialog.hidden){b.focus();}}update();});'
+      && 's.addEventListener("mousedown",function(e){if(e.target.closest("[data-text-tool]")){e.preventDefault();}});'
+      && 'if(file){file.addEventListener("change",function(){var r=new FileReader();r.onload=function(){t.setSelectionRange(0,t.value.length);insert(String(r.result).replace(/\r\n/g,"\n"));t.setSelectionRange(0'
+      && ',0);update();};if(file.files[0]){r.readAsText(file.files[0]);}});}'
+      && 'window.addEventListener("keydown",function(e){if(e.target===t&&(e.key==="F1"||e.key==="F4")&&!e.altKey&&!e.ctrlKey){var v=t.getAttribute("data-gg-key-"+e.key.slice(1));if(v){e.preventDefault();e.stopI'
+      && 'mmediatePropagation();post(t,v);}}'
+      && 'else if(dialog.contains(e.target)&&(e.key==="Enter"&&e.target.type==="text"||e.key==="Escape")){e.preventDefault();e.stopImmediatePropagation();if(e.key==="Enter"){act.next();}else{close();}}},true);'
+      && 't.addEventListener("beforeinput",function(e){if(/^history/.test(e.inputType)){return;}var a=t.selectionStart,b=t.selectionEnd;'
+      && 'if(a===b&&/Backward$/.test(e.inputType)){a=Math.max(0,a-1);}else if(a===b&&/Forward$/.test(e.inputType)){b=Math.min(t.value.length,b+1);if(place(b).pos===1){b=Math.min(t.value.length,b+1);}}'
+      && 'if(locked(a,b)){e.preventDefault();}});'.
+    rv_html = rv_html
+      && 't.addEventListener("input",function(e){if(e.inputType==="historyUndo"){undo=Math.max(0,undo-1);redo++;}else if(e.inputType==="historyRedo"){redo=Math.max(0,redo-1);undo++;}else{undo++;redo=0;}'
+      && 'var a=old.split("\n"),b=t.value.split("\n"),p=0,q=0;while(p<a.length&&p<b.length&&a[p]===b[p]){p++;}while(q<a.length-p&&q<b.length-p&&a[a.length-1-q]===b[b.length-1-q]){q++;}'
+      && 'var changed=flags.slice(p,a.length-q),fresh=[];for(var i=p;i<b.length-q;i++){fresh.push(changed[i-p]||"0");}flags=flags.slice(0,p).concat(fresh,flags.slice(a.length-q));old=t.value;paint();update();})'
+      && ';'
+      && 't.addEventListener("keydown",function(e){var c=e.ctrlKey||e.metaKey,k=e.key.toLowerCase();'
+      && 'if(c&&k==="f"){e.preventDefault();ask();}else if(c&&k==="g"){e.preventDefault();run.next();}'
+      && 'else if(e.key==="Enter"&&!c&&t.hasAttribute("data-auto-indent")&&!readonly){var a=place(t.selectionStart),line=t.value.split("\n")[a.line-1].slice(0,a.pos-1);e.preventDefault();insert("\n"+/^ */.exec('
+      && 'line)[0]);}});'
+      && 't.addEventListener("scroll",function(){layer.scrollTop=t.scrollTop;layer.scrollLeft=t.scrollLeft;update();});'
+      && '["select","keyup","mouseup","focus"].forEach(function(n){t.addEventListener(n,update);});'
+      && 'document.addEventListener("selectionchange",function(){if(document.activeElement===t){update();}});'
+      && 'var start=t.getAttribute("data-selection").split(",").map(Number);t.setSelectionRange(offset(start[0],start[1]),offset(start[2],start[3]));'
+      && 't.scrollTop=(Number(t.getAttribute("data-first-line"))-1)*height();if(t.hasAttribute("data-reveal")){reveal();}'
+      && 'paint();update();new ResizeObserver(function(){paint();update();}).observe(t);if(t.hasAttribute("data-save-as")){download(t.getAttribute("data-save-as"));}'
+      && '});}());'
+      && `</script>`.
   ENDMETHOD.
 
 ENDCLASS.

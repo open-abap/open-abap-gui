@@ -12,6 +12,7 @@ const ADAPTERS = new Map([
   ["LVC_FIELDCATALOG_MERGE", { family: "classic-alv", method: "alv_fieldcatalog_merge" }],
   ["REUSE_ALV_FIELDCATALOG_MERGE", { family: "classic-alv", method: "alv_fieldcatalog_merge" }],
   ["REUSE_ALV_GRID_DISPLAY", { family: "classic-alv", method: "alv_display" }],
+  ["REUSE_ALV_GRID_DISPLAY_LVC", { family: "classic-alv", method: "alv_display" }],
   ["REUSE_ALV_LIST_DISPLAY", { family: "classic-alv", method: "alv_display" }],
   ["REUSE_ALV_HIERSEQ_LIST_DISPLAY", { family: "classic-alv", method: "alv_display_hierseq" }],
   ["REUSE_ALV_BLOCK_LIST_INIT", { family: "classic-alv", method: "alv_block_init" }],
@@ -20,6 +21,11 @@ const ADAPTERS = new Map([
   ["REUSE_ALV_POPUP_TO_SELECT", { family: "classic-alv", method: "alv_popup_to_select" }],
   ["REUSE_ALV_EVENTS_GET", { family: "classic-alv", method: "alv_events_get" }],
   ["REUSE_ALV_VARIANT_F4", { family: "classic-alv", method: "alv_variant_f4" }],
+  ["LVC_VARIANT_F4", { family: "classic-alv", method: "alv_variant_f4" }],
+  ["REUSE_ALV_VARIANT_DEFAULT_GET", { family: "classic-alv", method: "alv_variant_default_get" }],
+  ["LVC_VARIANT_DEFAULT_GET", { family: "classic-alv", method: "alv_variant_default_get" }],
+  ["REUSE_ALV_VARIANT_EXISTENCE", { family: "classic-alv", method: "alv_variant_existence" }],
+  ["LVC_VARIANT_EXISTENCE_CHECK", { family: "classic-alv", method: "alv_variant_existence" }],
   ["REUSE_ALV_COMMENTARY_WRITE", { family: "classic-alv", method: "alv_commentary_write" }],
   ["SELECT_OPTIONS_RESTRICT", { family: "dynamic-selection", method: "select_options_restrict" }],
   ["FREE_SELECTIONS_INIT", { family: "dynamic-selection", method: "free_selections_init" }],
@@ -68,7 +74,8 @@ function field(name: string, value: string | undefined, outputName = name): stri
 }
 
 function request(fields: (string | undefined)[]): string {
-  return `VALUE #( ${fields.filter(Boolean).join(" ")} )`;
+  const given = fields.filter(Boolean);
+  return given.length === 0 ? "VALUE #( )" : `VALUE #( ${given.join(" ")} )`;
 }
 
 function call(method: string, args = ""): string {
@@ -102,13 +109,16 @@ function requestFields(raw: string, mapping: Record<string, string | undefined>)
 function lowerPopup(raw: string, name: string): string {
   if (name === "POPUP_TO_CONFIRM") {
     const target = functionParameter(raw, "answer");
+    // The popup has a Cancel button unless the program takes it away.
+    const withCancel = functionParameter(raw, "display_cancel_button") === undefined;
     const args = requestFields(raw, {
       titlebar: "titlebar", text_question: "text_question", text_button_1: "text_button_1",
       icon_button_1: "icon_button_1", text_button_2: "text_button_2", icon_button_2: "icon_button_2",
       default_button: "default_button", display_cancel_button: "display_cancel_button",
       start_column: "start_column", start_row: "start_row",
     });
-    return `${returningCall(target, "popup_to_confirm", args)}\n`;
+    const request = withCancel ? args.replace(/\)$/, "display_cancel_button = abap_true )") : args;
+    return `${returningCall(target, "popup_to_confirm", request)}\n`;
   }
   if (name === "POPUP_TO_INFORM") {
     return call("popup_to_inform", `is_request = ${requestFields(raw, {
@@ -147,7 +157,7 @@ function lowerF4(raw: string): string {
   })} CHANGING ct_value_tab = ${functionParameter(raw, "value_tab") ?? "VALUE #( )"}${returnTab ? ` ct_return_tab = ${returnTab}` : ""}`);
 }
 
-function lowerAlv(raw: string, name: string): string {
+function lowerAlv(raw: string, name: string, callbackOwner?: string): string {
   if (name === "LVC_FIELDCATALOG_MERGE" || name === "REUSE_ALV_FIELDCATALOG_MERGE") {
     const fieldcat = functionParameter(raw, "ct_fieldcat");
     return call("alv_fieldcatalog_merge", `EXPORTING is_request = ${requestFields(raw, {
@@ -166,15 +176,21 @@ function lowerAlv(raw: string, name: string): string {
     const events = functionParameter(raw, "et_events");
     return call("alv_events_get", `EXPORTING is_request = ${requestFields(raw, { list_type: "i_list_type" })}${events ? ` CHANGING ct_events = ${events}` : ""}`);
   }
-  if (name === "REUSE_ALV_VARIANT_F4") {
-    const variant = functionParameter(raw, "es_variant");
-    const exit = functionParameter(raw, "e_exit");
-    const report = variant ? `${variant}-report` : undefined;
-    return call("alv_variant_f4", `EXPORTING is_request = ${request([field("report", report)])}${variant || exit ? " CHANGING" : ""}${variant ? ` cs_variant = ${variant}` : ""}${exit ? ` cv_exit = ${exit}` : ""}`);
+  const variantMethod = name.includes("_VARIANT_") ? ADAPTERS.get(name)?.method : undefined;
+  if (variantMethod) {
+    const exporting = [
+      field("is_variant", functionParameter(raw, "is_variant")),
+      field("iv_not_found", functionParameter(raw, "not_found")),
+    ].filter(Boolean).join(" ");
+    const changing = [
+      field("cs_variant", functionParameter(raw, "es_variant") ?? functionParameter(raw, "cs_variant")),
+      field("cv_exit", functionParameter(raw, "e_exit")),
+    ].filter(Boolean).join(" ");
+    return call(variantMethod, `${exporting ? `EXPORTING ${exporting}` : ""}${exporting && changing ? " " : ""}${changing ? `CHANGING ${changing}` : ""}`);
   }
   if (name === "REUSE_ALV_COMMENTARY_WRITE") {
     const commentary = functionParameter(raw, "it_list_commentary");
-    return call("alv_commentary_write", commentary ? `CHANGING ct_list_commentary = ${commentary}` : "");
+    return call("alv_commentary_write", commentary ? `it_list_commentary = ${commentary}` : "");
   }
   if (name === "REUSE_ALV_POPUP_TO_SELECT") {
     const table = functionParameter(raw, "t_outtab");
@@ -193,11 +209,14 @@ function lowerAlv(raw: string, name: string): string {
     })} CHANGING ct_header = ${header ?? "VALUE #( )"} ct_item = ${item ?? "VALUE #( )"}`);
   }
   const table = functionParameter(raw, "t_outtab");
+  const optional = ["is_layout", "it_fieldcat", "it_sort", "is_layout_lvc", "it_fieldcat_lvc", "it_sort_lvc", "it_excluding", "is_variant", "it_events"]
+    .map((parameter) => field(parameter, functionParameter(raw, parameter))).filter(Boolean).join(" ");
   return call("alv_display", `EXPORTING is_request = ${requestFields(raw, {
     callback_program: "i_callback_program", callback_pf_status_set: "i_callback_pf_status_set",
     callback_user_command: "i_callback_user_command", callback_top_of_page: "i_callback_top_of_page",
-    grid_title: "i_grid_title", title: "i_save",
-  })}${table ? ` CHANGING ct_outtab = ${table}` : ""}`);
+    callback_html_top: "i_callback_html_top_of_page", callback_html_end: "i_callback_html_end_of_list",
+    grid_title: "i_grid_title", save: "i_save",
+  })}${optional ? ` ${optional}` : ""}${callbackOwner ? ` io_callback = ${callbackOwner} io_session = io_session` : ""}${table ? ` CHANGING ct_outtab = ${table}` : ""}`);
 }
 
 function lowerDynamicSelection(raw: string, name: string): string {
@@ -237,14 +256,15 @@ function lowerFrontend(raw: string, name: string): string {
   ], functionParameter(raw, "url") ?? "DATA(lv_ggconv_fm_result)");
 }
 
-export function lowerCompatibilityFunction(raw: string): string | undefined {
+// callbackOwner is the object with the FORMs a REUSE_ALV_* list calls.
+export function lowerCompatibilityFunction(raw: string, callbackOwner?: string): string | undefined {
   const name = functionModuleName(raw);
   const adapter = name ? ADAPTERS.get(name) : undefined;
   if (!adapter || !name) return undefined;
   if (adapter.family === "popup" || adapter.family === "f4") return adapter.family === "f4"
     ? lowerF4(raw)
     : lowerPopup(raw, name);
-  if (adapter.family === "classic-alv") return lowerAlv(raw, name);
+  if (adapter.family === "classic-alv") return lowerAlv(raw, name, callbackOwner);
   if (adapter.family === "dynamic-selection") return name === "VRM_SET_VALUES"
     ? parameterCall("set_selection_list_values", [
       ["iv_id", stringArgument(functionParameter(raw, "id"))],

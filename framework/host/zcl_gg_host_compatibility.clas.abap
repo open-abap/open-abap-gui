@@ -16,6 +16,22 @@ CLASS zcl_gg_host_compatibility DEFINITION PUBLIC FINAL CREATE PUBLIC.
     TYPES ty_parameters TYPE STANDARD TABLE OF ty_parameter WITH DEFAULT KEY.
 
     CLASS-METHODS clear_selection_list_values.
+
+    "! The popups of the report step that follows ask the user; the ones of
+    "! it_answers were answered before the step was run again.
+    CLASS-METHODS begin_step
+      IMPORTING
+        it_answers TYPE zif_gg_compatibility_v1=>ty_popup_answers.
+    CLASS-METHODS end_step.
+    METHODS constructor.
+
+    "! The text of REUSE_ALV_COMMENTARY_WRITE since the last call.
+    METHODS take_commentary
+      RETURNING VALUE(rt_commentary) TYPE slis_t_listheader.
+
+    CLASS-METHODS restore_selection_list_values
+      IMPORTING
+        it_lists TYPE ty_selection_lists.
     CLASS-METHODS clear_parameters.
     CLASS-METHODS get_selection_list_values
       RETURNING VALUE(rt_lists) TYPE ty_selection_lists.
@@ -49,7 +65,12 @@ CLASS zcl_gg_host_compatibility DEFINITION PUBLIC FINAL CREATE PUBLIC.
     CLASS-METHODS set_current
       IMPORTING io_current TYPE REF TO zcl_gg_host_compatibility OPTIONAL.
 
-    "! A FILE_OPEN or FILE_SAVE dialog; the chosen file name, empty on cancel.
+    "! The files a program keeps on the frontend.
+    METHODS files
+      RETURNING VALUE(ro_files) TYPE REF TO zcl_gg_host_files.
+
+    "! A FILE_OPEN, FILE_SAVE or DIRECTORY dialog; the chosen name, empty on
+    "! cancel.
     METHODS file_dialog
       IMPORTING iv_kind            TYPE string
                 iv_title           TYPE string OPTIONAL
@@ -76,6 +97,9 @@ CLASS zcl_gg_host_compatibility DEFINITION PUBLIC FINAL CREATE PUBLIC.
       RETURNING VALUE(rt_downloads) TYPE ty_downloads.
 
   PRIVATE SECTION.
+    DATA mt_commentary TYPE slis_t_listheader.
+    CLASS-DATA gv_step_asks TYPE abap_bool.
+    CLASS-DATA gt_step_answers TYPE zif_gg_compatibility_v1=>ty_popup_answers.
     CLASS-DATA go_current TYPE REF TO zcl_gg_host_compatibility.
     DATA mt_downloads TYPE ty_downloads.
     CLASS-DATA mt_selection_lists TYPE ty_selection_lists.
@@ -90,8 +114,19 @@ CLASS zcl_gg_host_compatibility DEFINITION PUBLIC FINAL CREATE PUBLIC.
     DATA mv_popup_action TYPE string.
     DATA mv_popup_interactive TYPE abap_bool.
     DATA mt_popup_input TYPE zif_gg_dynpro_types_v1=>ty_values.
+    DATA mt_popup_answers TYPE zif_gg_compatibility_v1=>ty_popup_answers.
+
+    METHODS next_popup_answer.
+
     DATA ms_popup TYPE zif_gg_compatibility_v1=>ty_popup.
     DATA mt_value_help_values TYPE zif_gg_dynpro_types_v1=>ty_values.
+
+    CLASS-METHODS variant_of_layout
+      IMPORTING
+        is_layout    TYPE cl_alv_variant=>ty_layout
+        iv_not_found TYPE i
+      CHANGING
+        cs_variant   TYPE disvariant.
     DATA mt_classic_blocks TYPE STANDARD TABLE OF string WITH DEFAULT KEY.
 
     METHODS append_parameter
@@ -132,6 +167,12 @@ CLASS zcl_gg_host_compatibility DEFINITION PUBLIC FINAL CREATE PUBLIC.
     METHODS capture_popup_fields
       IMPORTING it_fields TYPE STANDARD TABLE.
 
+    METHODS fieldcatalog_by_type
+      IMPORTING
+        it_outtab          TYPE STANDARD TABLE
+      RETURNING
+        VALUE(rt_fieldcat) TYPE lvc_t_fcat.
+
     METHODS render_classic_table
       IMPORTING
         is_request TYPE zif_gg_compatibility_v1=>ty_alv_request
@@ -158,6 +199,7 @@ CLASS zcl_gg_host_compatibility IMPLEMENTATION.
       sy-subrc = 0.
       RETURN.
     ENDIF.
+    next_popup_answer( ).
     SPLIT mv_popup_action AT ':' INTO lv_action lv_answer.
     IF lv_action = 'CONFIRM'.
       rv_answer = lv_answer.
@@ -169,10 +211,18 @@ CLASS zcl_gg_host_compatibility IMPLEMENTATION.
       title        = is_request-titlebar
       text_lines   = VALUE #( ( is_request-text_question ) )
       buttons      = VALUE #(
-        ( value = '1' text = COND string( WHEN is_request-text_button_1 IS INITIAL THEN 'OK' ELSE is_request-text_button_1 ) )
-        ( value = '2' text = COND string( WHEN is_request-text_button_2 IS INITIAL THEN 'Cancel' ELSE is_request-text_button_2 ) ) )
+        ( value      = '1'
+          text       = COND string( WHEN is_request-text_button_1 IS INITIAL THEN 'Yes' ELSE is_request-text_button_1 )
+          is_default = xsdbool( is_request-default_button <> '2' ) )
+        ( value      = '2'
+          text       = COND string( WHEN is_request-text_button_2 IS INITIAL THEN 'No' ELSE is_request-text_button_2 )
+          is_default = xsdbool( is_request-default_button = '2' ) ) )
       start_column = is_request-start_column
       start_row    = is_request-start_row ).
+    IF is_request-display_cancel_button = abap_true.
+      APPEND VALUE #( value = 'A'
+                      text  = 'Cancel' ) TO ms_popup-buttons.
+    ENDIF.
     RAISE EXCEPTION TYPE zcx_gg_control_flow EXPORTING
       iv_kind      = zcx_gg_control_flow=>kind_popup
       iv_operation = 'POPUP TO CONFIRM'.
@@ -185,6 +235,7 @@ CLASS zcl_gg_host_compatibility IMPLEMENTATION.
     IF mv_popup_interactive = abap_false.
       RETURN.
     ENDIF.
+    next_popup_answer( ).
     SPLIT mv_popup_action AT ':' INTO lv_action lv_disposition.
     IF lv_action = 'INFORM'.
       RETURN.
@@ -208,6 +259,7 @@ CLASS zcl_gg_host_compatibility IMPLEMENTATION.
     IF mv_popup_interactive = abap_false.
       RETURN.
     ENDIF.
+    next_popup_answer( ).
     SPLIT mv_popup_action AT ':' INTO lv_action lv_disposition.
     IF lv_action = 'VALUE'.
 * Cancel is no exception: the function module returns A.
@@ -240,7 +292,7 @@ CLASS zcl_gg_host_compatibility IMPLEMENTATION.
     capture_popup_fields( it_fields = ct_fields ).
     ms_popup-kind = 'VALUES'.
     ms_popup-title = is_request-title.
-    ms_popup-buttons = VALUE #( ( value = 'APPLY' text = 'Apply' ) ( value = 'CANCEL' text = 'Cancel' ) ).
+    ms_popup-buttons = VALUE #( ( value = 'APPLY' text = 'Continue' ) ( value = 'CANCEL' text = 'Cancel' ) ).
     ms_popup-start_column = is_request-start_column.
     ms_popup-start_row = is_request-start_row.
     RAISE EXCEPTION TYPE zcx_gg_control_flow EXPORTING
@@ -256,6 +308,7 @@ CLASS zcl_gg_host_compatibility IMPLEMENTATION.
     IF mv_popup_interactive = abap_false.
       RETURN.
     ENDIF.
+    next_popup_answer( ).
     SPLIT mv_popup_action AT ':' INTO lv_action lv_choice.
     IF lv_action = 'TABLE'.
 * Cancel raises BREAK_OFF, the function module's first exception.
@@ -296,6 +349,7 @@ CLASS zcl_gg_host_compatibility IMPLEMENTATION.
       ENDIF.
       RETURN.
     ENDIF.
+    next_popup_answer( ).
     SPLIT mv_popup_action AT ':' INTO lv_action lv_month.
     IF lv_action = 'MONTH'.
       IF lv_month = 'CANCEL'.
@@ -350,7 +404,7 @@ CLASS zcl_gg_host_compatibility IMPLEMENTATION.
           IF sy-subrc <> 0.
             EXIT.
           ENDIF.
-          lv_text = condense( |{ lv_text } { condense( CONV string( <lv_component> ) ) }| ).
+          lv_text = COND #( WHEN sy-index > 1 THEN |{ lv_text }\t| ) && condense( CONV string( <lv_component> ) ).
         ENDDO.
       ELSE.
         lv_value = <lv_value>.
@@ -368,9 +422,24 @@ CLASS zcl_gg_host_compatibility IMPLEMENTATION.
 
   METHOD zif_gg_compatibility_v1~set_popup_request.
     mv_popup_interactive = abap_true.
-    mv_popup_action = iv_action.
+    mt_popup_answers = it_earlier.
+    IF iv_action IS NOT INITIAL.
+      APPEND VALUE #( action = iv_action
+                      values = it_values ) TO mt_popup_answers.
+    ENDIF.
     mt_popup_input = it_values.
     go_current = me.
+  ENDMETHOD.
+
+  METHOD next_popup_answer.
+* Each popup of the step takes the next answer; the one after the last asks.
+    CLEAR mv_popup_action.
+    READ TABLE mt_popup_answers INTO DATA(ls_answer) INDEX 1.
+    IF sy-subrc = 0.
+      mv_popup_action = ls_answer-action.
+      mt_popup_input = ls_answer-values.
+      DELETE mt_popup_answers INDEX 1.
+    ENDIF.
   ENDMETHOD.
 
   METHOD current.
@@ -381,6 +450,10 @@ CLASS zcl_gg_host_compatibility IMPLEMENTATION.
     go_current = io_current.
   ENDMETHOD.
 
+  METHOD files.
+    ro_files = zcl_gg_host_files=>of_shell( zcl_gg_host_windows=>shell( ) ).
+  ENDMETHOD.
+
   METHOD file_dialog.
     DATA lv_action TYPE string.
     DATA lv_disposition TYPE string.
@@ -388,6 +461,7 @@ CLASS zcl_gg_host_compatibility IMPLEMENTATION.
     IF mv_popup_interactive = abap_false.
       RETURN.
     ENDIF.
+    next_popup_answer( ).
     SPLIT mv_popup_action AT ':' INTO lv_action lv_disposition.
     IF lv_action = iv_kind.
       IF lv_disposition = 'OK'.
@@ -399,8 +473,11 @@ CLASS zcl_gg_host_compatibility IMPLEMENTATION.
     ms_popup = VALUE #(
       kind    = iv_kind
       title   = iv_title
-      fields  = VALUE #( ( name = 'FILENAME' text = 'File name' value = iv_default_name ) )
-      buttons = VALUE #( ( value = 'OK' text = COND string( WHEN iv_kind = 'FILE_SAVE' THEN 'Save' ELSE 'Open' ) )
+      fields  = VALUE #( ( name  = 'FILENAME'
+                           text  = COND #( WHEN iv_kind = 'DIRECTORY' THEN 'Folder' ELSE 'File name' )
+                           value = iv_default_name ) )
+      buttons = VALUE #( ( value = 'OK'
+                           text  = SWITCH #( iv_kind WHEN 'FILE_SAVE' THEN 'Save' WHEN 'DIRECTORY' THEN 'OK' ELSE 'Open' ) )
                          ( value = 'CANCEL' text = 'Cancel' ) ) ).
     RAISE EXCEPTION TYPE zcx_gg_control_flow EXPORTING
       iv_kind      = zcx_gg_control_flow=>kind_popup
@@ -419,6 +496,10 @@ CLASS zcl_gg_host_compatibility IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD add_download.
+* A file that is written and then opened reaches the browser once.
+    IF line_exists( mt_downloads[ filename = iv_filename content = iv_content clipboard = iv_clipboard ] ).
+      RETURN.
+    ENDIF.
     APPEND VALUE #( filename = iv_filename content = iv_content clipboard = iv_clipboard ) TO mt_downloads.
   ENDMETHOD.
 
@@ -430,6 +511,7 @@ CLASS zcl_gg_host_compatibility IMPLEMENTATION.
     IF mv_popup_interactive = abap_false.
       RETURN.
     ENDIF.
+    next_popup_answer( ).
     CASE mv_popup_action.
       WHEN 'CLIPBOARD:OK'.
         rv_text = VALUE #( mt_popup_input[ name = 'CONTENT' ]-value OPTIONAL ).
@@ -452,11 +534,14 @@ CLASS zcl_gg_host_compatibility IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD zif_gg_compatibility_v1~get_value_help_values.
-    rt_values = mt_value_help_values.
+    rt_values = COND #( WHEN mt_value_help_values IS INITIAL
+                        THEN zcl_gg_gui_runtime=>get_help_values( )
+                        ELSE mt_value_help_values ).
   ENDMETHOD.
 
   METHOD zif_gg_compatibility_v1~clear_value_help_values.
     CLEAR mt_value_help_values.
+    zcl_gg_gui_runtime=>offer_help_values( VALUE #( ) ).
   ENDMETHOD.
 
   METHOD zif_gg_compatibility_v1~set_selection_list_values.
@@ -475,6 +560,10 @@ CLASS zcl_gg_host_compatibility IMPLEMENTATION.
 
   METHOD clear_selection_list_values.
     CLEAR mt_selection_lists.
+  ENDMETHOD.
+
+  METHOD restore_selection_list_values.
+    mt_selection_lists = it_lists.
   ENDMETHOD.
 
   METHOD clear_parameters.
@@ -542,30 +631,60 @@ CLASS zcl_gg_host_compatibility IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD zif_gg_compatibility_v1~alv_display.
-    DATA lv_html TYPE string.
-    DATA lt_empty TYPE string_table.
-    IF ct_outtab IS SUPPLIED.
-      render_classic_table(
-        EXPORTING
-          is_request = is_request
-        IMPORTING
-          ev_html    = lv_html
-        CHANGING
-          ct_outtab  = ct_outtab ).
-    ELSE.
-      render_classic_table(
-        EXPORTING
-          is_request = is_request
-        IMPORTING
-          ev_html    = lv_html
-        CHANGING
-          ct_outtab  = lt_empty ).
+    IF ct_outtab IS NOT SUPPLIED.
+      sy-subrc = 0.
+      RETURN.
     ENDIF.
-    zcl_gg_gui_runtime=>set_external_html(
-      |<section class="gg-classic-alv" aria-label="Classic ALV" data-list-type="{ is_request-list_type }"><header><h2>|
-      && |{ zcl_gg_gui_runtime=>escape_html( COND string( WHEN is_request-grid_title IS INITIAL THEN is_request-title ELSE is_request-grid_title ) ) }</h2><p>Classic function-module ALV routed through the semantic |
-      && |renderer; callbacks remain server-owned.</p></header>{ lv_html }</section>| ).
+    DATA(lt_fieldcat) = COND lvc_t_fcat( WHEN it_fieldcat IS NOT INITIAL
+                                         THEN zcl_gg_host_classic_alv=>fieldcatalog( it_fieldcat )
+                                         ELSE it_fieldcat_lvc ).
+    IF lt_fieldcat IS INITIAL.
+      lt_fieldcat = fieldcatalog_by_type( ct_outtab ).
+    ENDIF.
+    DATA(ls_layout) = is_layout_lvc.
+    IF is_layout_lvc IS INITIAL.
+      ls_layout = zcl_gg_host_classic_alv=>layout( is_layout = is_layout
+                                                   iv_title  = is_request-grid_title ).
+    ENDIF.
+    DATA(lt_sort) = COND lvc_t_sort( WHEN it_sort IS NOT INITIAL
+                                     THEN zcl_gg_host_classic_alv=>sort_criteria( it_sort )
+                                     ELSE it_sort_lvc ).
+    zcl_gg_host_classic_alv=>display(
+      EXPORTING
+        is_request   = is_request
+        is_variant   = is_variant
+        it_excluding = it_excluding
+        it_events    = it_events
+        iv_f2code    = is_layout-f2code
+        io_callback  = io_callback
+        io_session   = io_session
+      CHANGING
+        cs_layout    = ls_layout
+        ct_fieldcat  = lt_fieldcat
+        ct_sort      = lt_sort
+        ct_outtab    = ct_outtab ).
     sy-subrc = 0.
+  ENDMETHOD.
+
+  METHOD fieldcatalog_by_type.
+* Without a field catalog the columns are those of the output table.
+    DATA lo_salv TYPE REF TO cl_salv_table.
+
+    DATA(lr_outtab) = REF #( it_outtab ).
+    FIELD-SYMBOLS <lt_outtab> TYPE STANDARD TABLE.
+    ASSIGN lr_outtab->* TO <lt_outtab>.
+    TRY.
+        cl_salv_table=>factory(
+          IMPORTING
+            r_salv_table = lo_salv
+          CHANGING
+            t_table      = <lt_outtab> ).
+        rt_fieldcat = cl_salv_controller_metadata=>get_lvc_fieldcatalog(
+          r_columns      = lo_salv->get_columns( )
+          r_aggregations = lo_salv->get_aggregations( ) ).
+      CATCH cx_salv_msg.
+        RETURN.
+    ENDTRY.
   ENDMETHOD.
 
   METHOD zif_gg_compatibility_v1~alv_display_hierseq.
@@ -626,7 +745,7 @@ CLASS zcl_gg_host_compatibility IMPLEMENTATION.
       lv_html = '<p data-native-capability="unavailable">No classic ALV block was appended.</p>'.
     ENDIF.
     zcl_gg_gui_runtime=>set_external_html(
-      |<section class="gg-classic-alv-blocks" aria-label="Classic ALV blocks"><h2>Classic block list</h2><div class="gg-classic-alv-scroll">{ lv_html }</div></section>| ).
+      |<section class="gg-classic-alv-blocks" aria-label="Classic ALV blocks"><div class="gg-classic-alv-scroll">{ lv_html }</div></section>| ).
     sy-subrc = 0.
   ENDMETHOD.
 
@@ -634,6 +753,7 @@ CLASS zcl_gg_host_compatibility IMPLEMENTATION.
     DATA lv_action TYPE string.
     DATA lv_choice TYPE string.
     IF mv_popup_interactive = abap_true.
+      next_popup_answer( ).
       SPLIT mv_popup_action AT ':' INTO lv_action lv_choice.
       IF lv_action = 'ALV'.
         IF cv_exit IS SUPPLIED.
@@ -685,45 +805,76 @@ CLASS zcl_gg_host_compatibility IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD zif_gg_compatibility_v1~alv_variant_f4.
-    IF cs_variant IS SUPPLIED.
-      ASSIGN COMPONENT 'REPORT' OF STRUCTURE cs_variant TO FIELD-SYMBOL(<lv_report>).
-      IF sy-subrc = 0 AND <lv_report> IS INITIAL.
-        <lv_report> = is_request-report.
-      ENDIF.
-      ASSIGN COMPONENT 'VARIANT' OF STRUCTURE cs_variant TO FIELD-SYMBOL(<lv_variant>).
-      IF sy-subrc = 0.
-        <lv_variant> = 'DEFAULT'.
-      ENDIF.
-      ASSIGN COMPONENT 'USERNAME' OF STRUCTURE cs_variant TO FIELD-SYMBOL(<lv_username>).
-      IF sy-subrc = 0.
-        <lv_username> = 'GG_BROWSER'.
-      ENDIF.
-    ENDIF.
+* The page offers the layouts when the event is through; the program goes on as
+* if the user had left the list.
     IF cv_exit IS SUPPLIED.
-      CLEAR cv_exit.
+      cv_exit = abap_true.
     ENDIF.
+    IF cl_alv_variant=>get_layouts( is_variant ) IS INITIAL.
+      sy-subrc = iv_not_found.
+      RETURN.
+    ENDIF.
+    cl_alv_variant=>offer_layouts( is_variant = is_variant ).
+    sy-subrc = 0.
+  ENDMETHOD.
+
+  METHOD zif_gg_compatibility_v1~alv_variant_default_get.
+    variant_of_layout(
+      EXPORTING
+        is_layout    = cl_alv_variant=>read_default_layout( cs_variant )
+        iv_not_found = iv_not_found
+      CHANGING
+        cs_variant   = cs_variant ).
+  ENDMETHOD.
+
+  METHOD zif_gg_compatibility_v1~alv_variant_existence.
+    variant_of_layout(
+      EXPORTING
+        is_layout    = cl_alv_variant=>read_layout( cs_variant )
+        iv_not_found = iv_not_found
+      CHANGING
+        cs_variant   = cs_variant ).
+  ENDMETHOD.
+
+  METHOD variant_of_layout.
+    IF is_layout-variant IS INITIAL.
+      sy-subrc = iv_not_found.
+      RETURN.
+    ENDIF.
+    cs_variant-variant = is_layout-variant.
+    cs_variant-text = is_layout-text.
+    cs_variant-username = is_layout-username.
     sy-subrc = 0.
   ENDMETHOD.
 
   METHOD zif_gg_compatibility_v1~alv_commentary_write.
-    IF ct_list_commentary IS NOT SUPPLIED.
-      sy-subrc = 0.
-      RETURN.
-    ENDIF.
-    APPEND INITIAL LINE TO ct_list_commentary ASSIGNING FIELD-SYMBOL(<ls_commentary>).
-    ASSIGN COMPONENT 'TYP' OF STRUCTURE <ls_commentary> TO FIELD-SYMBOL(<lv_type>).
-    IF sy-subrc = 0.
-      <lv_type> = 'H'.
-    ENDIF.
-    ASSIGN COMPONENT 'KEY' OF STRUCTURE <ls_commentary> TO FIELD-SYMBOL(<lv_key>).
-    IF sy-subrc = 0.
-      <lv_key> = 'gg-gui'.
-    ENDIF.
-    ASSIGN COMPONENT 'INFO' OF STRUCTURE <ls_commentary> TO FIELD-SYMBOL(<lv_info>).
-    IF sy-subrc = 0.
-      <lv_info> = 'Classic ALV semantic renderer'.
-    ENDIF.
+    LOOP AT it_list_commentary ASSIGNING FIELD-SYMBOL(<ls_line>).
+      APPEND INITIAL LINE TO mt_commentary ASSIGNING FIELD-SYMBOL(<ls_commentary>).
+      MOVE-CORRESPONDING <ls_line> TO <ls_commentary>.
+    ENDLOOP.
     sy-subrc = 0.
+  ENDMETHOD.
+
+  METHOD constructor.
+    IF gv_step_asks = abap_true.
+      zif_gg_compatibility_v1~set_popup_request( iv_action  = ``
+                                                 it_values  = VALUE #( )
+                                                 it_earlier = gt_step_answers ).
+    ENDIF.
+  ENDMETHOD.
+
+  METHOD begin_step.
+    gv_step_asks = abap_true.
+    gt_step_answers = it_answers.
+  ENDMETHOD.
+
+  METHOD end_step.
+    CLEAR: gv_step_asks, gt_step_answers.
+  ENDMETHOD.
+
+  METHOD take_commentary.
+    rt_commentary = mt_commentary.
+    CLEAR mt_commentary.
   ENDMETHOD.
 
   METHOD zif_gg_compatibility_v1~select_options_restrict.

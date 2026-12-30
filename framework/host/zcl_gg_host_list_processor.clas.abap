@@ -38,6 +38,20 @@ CLASS zcl_gg_host_list_processor DEFINITION PUBLIC FINAL CREATE PUBLIC.
         VALUE(rv_function) TYPE abap_bool.
 
     "! The status of a list whose program sets none.
+* The status of a list, given what its program set.
+    CLASS-METHODS list_status
+      IMPORTING
+        is_status        TYPE zif_gg_session_types_v1=>ty_gui_status
+      RETURNING
+        VALUE(rs_status) TYPE zif_gg_session_types_v1=>ty_gui_status.
+
+* The status of a list a control shows on the full screen.
+    CLASS-METHODS control_status
+      IMPORTING
+        it_functions     TYPE zcl_gg_gui_runtime=>ty_screen_functions
+      RETURNING
+        VALUE(rs_status) TYPE zif_gg_session_types_v1=>ty_gui_status.
+
     CLASS-METHODS standard_status
       RETURNING
         VALUE(rs_status) TYPE zif_gg_session_types_v1=>ty_gui_status.
@@ -62,6 +76,10 @@ CLASS zcl_gg_host_list_processor DEFINITION PUBLIC FINAL CREATE PUBLIC.
         iv_separator   TYPE string OPTIONAL
       RETURNING
         VALUE(rv_text) TYPE string.
+
+    CLASS-METHODS append_separator
+      CHANGING
+        ct_items TYPE zif_gg_session_types_v1=>ty_gui_menu_items.
 
     CLASS-METHODS search
       IMPORTING
@@ -131,6 +149,90 @@ CLASS zcl_gg_host_list_processor IMPLEMENTATION.
           text  = 'Edit'
           items = VALUE #( ( ucomm = find text = 'Find' )
                            ( ucomm = find_next text = 'Find next' ) ) ) ) ).
+  ENDMETHOD.
+
+  METHOD list_status.
+* A full-screen list shows the status its program gave it; a list whose program
+* sets no status has the standard list status.
+    rs_status = zcl_gg_gui_runtime=>get_screen_status( ).
+    IF rs_status IS INITIAL.
+      rs_status = is_status.
+    ENDIF.
+    IF rs_status IS INITIAL.
+      DATA(lt_functions) = zcl_gg_gui_runtime=>get_screen_functions( ).
+      rs_status = COND #( WHEN lt_functions IS INITIAL
+                          THEN standard_status( )
+                          ELSE control_status( lt_functions ) ).
+    ENDIF.
+  ENDMETHOD.
+
+  METHOD control_status.
+    DATA ls_item TYPE zif_gg_session_types_v1=>ty_gui_menu_item.
+    DATA ls_leave TYPE zif_gg_session_types_v1=>ty_gui_menu_item.
+    DATA lv_ucomm TYPE zif_gg_session_types_v1=>ty_ucomm.
+
+    rs_status = VALUE #(
+      active_ucomm   = VALUE #( ( zif_gg_session_types_v1=>command_back )
+                                ( zif_gg_session_types_v1=>command_exit )
+                                ( zif_gg_session_types_v1=>command_cancel ) )
+      active_pf_keys = VALUE #( ( 3 ) ( 12 ) ( 15 ) )
+      pf_actions     = VALUE #( ( number = 3  ucomm = zif_gg_session_types_v1=>command_back )
+                                ( number = 15 ucomm = zif_gg_session_types_v1=>command_exit )
+                                ( number = 12 ucomm = zif_gg_session_types_v1=>command_cancel ) )
+      menus          = VALUE #( ( code = 'LIST' text = 'List' )
+                                ( code = 'EDIT' text = 'Edit' )
+                                ( code = 'GOTO' text = 'Goto' )
+                                ( code = 'SETTINGS' text = 'Settings' ) ) ).
+    LOOP AT it_functions INTO DATA(ls_function).
+      ASSIGN rs_status-menus[ text = ls_function-menu ] TO FIELD-SYMBOL(<menu>).
+      IF sy-subrc <> 0.
+        CONTINUE.
+      ENDIF.
+      IF ls_function-ucomm IS INITIAL.
+        append_separator( CHANGING ct_items = <menu>-items ).
+        CONTINUE.
+      ENDIF.
+      lv_ucomm = ls_function-ucomm.
+      ls_item = VALUE #( ucomm    = lv_ucomm
+                         text     = ls_function-text
+                         submenu  = ls_function-submenu
+                         key      = ls_function-key
+                         disabled = ls_function-disabled ).
+      APPEND ls_item TO <menu>-items.
+      IF ls_function-disabled = abap_true.
+        CONTINUE.
+      ENDIF.
+      INSERT lv_ucomm INTO TABLE rs_status-active_ucomm.
+      APPEND VALUE #( ucomm   = lv_ucomm
+                      event   = ls_function-event
+                      command = ls_function-command ) TO rs_status-controls.
+* The standard toolbar has these too.
+      DATA(lv_number) = SWITCH i( ls_function-key
+        WHEN `Control+P` THEN 86
+        WHEN `Control+F` THEN 71
+        WHEN `Control+G` THEN 84 ).
+      IF lv_number > 0.
+        APPEND VALUE #( number = lv_number
+                        ucomm  = lv_ucomm ) TO rs_status-pf_actions.
+      ENDIF.
+    ENDLOOP.
+    LOOP AT rs_status-menus ASSIGNING <menu> WHERE code <> 'SETTINGS'.
+      ls_leave = SWITCH #( <menu>-code
+        WHEN 'LIST' THEN VALUE #( ucomm = zif_gg_session_types_v1=>command_exit text = 'Exit' key = `Shift+F3` )
+        WHEN 'EDIT' THEN VALUE #( ucomm = zif_gg_session_types_v1=>command_cancel text = 'Cancel' key = `F12` )
+        ELSE VALUE #( ucomm = zif_gg_session_types_v1=>command_back text = 'Back' key = `F3` ) ).
+      append_separator( CHANGING ct_items = <menu>-items ).
+      APPEND ls_leave TO <menu>-items.
+    ENDLOOP.
+    DELETE rs_status-menus WHERE items IS INITIAL.
+  ENDMETHOD.
+
+  METHOD append_separator.
+* Between two groups, never first or twice.
+    IF ct_items IS INITIAL OR ct_items[ lines( ct_items ) ]-separator = abap_true.
+      RETURN.
+    ENDIF.
+    APPEND VALUE #( separator = abap_true ) TO ct_items.
   ENDMETHOD.
 
   METHOD process.

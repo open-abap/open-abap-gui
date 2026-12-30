@@ -10,7 +10,6 @@ CLASS zcl_gg_ex_192 DEFINITION PUBLIC FINAL CREATE PUBLIC.
     INTERFACES zif_gg_report_v1.
     INTERFACES zif_gg_transaction_v1.
     INTERFACES zif_gg_list_processing_v1.
-    INTERFACES zif_gg_resumable_v1.
 
   PRIVATE SECTION.
     METHODS form_ask_first
@@ -132,56 +131,11 @@ CLASS zcl_gg_ex_192 IMPLEMENTATION.
     RETURN.
   ENDMETHOD.
 
-  METHOD zif_gg_resumable_v1~resume.
-* Continuation states are explicit so unsupported suspension semantics remain visible.
-    DATA lv_answer TYPE c LENGTH 1.
-    DATA lv_answer_2 TYPE c LENGTH 1.
-    DATA(lo_writer) = io_session->get_list( )->get_writer( ).
-    CASE is_resume-continuation-id.
-      WHEN 'C_83A1D53B02'.
-        TRY.
-            lv_answer = io_session->get_compatibility( )->popup_to_confirm( VALUE #( text_question = 'First?' ) ).
-
-          CATCH zcx_gg_control_flow INTO DATA(lx_popup_c_83a1d53b02).
-            RAISE EXCEPTION TYPE zcx_gg_control_flow
-              EXPORTING
-                iv_kind         = lx_popup_c_83a1d53b02->mv_kind
-                iv_operation    = lx_popup_c_83a1d53b02->mv_operation
-                iv_continuation = 'C_83A1D53B02'.
-        ENDTRY.
-        DATA(lv_text) = |First: { lv_answer }|.
-        lo_writer->write_field( VALUE #( text = lo_writer->format_value( iv_value = lv_text ) placement = VALUE #( new_line = abap_true ) ) ).
-      WHEN 'C_3CBE92AEFD'.
-        TRY.
-            lv_answer_2 = io_session->get_compatibility( )->popup_to_confirm( VALUE #( text_question = 'Second?' ) ).
-
-          CATCH zcx_gg_control_flow INTO DATA(lx_popup_c_3cbe92aefd).
-            RAISE EXCEPTION TYPE zcx_gg_control_flow
-              EXPORTING
-                iv_kind         = lx_popup_c_3cbe92aefd->mv_kind
-                iv_operation    = lx_popup_c_3cbe92aefd->mv_operation
-                iv_continuation = 'C_3CBE92AEFD'.
-        ENDTRY.
-        DATA(lv_text_2) = strlen( lv_answer_2 ).
-        lo_writer->write_field( VALUE #( text = lo_writer->format_value( iv_value = lv_text_2 ) placement = VALUE #( new_line = abap_true ) ) ).
-      WHEN OTHERS.
-        RETURN.
-    ENDCASE.
-  ENDMETHOD.
-
   METHOD form_ask_first.
     DATA lv_answer TYPE c LENGTH 1.
     DATA(lo_writer) = io_session->get_list( )->get_writer( ).
-    TRY.
-        lv_answer = io_session->get_compatibility( )->popup_to_confirm( VALUE #( text_question = 'First?' ) ).
+    lv_answer = io_session->get_compatibility( )->popup_to_confirm( VALUE #( text_question = 'First?' display_cancel_button = abap_true ) ).
 
-      CATCH zcx_gg_control_flow INTO DATA(lx_popup_c_83a1d53b02).
-        RAISE EXCEPTION TYPE zcx_gg_control_flow
-          EXPORTING
-            iv_kind         = lx_popup_c_83a1d53b02->mv_kind
-            iv_operation    = lx_popup_c_83a1d53b02->mv_operation
-            iv_continuation = 'C_83A1D53B02'.
-    ENDTRY.
     DATA(lv_text) = |First: { lv_answer }|.
     lo_writer->write_field( VALUE #( text = lo_writer->format_value( iv_value = lv_text ) placement = VALUE #( new_line = abap_true ) ) ).
   ENDMETHOD.
@@ -189,16 +143,8 @@ CLASS zcl_gg_ex_192 IMPLEMENTATION.
   METHOD form_ask_second.
     DATA lv_answer TYPE c LENGTH 1.
     DATA(lo_writer) = io_session->get_list( )->get_writer( ).
-    TRY.
-        lv_answer = io_session->get_compatibility( )->popup_to_confirm( VALUE #( text_question = 'Second?' ) ).
+    lv_answer = io_session->get_compatibility( )->popup_to_confirm( VALUE #( text_question = 'Second?' display_cancel_button = abap_true ) ).
 
-      CATCH zcx_gg_control_flow INTO DATA(lx_popup_c_3cbe92aefd).
-        RAISE EXCEPTION TYPE zcx_gg_control_flow
-          EXPORTING
-            iv_kind         = lx_popup_c_3cbe92aefd->mv_kind
-            iv_operation    = lx_popup_c_3cbe92aefd->mv_operation
-            iv_continuation = 'C_3CBE92AEFD'.
-    ENDTRY.
     DATA(lv_text) = strlen( lv_answer ).
     lo_writer->write_field( VALUE #( text = lo_writer->format_value( iv_value = lv_text ) placement = VALUE #( new_line = abap_true ) ) ).
   ENDMETHOD.

@@ -47,6 +47,7 @@ MODULE status_0100 OUTPUT.
         it_outtab           = gt_outtab
         it_fieldcatalog     = gt_fieldcat ).
     lcl_tree=>add_nodes( ).
+    go_tree->update_calculations( ).
     go_tree->frontend_update( ).
   ENDIF.
 ENDMODULE.
@@ -59,6 +60,7 @@ CLASS lcl_tree IMPLEMENTATION.
   METHOD add_nodes.
     DATA lv_carrier_key TYPE lvc_nkey.
     DATA lv_flight_key TYPE lvc_nkey.
+    DATA lt_carrier_keys TYPE lvc_t_nkey.
     DATA lv_carrid TYPE c LENGTH 3.
     DATA lv_text TYPE lvc_value.
 
@@ -73,6 +75,7 @@ CLASS lcl_tree IMPLEMENTATION.
             i_node_text      = lv_text
           IMPORTING
             e_new_node_key   = lv_carrier_key ).
+        APPEND lv_carrier_key TO lt_carrier_keys.
       ENDIF.
       go_tree->add_node(
         EXPORTING
@@ -83,6 +86,7 @@ CLASS lcl_tree IMPLEMENTATION.
         IMPORTING
           e_new_node_key   = lv_flight_key ).
     ENDLOOP.
+    go_tree->expand_nodes( lt_carrier_keys ).
     gv_state = |{ lines( gt_flights ) } flights below their airlines|.
   ENDMETHOD.
 ENDCLASS.

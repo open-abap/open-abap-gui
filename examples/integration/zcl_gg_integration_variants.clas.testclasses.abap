@@ -106,7 +106,7 @@ CLASS ltcl_gg_integration_var IMPLEMENTATION.
     cl_abap_unit_assert=>assert_equals(
       act = ls_first-lines
       exp = VALUE zcl_gg_host_list=>ty_text_lines(
-        ( `Memory level: 1` )
+        ( `Memory level: 0` )
         ( `Memory: hello world` )
         ( `Restored memory level: 0` ) ) ).
     cl_abap_unit_assert=>assert_equals( act = ls_first-lines

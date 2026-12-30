@@ -77,6 +77,7 @@ INTERFACE zif_gg_list_proc_types_v1 PUBLIC.
   TYPES: BEGIN OF ty_write_checkbox,
            name      TYPE ty_name,
            value     TYPE abap_bool,
+           read_only TYPE abap_bool,
            placement TYPE ty_placement,
            hide      TYPE ty_hidden_fields,
            quickinfo TYPE string,
@@ -109,6 +110,14 @@ INTERFACE zif_gg_list_proc_types_v1 PUBLIC.
          END OF ty_new_page.
 
 * the line the user acted on, ie sy-lisel and friends after READ LINE
+* A field of the line as it is in the list, with what the user typed or ticked.
+  TYPES: BEGIN OF ty_line_field,
+           name   TYPE ty_name,
+           value  TYPE string,
+           format TYPE ty_format,
+         END OF ty_line_field.
+  TYPES ty_line_fields TYPE STANDARD TABLE OF ty_line_field WITH EMPTY KEY.
+
   TYPES: BEGIN OF ty_line,
            level  TYPE i,
            index  TYPE i,
@@ -116,6 +125,7 @@ INTERFACE zif_gg_list_proc_types_v1 PUBLIC.
            text   TYPE string,
            fields TYPE ty_hidden_fields,
            format TYPE ty_format,
+           values TYPE ty_line_fields,
          END OF ty_line.
 
 * REPORT ... LINE-SIZE n LINE-COUNT n(m) NO STANDARD PAGE HEADING,

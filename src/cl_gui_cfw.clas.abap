@@ -1,4 +1,4 @@
-CLASS cl_gui_cfw DEFINITION PUBLIC GLOBAL FRIENDS zcl_gg_host_dynpro zcl_gg_host_runtime zcl_gg_host.
+CLASS cl_gui_cfw DEFINITION PUBLIC GLOBAL FRIENDS zcl_gg_host_dynpro zcl_gg_host_runtime zcl_gg_host cl_gui_control.
   PUBLIC SECTION.
     CONSTANTS rc_noevent TYPE i VALUE -1.
     CONSTANTS true TYPE char1 VALUE 'X'.
@@ -10,6 +10,14 @@ CLASS cl_gui_cfw DEFINITION PUBLIC GLOBAL FRIENDS zcl_gg_host_dynpro zcl_gg_host
         in         TYPE i
       RETURNING
         VALUE(val) TYPE i.
+
+* Pixels from the unit a control's METRIC parameter names.
+    CLASS-METHODS metric_to_pixel
+      IMPORTING
+        value         TYPE i
+        metric        TYPE i
+      RETURNING
+        VALUE(result) TYPE i.
 
     CLASS-METHODS flush.
 
@@ -64,6 +72,15 @@ CLASS cl_gui_cfw DEFINITION PUBLIC GLOBAL FRIENDS zcl_gg_host_dynpro zcl_gg_host
       RETURNING
         VALUE(new_code) TYPE string.
 
+* A message a control has for the user. The host shows it in the status bar.
+    CLASS-METHODS set_message
+      IMPORTING
+        text TYPE string.
+
+    CLASS-METHODS consume_message
+      RETURNING
+        VALUE(text) TYPE string.
+
     CLASS-METHODS get_new_ok_code
       RETURNING
         VALUE(new_code) TYPE string.
@@ -79,6 +96,7 @@ CLASS cl_gui_cfw DEFINITION PUBLIC GLOBAL FRIENDS zcl_gg_host_dynpro zcl_gg_host
     CLASS-METHODS reset.
 
     CLASS-DATA mv_ok_code TYPE string.
+    CLASS-DATA mv_message TYPE string.
     CLASS-DATA mv_update_count TYPE i.
     CLASS-DATA mv_flush_count TYPE i.
     CLASS-DATA mv_browser_event TYPE string.
@@ -138,11 +156,17 @@ CLASS cl_gui_cfw IMPLEMENTATION.
   METHOD receive_frontend.
     mv_control_event = event.
     mt_control_values = values.
+    LOOP AT cl_gui_control=>mt_objects INTO DATA(ls_object).
+      IF ls_object-control->mv_alive = abap_true.
+        ls_object-control->leave_page( ).
+      ENDIF.
+    ENDLOOP.
   ENDMETHOD.
 
   METHOD process_frontend.
     DATA lt_values TYPE zcl_gg_gui_runtime=>ty_fields.
     DATA lt_parts TYPE string_table.
+    DATA lt_received TYPE STANDARD TABLE OF REF TO cl_gui_control WITH DEFAULT KEY.
     DATA lv_prefix TYPE string.
 
     LOOP AT cl_gui_control=>mt_objects INTO DATA(ls_object).
@@ -162,9 +186,13 @@ CLASS cl_gui_cfw IMPLEMENTATION.
       ENDLOOP.
       IF lt_values IS NOT INITIAL.
         ls_object-control->receive_frontend_values( lt_values ).
+        APPEND ls_object-control TO lt_received.
       ENDIF.
     ENDLOOP.
     CLEAR mt_control_values.
+    LOOP AT lt_received INTO DATA(lo_received).
+      lo_received->frontend_values_received( ).
+    ENDLOOP.
 
     IF mv_control_event IS INITIAL.
       RETURN.
@@ -206,11 +234,25 @@ CLASS cl_gui_cfw IMPLEMENTATION.
     dispatched = abap_true.
   ENDMETHOD.
 
+  METHOD set_message.
+    mv_message = text.
+  ENDMETHOD.
+
+  METHOD consume_message.
+    text = mv_message.
+    CLEAR mv_message.
+  ENDMETHOD.
+
   METHOD consume_new_ok_code.
     new_code = mv_ok_code.
     CLEAR mv_ok_code.
   ENDMETHOD.
 
+
+  METHOD metric_to_pixel.
+* 96 pixels to the inch, as the browser counts them.
+    result = COND #( WHEN metric = cl_gui_control=>metric_mm THEN value * 96 * 10 / 254 ELSE value ).
+  ENDMETHOD.
 
   METHOD compute_pixel_from_metric.
     IF in < 0.
@@ -243,7 +285,7 @@ CLASS cl_gui_cfw IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD reset.
-    CLEAR: mv_ok_code, mv_update_count, mv_flush_count,
+    CLEAR: mv_ok_code, mv_message, mv_update_count, mv_flush_count,
            mv_browser_event, mv_browser_node, mv_browser_field,
            mv_browser_value, mv_browser_checked.
   ENDMETHOD.

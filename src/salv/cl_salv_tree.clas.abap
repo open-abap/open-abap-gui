@@ -1,4 +1,8 @@
-CLASS cl_salv_tree DEFINITION PUBLIC INHERITING FROM cl_salv_model_base.
+* The object model of an ALV tree. A cl_gui_alv_tree shows it: before each page
+* the control takes the nodes from here, so a change to a node, an item or a
+* column needs no further call.
+CLASS cl_salv_tree DEFINITION PUBLIC INHERITING FROM cl_salv_model_base
+  GLOBAL FRIENDS cl_alv_tree_base cl_gui_alv_tree.
   PUBLIC SECTION.
 
     METHODS constructor
@@ -53,6 +57,14 @@ CLASS cl_salv_tree DEFINITION PUBLIC INHERITING FROM cl_salv_model_base.
       CHANGING
         t_table TYPE STANDARD TABLE.
 
+    METHODS set_top_of_list IMPORTING value TYPE REF TO cl_salv_form_element.
+    METHODS get_top_of_list RETURNING VALUE(value) TYPE REF TO cl_salv_form_element.
+    METHODS set_end_of_list IMPORTING value TYPE REF TO cl_salv_form_element.
+    METHODS get_end_of_list RETURNING VALUE(value) TYPE REF TO cl_salv_form_element.
+    METHODS set_top_of_list_print IMPORTING value TYPE REF TO cl_salv_form_element.
+    METHODS get_top_of_list_print RETURNING VALUE(value) TYPE REF TO cl_salv_form_element.
+    METHODS set_end_of_list_print IMPORTING value TYPE REF TO cl_salv_form_element.
+    METHODS get_end_of_list_print RETURNING VALUE(value) TYPE REF TO cl_salv_form_element.
     METHODS display.
 
     METHODS trigger_link_click
@@ -76,30 +88,76 @@ CLASS cl_salv_tree DEFINITION PUBLIC INHERITING FROM cl_salv_model_base.
     DATA mo_aggregations TYPE REF TO cl_salv_aggregations.
     DATA mo_layout TYPE REF TO cl_salv_layout.
 
+    DATA mo_container TYPE REF TO cl_gui_container.
+    DATA mo_frame TYPE REF TO cl_salv_list_frame.
+    DATA mo_tree TYPE REF TO cl_gui_alv_tree.
+    DATA mv_hide_header TYPE abap_bool.
+    DATA mv_started TYPE abap_bool.
+
     METHODS build_metadata.
-    METHODS get_html
-      RETURNING
-        VALUE(value) TYPE string.
 
-    METHODS node_cell_value
-      IMPORTING
-        node         TYPE REF TO cl_salv_node
-        columnname   TYPE lvc_fname
-      RETURNING
-        VALUE(value) TYPE string.
+    METHODS create_tree.
 
-    METHODS node_is_visible
-      IMPORTING
-        node         TYPE REF TO cl_salv_node
-      RETURNING
-        VALUE(value) TYPE abap_bool.
+* Hands the model to the control.
+    METHODS fill_tree.
 
-    METHODS render_item
+    METHODS add_to_tree
       IMPORTING
-        node         TYPE REF TO cl_salv_node
-        columnname   TYPE lvc_fname
+        node       TYPE REF TO cl_salv_node
+        parent_key TYPE salv_de_node_key OPTIONAL.
+
+    METHODS item_layout
+      IMPORTING
+        columnname    TYPE lvc_fname
+        item          TYPE REF TO cl_salv_item
       RETURNING
-        VALUE(value) TYPE string.
+        VALUE(result) TYPE lvc_s_layi.
+
+    METHODS field_catalog
+      RETURNING
+        VALUE(result) TYPE lvc_t_fcat.
+
+    METHODS toolbar
+      RETURNING
+        VALUE(result) TYPE ttb_button.
+
+* The entries below a button of the toolbar: the ones the program offers.
+    METHODS toolbar_menu
+      IMPORTING
+        function      TYPE ui_func
+      RETURNING
+        VALUE(result) TYPE zcl_gg_context_menu_state=>ty_items.
+
+    METHODS application_buttons
+      IMPORTING
+        iv_left       TYPE abap_bool
+      RETURNING
+        VALUE(result) TYPE ttb_button.
+
+    METHODS on_function
+      IMPORTING
+        fcode TYPE salv_de_function.
+
+* Takes over what the user changed in the control.
+    METHODS read_tree_state.
+    METHODS adopt_user_changes.
+
+* The layout of the start is applied once; from then on the user's changes
+* are in the object model.
+    METHODS start_layout.
+
+    METHODS on_link_click FOR EVENT link_click OF cl_gui_alv_tree
+      IMPORTING fieldname node_key.
+    METHODS on_button_click FOR EVENT button_click OF cl_gui_alv_tree
+      IMPORTING fieldname node_key.
+    METHODS on_item_double_click FOR EVENT item_double_click OF cl_gui_alv_tree
+      IMPORTING fieldname node_key.
+    METHODS on_node_double_click FOR EVENT node_double_click OF cl_gui_alv_tree
+      IMPORTING node_key.
+    METHODS on_checkbox_change FOR EVENT checkbox_change OF cl_gui_alv_tree
+      IMPORTING checked fieldname node_key.
+    METHODS on_expand_nc FOR EVENT expand_nc OF cl_gui_alv_tree
+      IMPORTING node_key.
 
 ENDCLASS.
 
@@ -108,17 +166,17 @@ CLASS cl_salv_tree IMPLEMENTATION.
   METHOD constructor.
     super->constructor( ).
     mo_nodes = NEW cl_salv_nodes( ).
+    mo_frame = NEW #( ).
     mo_columns = NEW cl_salv_columns_tree( ).
     mo_functions = NEW cl_salv_functions_tree( ).
     mo_selections = NEW cl_salv_selections_tree( ).
     mo_events = NEW cl_salv_events_tree( ).
     mo_tree_settings = NEW cl_salv_tree_settings( ).
-    mo_aggregations = NEW cl_salv_aggregations( ).
+    mo_aggregations = NEW cl_salv_aggregations( mo_columns ).
     mo_layout = NEW cl_salv_layout( ).
     mo_tree_settings->set_hierarchy_header( 'Hierarchy' ).
-    IF hide_header = abap_true.
-      mo_tree_settings->set_header( `` ).
-    ENDIF.
+    mv_hide_header = hide_header.
+    mo_container = r_container.
   ENDMETHOD.
 
   METHOD factory.
@@ -165,8 +223,41 @@ CLASS cl_salv_tree IMPLEMENTATION.
     value = mo_tree_settings.
   ENDMETHOD.
 
+  METHOD set_top_of_list.
+    mo_frame->mo_top = value.
+  ENDMETHOD.
+
+  METHOD get_top_of_list.
+    value = mo_frame->mo_top.
+  ENDMETHOD.
+
+  METHOD set_end_of_list.
+    mo_frame->mo_end = value.
+  ENDMETHOD.
+
+  METHOD get_end_of_list.
+    value = mo_frame->mo_end.
+  ENDMETHOD.
+
+  METHOD set_top_of_list_print.
+    mo_frame->mo_top_print = value.
+  ENDMETHOD.
+
+  METHOD get_top_of_list_print.
+    value = mo_frame->mo_top_print.
+  ENDMETHOD.
+
+  METHOD set_end_of_list_print.
+    mo_frame->mo_end_print = value.
+  ENDMETHOD.
+
+  METHOD get_end_of_list_print.
+    value = mo_frame->mo_end_print.
+  ENDMETHOD.
+
   METHOD display.
-    zcl_gg_gui_runtime=>set_external_html( get_html( ) ).
+    create_tree( ).
+    mo_tree->prepare_render( ).
   ENDMETHOD.
 
   METHOD trigger_link_click.
@@ -201,166 +292,388 @@ CLASS cl_salv_tree IMPLEMENTATION.
     ENDIF.
   ENDMETHOD.
 
-  METHOD get_html.
-    DATA lv_header TYPE string.
-    lv_header = mo_tree_settings->get_header( ).
-    IF lv_header IS INITIAL.
-      lv_header = 'SALV tree'.
+  METHOD create_tree.
+    IF mo_tree IS BOUND.
+      RETURN.
     ENDIF.
-    value = |<section class="gg-salv-tree" aria-label="SALV tree"><h2>{ zcl_gg_gui_runtime=>escape_html( lv_header ) }</h2><div class="gg-salv-tree-scroll"><table><thead><tr><th scope="col">|
-            && |{ zcl_gg_gui_runtime=>escape_html( CONV string( mo_tree_settings->get_hierarchy_header( ) ) ) }</th>|.
-    LOOP AT mo_columns->get( ) INTO DATA(ls_column_ref).
-      DATA(lo_column) = ls_column_ref-r_column.
-      value = value
-              && |<th scope="col" data-fieldname="{ zcl_gg_gui_runtime=>escape_html( CONV string( ls_column_ref-columnname ) ) }">|
-              && |{ zcl_gg_gui_runtime=>escape_html( COND string( WHEN lo_column->get_long_text( ) IS NOT INITIAL THEN lo_column->get_long_text( ) ELSE ls_column_ref-columnname ) ) }</th>|.
-    ENDLOOP.
-    value = value && '</tr></thead><tbody>'.
-    DATA(lt_selected) = mo_selections->get_selected_nodes( ).
-    DATA(lt_nodes) = mo_nodes->get_all_nodes( ).
-    LOOP AT lt_nodes INTO DATA(ls_node_ref).
-      DATA(lo_node) = ls_node_ref-node.
-      DATA(lv_level) = 1.
-      DATA(lv_parent_key) = ``.
-      TRY.
-          DATA(lo_parent) = lo_node->get_parent( ).
-          IF lo_parent IS BOUND.
-            lv_parent_key = lo_parent->get_key( ).
-          ENDIF.
-          DO 32 TIMES.
-            IF lo_parent IS NOT BOUND.
-              EXIT.
-            ENDIF.
-            lv_level = lv_level + 1.
-            lo_parent = lo_parent->get_parent( ).
-          ENDDO.
-        CATCH cx_salv_msg.
-          CLEAR lo_parent.
-      ENDTRY.
-      DATA(lv_has_children) = xsdbool( lines( lo_node->mt_children ) > 0 OR lo_node->mv_expander = abap_true ).
-      DATA(lv_expanded) = xsdbool( lo_node->is_expanded( ) = abap_true AND lv_has_children = abap_true ).
-      DATA(lv_selected) = xsdbool( line_exists( lt_selected[ node_key = ls_node_ref-node_key ] ) ).
-      DATA(lv_selected_attr) = COND string(
-        WHEN lv_selected = abap_true THEN ' aria-selected="true"'
-        ELSE ' aria-selected="false"' ).
-      DATA(lv_expanded_attr) = COND string(
-        WHEN lv_has_children = abap_true THEN | aria-expanded="{ COND string( WHEN lv_expanded = abap_true THEN 'true' ELSE 'false' ) }"|
-        ELSE `` ).
-      IF node_is_visible( lo_node ) = abap_true.
-        DATA(lv_indent) = ( lv_level - 1 ) * 18.
-        DATA(lv_tree_marker) = COND string(
-          WHEN lv_has_children = abap_false THEN ``
-          WHEN lv_expanded = abap_true THEN '&#9662;'
-          ELSE '&#9656;' ).
-        DATA(lv_icon_name) = COND string(
-          WHEN lo_node->is_folder( ) = abap_true OR lv_has_children = abap_true
-            THEN COND string( WHEN lv_expanded = abap_true THEN 'folder-open' ELSE 'folder' )
-          ELSE 'file-code' ).
-        DATA(lv_icon_code) = COND string(
-          WHEN lv_expanded = abap_true AND lo_node->mv_expanded_icon IS NOT INITIAL
-            THEN lo_node->mv_expanded_icon
-          ELSE lo_node->mv_collapsed_icon ).
-        DATA(lv_node_icon) = zcl_gg_host_icons=>icon( iv_name     = lv_icon_code
-                                                      iv_fallback = lv_icon_name ).
-        DATA(lv_icon_code_attr) = COND string(
-          WHEN lv_icon_code IS INITIAL THEN ``
-          ELSE | data-gg-image="{ zcl_gg_gui_runtime=>escape_html( lv_icon_code ) }"| ).
-        value = value
-                && |<tr role="treeitem" tabindex="0" aria-level="{ lv_level }" data-tree-level="{ lv_level }" data-has-children="{ COND string( WHEN lv_has_children = abap_true THEN 'true' ELSE 'false' ) }" |
-                && |data-node-key="{ zcl_gg_gui_runtime=>escape_html( CONV string( lo_node->get_key( ) ) ) }" data-parent-key="{ zcl_gg_gui_runtime=>escape_html( lv_parent_key ) }"{ lv_selected_attr }|
-                && |{ lv_expanded_attr }><th scope="row"><span class="gg-tree-indent" style="display:flex;align-items:center;gap:3px;padding-left:{ lv_indent }px"><span class="gg-tree-disclosure" aria-hidden="true" |
-                && |style="display:inline-block;width:12px;text-align:center">{ lv_tree_marker }</span><span class="gg-tree-node-icon" aria-hidden="true"{ lv_icon_code_attr }>{ lv_node_icon }</span><span |
-                && |class="gg-tree-node-label">{ zcl_gg_gui_runtime=>escape_html( CONV string( lo_node->get_text( ) ) ) }</span></span></th>|.
-        LOOP AT mo_columns->get( ) INTO ls_column_ref.
-          DATA(lv_item_html) = render_item(
-            node       = lo_node
-            columnname = ls_column_ref-columnname ).
-          value = value && |<td data-fieldname="{ zcl_gg_gui_runtime=>escape_html( CONV string( ls_column_ref-columnname ) ) }">{ lv_item_html }</td>|.
-        ENDLOOP.
-        value = value && '</tr>'.
-      ENDIF.
-    ENDLOOP.
-    value = value && '</tbody></table></div></section>'.
+    mo_tree = NEW cl_gui_alv_tree( parent              = mo_container
+                                   node_selection_mode = cl_gui_column_tree=>node_sel_mode_multiple
+                                   no_toolbar          = abap_true ).
+* Without a container the tree is the program's fullscreen output.
+    IF mo_container IS NOT BOUND.
+      zcl_gg_gui_runtime=>initialize( control = mo_tree
+                                      kind    = 'SALV_FULLSCREEN' ).
+    ENDIF.
+    mo_tree->mo_salv = me.
+    SET HANDLER on_link_click FOR mo_tree.
+    SET HANDLER on_button_click FOR mo_tree.
+    SET HANDLER on_item_double_click FOR mo_tree.
+    SET HANDLER on_node_double_click FOR mo_tree.
+    SET HANDLER on_checkbox_change FOR mo_tree.
+    SET HANDLER on_expand_nc FOR mo_tree.
   ENDMETHOD.
 
-  METHOD node_cell_value.
+  METHOD fill_tree.
+* Only a tree on a page of its own has a frame.
+    IF mo_container IS NOT BOUND.
+      mo_tree->mv_top_html = mo_frame->top_html( ).
+      mo_tree->mv_end_html = mo_frame->end_html( ).
+    ENDIF.
+    IF mv_hide_header = abap_false.
+      mo_tree->mv_html_title = mo_tree_settings->get_header( ).
+    ENDIF.
+    mo_tree->ms_hierarchy_header-heading = mo_tree_settings->get_hierarchy_header( ).
+    mo_tree->ms_hierarchy_header-tooltip = mo_tree_settings->get_hierarchy_tooltip( ).
+    mo_tree->ms_hierarchy_header-width = mo_tree_settings->get_hierarchy_size( ).
+    mo_tree->ms_hierarchy_header-width_pix = mo_tree_settings->is_hierarchy_size_in_pixel( ).
+    mo_tree->mt_fieldcatalog = field_catalog( ).
+    start_layout( ).
+    CLEAR: mo_tree->mt_html_nodes, mo_tree->mt_checked_items.
+    LOOP AT mo_nodes->mt_roots INTO DATA(ls_root).
+      add_to_tree( ls_root-node ).
+    ENDLOOP.
+    mo_tree->update_calculations( ).
+  ENDMETHOD.
+
+  METHOD start_layout.
+    DATA ls_layout TYPE cl_alv_variant=>ty_layout.
+
+    mo_layout->variant( IMPORTING es_variant = mo_tree->ms_variant
+                                  ev_save    = mo_tree->mv_variant_save ).
+    IF mv_started = abap_true.
+      mo_tree->ms_variant-variant = mo_layout->ms_current_layout-layout.
+      mo_tree->ms_variant-text = mo_layout->ms_current_layout-text.
+      RETURN.
+    ENDIF.
+    mv_started = abap_true.
+    mo_tree->mv_variant_default = mo_layout->has_default( ).
+    IF mo_tree->ms_variant-report IS INITIAL.
+      RETURN.
+    ENDIF.
+    mo_tree->ms_variant-variant = mo_layout->get_initial_layout( ).
+    IF mo_tree->ms_variant-variant IS NOT INITIAL.
+      ls_layout = cl_alv_variant=>read_layout( mo_tree->ms_variant ).
+    ELSEIF mo_layout->has_default( ) = abap_true.
+      ls_layout = cl_alv_variant=>read_default_layout( mo_tree->ms_variant ).
+    ENDIF.
+    mo_tree->ms_variant-variant = ls_layout-variant.
+    IF ls_layout-variant IS NOT INITIAL.
+      cl_alv_variant=>apply_layout(
+        EXPORTING
+          is_layout   = ls_layout
+        CHANGING
+          ct_fieldcat = mo_tree->mt_fieldcatalog
+          ct_sort     = mo_tree->mt_sort ).
+      adopt_user_changes( ).
+    ENDIF.
+  ENDMETHOD.
+
+  METHOD add_to_tree.
     DATA lr_row TYPE REF TO data.
+    DATA lt_layout TYPE lvc_t_layi.
+    FIELD-SYMBOLS <source> TYPE any.
     FIELD-SYMBOLS <row> TYPE any.
     FIELD-SYMBOLS <component> TYPE any.
 
-    IF columnname = '&Hierarchy'.
-      value = node->get_text( ).
-      RETURN.
+    IF node->mr_data_row IS BOUND.
+      ASSIGN node->mr_data_row->* TO <source>.
+      CREATE DATA lr_row LIKE <source>.
+      ASSIGN lr_row->* TO <row>.
+      <row> = <source>.
     ENDIF.
-    lr_row = node->get_data_row( ).
-    IF lr_row IS NOT BOUND.
-      RETURN.
-    ENDIF.
-    ASSIGN lr_row->* TO <row>.
+    LOOP AT node->mt_items INTO DATA(ls_item).
+      APPEND item_layout( columnname = ls_item-columnname
+                          item       = ls_item-item ) TO lt_layout.
+      IF ls_item-item->is_checked( ) = abap_true.
+        APPEND VALUE #( nodekey   = node->mv_key
+                        fieldname = ls_item-columnname ) TO mo_tree->mt_checked_items.
+      ENDIF.
+* The value of an item replaces the value of the row in that column.
+      IF ls_item-item->get_value( ) IS NOT INITIAL AND <row> IS ASSIGNED.
+        ASSIGN COMPONENT ls_item-columnname OF STRUCTURE <row> TO <component>.
+        IF sy-subrc = 0.
+          TRY.
+              <component> = ls_item-item->get_value( ).
+            CATCH cx_sy_conversion_error.
+              CONTINUE.
+          ENDTRY.
+        ENDIF.
+      ENDIF.
+    ENDLOOP.
+    DATA(lt_selected) = mo_selections->get_selected_nodes( ).
+    APPEND VALUE #(
+      node_key     = node->mv_key
+      parent_key   = parent_key
+      text         = node->get_text( )
+      expanded     = node->mv_expanded
+      selected     = xsdbool( line_exists( lt_selected[ node_key = node->mv_key ] ) )
+      has_children = node->mv_expander
+      is_folder    = node->mv_folder
+      node_image   = node->mv_collapsed_icon
+      open_image   = node->mv_expanded_icon
+      item_layout  = lt_layout
+      data_row     = lr_row
+      hidden       = xsdbool( node->mv_visible = abap_false )
+      style        = node->mv_row_style ) TO mo_tree->mt_html_nodes.
+    LOOP AT node->mt_children INTO DATA(ls_child).
+      add_to_tree( node       = ls_child-node
+                   parent_key = node->mv_key ).
+    ENDLOOP.
+  ENDMETHOD.
+
+  METHOD item_layout.
+    result-fieldname = columnname.
+    result-class = COND #( WHEN item->get_type( ) = if_salv_c_item_type=>default
+                           THEN if_salv_c_item_type=>text
+                           ELSE item->get_type( ) ).
+    result-chosen = item->is_checked( ).
+    result-editable = item->is_editable( ).
+    result-disabled = xsdbool( result-class = cl_gui_column_tree=>item_class_checkbox
+                               AND item->is_editable( ) = abap_false ).
+    result-t_image = item->get_icon( ).
+    result-style = item->get_style( ).
+  ENDMETHOD.
+
+  METHOD field_catalog.
+    DATA lo_table TYPE REF TO cl_abap_tabledescr.
+    DATA lo_struct TYPE REF TO cl_abap_structdescr.
+    DATA lo_type TYPE REF TO cl_abap_typedescr.
+    DATA lo_element TYPE REF TO cl_abap_elemdescr.
+    DATA ls_field TYPE lvc_s_fcat.
+    DATA ls_ddic TYPE dfies.
+    FIELD-SYMBOLS <table> TYPE ANY TABLE.
+
+    ASSIGN mr_table->* TO <table>.
     IF sy-subrc <> 0.
       RETURN.
     ENDIF.
-    ASSIGN COMPONENT columnname OF STRUCTURE <row> TO <component>.
-    IF sy-subrc = 0.
-      value = |{ <component> }|.
+    lo_table ?= cl_abap_typedescr=>describe_by_data( <table> ).
+    IF lo_table->get_table_line_type( )->kind <> cl_abap_typedescr=>kind_struct.
+      RETURN.
     ENDIF.
+    lo_struct ?= lo_table->get_table_line_type( ).
+    LOOP AT mo_columns->get( ) INTO DATA(ls_column).
+      CLEAR: ls_field, ls_ddic.
+      ls_field-col_pos = sy-tabix.
+      ls_field-fieldname = ls_column-columnname.
+      lo_struct->get_component_type(
+        EXPORTING
+          p_name              = ls_column-columnname
+        RECEIVING
+          p_descr_ref         = lo_type
+        EXCEPTIONS
+          component_not_found = 1
+          OTHERS              = 2 ).
+      IF sy-subrc <> 0 OR lo_type->kind <> cl_abap_typedescr=>kind_elem.
+        CONTINUE.
+      ENDIF.
+      ls_field-inttype = lo_type->type_kind.
+      IF lo_type->is_ddic_type( ) = abap_true.
+        lo_element ?= lo_type.
+        lo_element->get_ddic_field(
+          RECEIVING
+            p_flddescr   = ls_ddic
+          EXCEPTIONS
+            not_found    = 1
+            no_ddic_type = 2
+            OTHERS       = 3 ).
+        IF sy-subrc <> 0.
+          CLEAR ls_ddic.
+        ENDIF.
+      ENDIF.
+* Texts the program set win over the field labels of the dictionary.
+      ls_field-coltext = ls_column-r_column->get_long_text( ).
+      IF ls_field-coltext IS INITIAL.
+        ls_field-coltext = ls_column-r_column->get_medium_text( ).
+      ENDIF.
+      IF ls_field-coltext IS INITIAL.
+        ls_field-coltext = ls_column-r_column->get_short_text( ).
+      ENDIF.
+      IF ls_field-coltext IS INITIAL.
+        ls_field-coltext = ls_ddic-scrtext_l.
+      ENDIF.
+      ls_column-r_column->format_fieldcat( CHANGING cs_fieldcat = ls_field ).
+      ls_field-tech = ls_column-r_column->is_technical( ).
+      ls_field-no_out = xsdbool( ls_column-r_column->is_visible( ) = abap_false ).
+      ls_field-do_sum = mo_aggregations->do_sum( ls_column-columnname ).
+      APPEND ls_field TO result.
+    ENDLOOP.
   ENDMETHOD.
 
-  METHOD node_is_visible.
-    value = node->is_visible( ).
-    IF value = abap_false.
+  METHOD toolbar.
+* The generic functions the tree control can do, as far as the program shows
+* them; the program's own ones go in front or behind.
+    DATA(lt_generic) = VALUE ttb_button(
+      ( function = if_salv_c_function_tree=>expand icon = 'chevron-down' quickinfo = 'Expand subtree' )
+      ( function = if_salv_c_function_tree=>collapse icon = 'chevron-up' quickinfo = 'Collapse subtree' )
+      ( butn_type = cntb_btype_sep )
+      ( function = if_salv_c_function_tree=>find icon = 'binoculars' quickinfo = 'Find' )
+      ( function = if_salv_c_function_tree=>agg icon = 'sum' quickinfo = 'Total' butn_type = cntb_btype_dropdown )
+      ( butn_type = cntb_btype_sep )
+      ( function = if_salv_c_function_tree=>print_view icon = 'printer' quickinfo = 'Print' butn_type = cntb_btype_dropdown )
+      ( function = if_salv_c_function_tree=>layout_change icon = 'table' quickinfo = 'Layout' butn_type = cntb_btype_dropdown ) ).
+    result = application_buttons( abap_true ).
+    LOOP AT lt_generic INTO DATA(ls_generic).
+      IF ls_generic-butn_type = cntb_btype_sep.
+        DATA(lv_separator) = xsdbool( result IS NOT INITIAL ).
+        CONTINUE.
+      ENDIF.
+      IF mo_functions->is_visible( ls_generic-function ) = abap_false
+          AND toolbar_menu( ls_generic-function ) IS INITIAL.
+        CONTINUE.
+      ENDIF.
+      IF lv_separator = abap_true.
+        APPEND VALUE #( butn_type = cntb_btype_sep ) TO result.
+        lv_separator = abap_false.
+      ENDIF.
+      ls_generic-disabled = xsdbool( mo_functions->is_item( ls_generic-function ) = abap_true
+                                     AND mo_functions->is_enabled( ls_generic-function ) = abap_false ).
+      APPEND ls_generic TO result.
+    ENDLOOP.
+    APPEND LINES OF application_buttons( abap_false ) TO result.
+  ENDMETHOD.
+
+  METHOD toolbar_menu.
+    CASE function.
+      WHEN if_salv_c_function_tree=>agg.
+        result = VALUE #(
+          ( fcode = if_salv_c_function_tree=>agg_totals text = 'Total' )
+          ( fcode = if_salv_c_function_tree=>agg_average text = 'Average' )
+          ( fcode = if_salv_c_function_tree=>agg_min text = 'Minimum' )
+          ( fcode = if_salv_c_function_tree=>agg_max text = 'Maximum' ) ).
+      WHEN if_salv_c_function_tree=>print_view.
+        result = VALUE #(
+          ( fcode = if_salv_c_function_tree=>print_view text = 'Print view' )
+          ( fcode = if_salv_c_function_tree=>print_all text = 'Print entire hierarchy' )
+          ( fcode = if_salv_c_function_tree=>print_view_preview text = 'Print preview of view' )
+          ( fcode = if_salv_c_function_tree=>print_all_preview text = 'Print preview of entire hierarchy' ) ).
+      WHEN if_salv_c_function_tree=>layout_change.
+        result = VALUE #(
+          ( fcode = if_salv_c_function_tree=>layout_load text = 'Select layout...' )
+          ( fcode = if_salv_c_function_tree=>layout_change text = 'Change layout...' )
+          ( fcode = if_salv_c_function_tree=>layout_save text = 'Save layout...' )
+          ( fcode = if_salv_c_function_tree=>layout_maintain text = 'Manage layout...' ) ).
+* Only the change of the current layout works without a key to save it under.
+        IF mo_layout->get_save_restriction( ) IS INITIAL.
+          DELETE result WHERE fcode = if_salv_c_function_tree=>layout_save
+            OR fcode = if_salv_c_function_tree=>layout_maintain.
+        ENDIF.
+    ENDCASE.
+    LOOP AT result ASSIGNING FIELD-SYMBOL(<item>).
+      DATA(lv_index) = sy-tabix.
+      IF mo_functions->is_visible( CONV #( <item>-fcode ) ) = abap_false.
+        DELETE result INDEX lv_index.
+        CONTINUE.
+      ENDIF.
+      <item>-disabled = xsdbool( mo_functions->is_enabled( CONV #( <item>-fcode ) ) = abap_false ).
+    ENDLOOP.
+  ENDMETHOD.
+
+  METHOD application_buttons.
+    LOOP AT mo_functions->mt_functions INTO DATA(ls_function).
+      DATA(lv_left) = xsdbool( ls_function-function->get_position( ) = if_salv_c_function_position=>left_of_salv_functions ).
+      IF ls_function-function->get_salv_function( ) = abap_true
+          OR ls_function-function->get_visible( ) = abap_false
+          OR lv_left <> iv_left.
+        CONTINUE.
+      ENDIF.
+      APPEND VALUE #(
+        function  = ls_function-name
+        icon      = ls_function-function->get_icon( )
+        text      = ls_function-function->get_text( )
+        quickinfo = ls_function-function->get_tooltip( )
+        disabled  = xsdbool( ls_function-function->get_enable( ) = abap_false ) ) TO result.
+    ENDLOOP.
+  ENDMETHOD.
+
+  METHOD on_function.
+    IF mo_functions->is_item( fcode ) = abap_true AND mo_functions->is_salv_function( fcode ) = abap_false.
+      mo_events->raise_added_function( fcode ).
+      RETURN.
+    ENDIF.
+    mo_events->raise_before_salv_function( fcode ).
+    mo_tree->on_toolbar_function( fcode ).
+    read_tree_state( ).
+    adopt_user_changes( ).
+    mo_events->raise_after_salv_function( fcode ).
+  ENDMETHOD.
+
+  METHOD read_tree_state.
+    DATA lt_selected TYPE salv_t_nodes.
+
+    LOOP AT mo_tree->mt_html_nodes INTO DATA(ls_html_node).
+      READ TABLE mo_nodes->mt_nodes INTO DATA(ls_node) WITH KEY node_key = ls_html_node-node_key.
+      IF sy-subrc <> 0.
+        CONTINUE.
+      ENDIF.
+      ls_node-node->mv_expanded = ls_html_node-expanded.
+      IF ls_html_node-selected = abap_true.
+        APPEND ls_node TO lt_selected.
+      ENDIF.
+    ENDLOOP.
+    mo_selections->set_selected_nodes( lt_selected ).
+  ENDMETHOD.
+
+  METHOD adopt_user_changes.
+* What the user totals, moves or hides in the control is in the object model
+* afterwards: the next page is filled from there.
+    DATA(lt_fieldcat) = mo_tree->mt_fieldcatalog.
+    SORT lt_fieldcat STABLE BY col_pos.
+    LOOP AT lt_fieldcat INTO DATA(ls_fieldcat).
+      TRY.
+          mo_columns->set_column_position( columnname = ls_fieldcat-fieldname
+                                           position   = lines( lt_fieldcat ) ).
+          DATA(lo_column) = mo_columns->get_column( ls_fieldcat-fieldname ).
+          IF lo_column->is_visible( ) = ls_fieldcat-no_out.
+            lo_column->set_visible( xsdbool( ls_fieldcat-no_out = abap_false ) ).
+          ENDIF.
+        CATCH cx_salv_not_found.
+          CONTINUE.
+      ENDTRY.
+    ENDLOOP.
+    mo_aggregations->adopt( lt_fieldcat ).
+    mo_layout->ms_current_layout = VALUE #( layout = mo_tree->ms_variant-variant
+                                            text   = mo_tree->ms_variant-text ).
+  ENDMETHOD.
+
+  METHOD on_link_click.
+    mo_events->raise_link_click( columnname = CONV #( fieldname )
+                                 node_key   = CONV #( node_key ) ).
+  ENDMETHOD.
+
+  METHOD on_button_click.
+* SALV has no event of its own for a button: it is a link click.
+    mo_events->raise_link_click( columnname = fieldname
+                                 node_key   = node_key ).
+  ENDMETHOD.
+
+  METHOD on_item_double_click.
+    mo_events->raise_double_click( columnname = CONV #( fieldname )
+                                   node_key   = node_key ).
+  ENDMETHOD.
+
+  METHOD on_node_double_click.
+    mo_events->raise_double_click( columnname = '&Hierarchy'
+                                   node_key   = node_key ).
+  ENDMETHOD.
+
+  METHOD on_checkbox_change.
+    READ TABLE mo_nodes->mt_nodes INTO DATA(ls_node) WITH KEY node_key = node_key.
+    IF sy-subrc <> 0.
       RETURN.
     ENDIF.
     TRY.
-        DATA(lo_parent) = node->get_parent( ).
-        WHILE lo_parent IS BOUND.
-          IF lo_parent->is_folder( ) = abap_true
-              AND lo_parent->is_expanded( ) = abap_false.
-            value = abap_false.
-            RETURN.
-          ENDIF.
-          lo_parent = lo_parent->get_parent( ).
-        ENDWHILE.
+        ls_node-node->get_item( fieldname )->set_checked( xsdbool( checked = 'X' ) ).
       CATCH cx_salv_msg.
         RETURN.
     ENDTRY.
+    mo_events->raise_checkbox_change( columnname = fieldname
+                                      node_key   = node_key
+                                      checked    = xsdbool( checked = 'X' ) ).
   ENDMETHOD.
 
-  METHOD render_item.
-    DATA lo_item TYPE REF TO cl_salv_item.
-    TRY.
-        lo_item = node->get_item( columnname ).
-      CATCH cx_salv_msg.
-        RETURN.
-    ENDTRY.
-    DATA(lv_text) = lo_item->get_value( ).
-    IF lv_text IS INITIAL.
-      lv_text = node_cell_value( node       = node
-                                 columnname = columnname ).
-    ENDIF.
-    DATA(lv_type) = lo_item->get_type( ).
-    DATA(lv_key) = zcl_gg_gui_runtime=>escape_html( CONV string( node->get_key( ) ) ).
-    DATA(lv_column) = zcl_gg_gui_runtime=>escape_html( CONV string( columnname ) ).
-    DATA(lv_text_escaped) = zcl_gg_gui_runtime=>escape_html( lv_text ).
-    DATA(lv_accessible_text) = COND string(
-      WHEN lv_text IS INITIAL THEN |{ columnname } for { node->get_key( ) }|
-      ELSE lv_text ).
-    DATA(lv_accessible_escaped) = zcl_gg_gui_runtime=>escape_html( lv_accessible_text ).
-    DATA(lv_state) = COND string( WHEN lo_item->is_editable( ) = abap_true THEN '' ELSE ' aria-readonly="true"' ).
-    DATA(lv_checked) = COND string( WHEN lo_item->is_checked( ) = abap_true THEN ' checked' ELSE '' ).
-    CASE lv_type.
-      WHEN if_salv_c_cell_type=>checkbox OR if_salv_c_cell_type=>checkbox_hotspot.
-        value = |<label class="gg-salv-cell gg-salv-cell--checkbox"><input type="checkbox" aria-label="{ lv_accessible_escaped }" data-salv-event="checkbox-change" data-node-key="{ lv_key }" |
-                && |data-columnname="{ lv_column }"{ lv_checked }{ lv_state }><span class="gg-visually-hidden">{ lv_accessible_escaped }</span></label>|.
-      WHEN if_salv_c_cell_type=>button.
-        value = |<button type="button" class="gg-salv-cell gg-salv-cell--button" data-salv-event="button" data-node-key="{ lv_key }" data-columnname="{ lv_column }">{ lv_text_escaped }</button>|.
-      WHEN if_salv_c_cell_type=>dropdown.
-        value = |<select class="gg-salv-cell gg-salv-cell--dropdown" data-salv-event="dropdown" data-node-key="{ lv_key }" data-columnname="{ lv_column }"><option selected>{ lv_text_escaped }</option></select>|.
-      WHEN if_salv_c_cell_type=>link OR if_salv_c_cell_type=>hotspot.
-        value = |<a href="#" class="gg-salv-cell gg-salv-cell--link" data-salv-event="link-click" data-node-key="{ lv_key }" data-columnname="{ lv_column }"{ lv_state }>{ lv_text_escaped }</a>|.
-      WHEN OTHERS.
-        value = |<span class="gg-salv-cell" data-salv-event="text" data-node-key="{ lv_key }" data-columnname="{ lv_column }"{ lv_state }>{ lv_text_escaped }</span>|.
-    ENDCASE.
+  METHOD on_expand_nc.
+    mo_events->raise_expand_empty_folder( node_key ).
   ENDMETHOD.
 
 ENDCLASS.

@@ -4,6 +4,6 @@ test("ZCL_GG_EX_084 — opaque row tokens restore independent hidden values", as
   await openExample(page, host, 84);
   await expect(page.locator("[data-action-token]")).toHaveCount(2);
   await expect(page.locator("[data-action-token]").nth(0)).not.toHaveAttribute("data-action-token", await page.locator("[data-action-token]").nth(1).getAttribute("data-action-token"));
-  await submit(page, "Select line 2");
+  await page.getByRole("button", {name: "Select line 2"}).dblclick();
   await expect(page.locator(".gg-list-line")).toHaveText(["selected bravo"]);
 });

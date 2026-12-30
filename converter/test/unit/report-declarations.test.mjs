@@ -168,7 +168,7 @@ test("PERFORM of a FORM the program does not define is reported", async () => {
 // parameters, so es_variant = gs_variant became gs_variant -report.
 test("a function module call's period on a line of its own ends the last parameter", async () => {
   const start = method((await example(185)).classSource, "zif_gg_report_v1~start_of_selection");
-  assert.match(start, /is_request = VALUE #\( report = gs_variant-report \)/);
+  assert.match(start, /is_variant = gs_variant\n/);
   assert.match(start, /cs_variant = gs_variant\n\s+cv_exit\s+= gv_exit \)\./);
   // The adapters share the parameter scan.
   const result = await convert([

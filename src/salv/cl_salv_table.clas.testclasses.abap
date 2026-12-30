@@ -1,7 +1,10 @@
 CLASS ltcl_salv_table_support DEFINITION FINAL FOR TESTING DURATION SHORT RISK LEVEL HARMLESS.
   PRIVATE SECTION.
     METHODS renders_structured_rows FOR TESTING.
-    METHODS keeps_selection_and_functions FOR TESTING.
+    METHODS keeps_selection_and_functions FOR TESTING
+      RAISING
+        cx_salv_existing
+        cx_salv_wrong_call.
     METHODS filtered_selection_keeps_index FOR TESTING RAISING cx_salv_not_found cx_salv_data_error cx_salv_existing.
     METHODS form_layout_features FOR TESTING.
     METHODS applies_filter_and_sort_state FOR TESTING
@@ -28,15 +31,26 @@ CLASS ltcl_salv_table_support DEFINITION FINAL FOR TESTING DURATION SHORT RISK L
     METHODS toolbar_follows_functions FOR TESTING
       RAISING
         cx_salv_not_found
+        cx_salv_wrong_call
+        cx_salv_existing.
+    METHODS set_all_defaults_to_true FOR TESTING
+      RAISING
+        cx_salv_existing
         cx_salv_wrong_call.
-    METHODS set_all_defaults_to_true FOR TESTING.
-    METHODS set_all_false_hides_toolbar FOR TESTING.
+    METHODS set_all_false_hides_toolbar FOR TESTING
+      RAISING
+        cx_salv_existing
+        cx_salv_wrong_call.
     METHODS grid_less_functions_add_none FOR TESTING.
     METHODS set_all_keeps_later_settings FOR TESTING
       RAISING
         cx_salv_not_found
+        cx_salv_wrong_call
+        cx_salv_existing.
+    METHODS added_function_on_empty_grid FOR TESTING
+      RAISING
+        cx_salv_existing
         cx_salv_wrong_call.
-    METHODS added_function_on_empty_grid FOR TESTING.
     METHODS shows_rows_added_after_factory FOR TESTING.
     METHODS displays_in_its_container FOR TESTING.
     METHODS keeps_print_settings FOR TESTING.
@@ -425,8 +439,9 @@ CLASS ltcl_salv_table_support IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD grid_less_functions_add_none.
-* Views, graphics and the detail screen have no counterpart in the grid, so
-* enabling them adds no button and no toolbar; changing the layout does.
+* Embedded spreadsheets and graphics have no counterpart in the grid, so
+* enabling them adds no button and no toolbar; the details and changing the
+* layout do.
     DATA lt_rows TYPE STANDARD TABLE OF i WITH DEFAULT KEY.
     DATA lo_salv TYPE REF TO cl_salv_table.
 
@@ -436,16 +451,17 @@ CLASS ltcl_salv_table_support IMPLEMENTATION.
         r_salv_table = lo_salv
       CHANGING
         t_table      = lt_rows ).
-    lo_salv->get_functions( )->set_group_view( ).
+    lo_salv->get_functions( )->set_view_excel( ).
     lo_salv->get_functions( )->set_graphics( ).
-    lo_salv->get_functions( )->set_detail( ).
 
     DATA(lv_html) = lo_salv->get_html( ).
     cl_abap_unit_assert=>assert_false( act = xsdbool( lv_html CS 'gg-alv-toolbar' ) ).
     cl_abap_unit_assert=>assert_false( act = xsdbool( lv_html CS '|GRAPHICS"' ) ).
 
-    lo_salv->get_functions( )->set_layout_maintain( ).
+    lo_salv->get_functions( )->set_detail( ).
+    lo_salv->get_functions( )->set_layout_change( ).
     lv_html = lo_salv->get_html( ).
+    cl_abap_unit_assert=>assert_true( act = xsdbool( lv_html CS '|&amp;DETAIL"' ) ).
     cl_abap_unit_assert=>assert_true( act = xsdbool( lv_html CS '|&amp;COL0"' ) ).
     cl_abap_unit_assert=>assert_false( act = xsdbool( lv_html CS '|&amp;GRAPH"' ) ).
   ENDMETHOD.
@@ -468,8 +484,8 @@ CLASS ltcl_salv_table_support IMPLEMENTATION.
     lo_salv->get_functions( )->set_all( value = abap_false ).
 
     DATA(lv_html) = lo_salv->get_html( ).
-    cl_abap_unit_assert=>assert_false( act = xsdbool( lv_html CS 'gg-alv-toolbar' ) ).
-    cl_abap_unit_assert=>assert_false( act = xsdbool( lv_html CS '|REFRESH"' ) ).
+* The program's own function is no generic one and stays.
+    cl_abap_unit_assert=>assert_true( act = xsdbool( lv_html CS '|REFRESH"' ) ).
     cl_abap_unit_assert=>assert_false( act = xsdbool( lv_html CS '|&amp;SORT_ASC"' ) ).
   ENDMETHOD.
 
@@ -614,7 +630,9 @@ CLASS ltcl_salv_table_support IMPLEMENTATION.
     lo_salv->set_end_of_list_print( lo_form ).
     cl_abap_unit_assert=>assert_equals( act = lo_salv->get_end_of_list_print( )
                                         exp = lo_form ).
-    cl_abap_unit_assert=>assert_false( xsdbool( lo_salv->get_html( ) CS 'Printed footer' ) ).
+* Only the printout shows it.
+    cl_abap_unit_assert=>assert_char_cp( act = lo_salv->get_html( )
+                                         exp = '*<div class="gg-salv-end-of-list gg-print-only">*Printed footer*' ).
   ENDMETHOD.
 
   METHOD edit_restricted_columns.

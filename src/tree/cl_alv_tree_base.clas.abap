@@ -1,5 +1,5 @@
 CLASS cl_alv_tree_base DEFINITION PUBLIC INHERITING FROM cl_gui_control
-  GLOBAL FRIENDS cl_gui_cfw cl_gui_alv_tree zcl_gg_host_runtime.
+  GLOBAL FRIENDS cl_gui_cfw cl_gui_alv_tree cl_salv_tree zcl_gg_host_runtime.
   PUBLIC SECTION.
     TYPES ty_instances TYPE STANDARD TABLE OF REF TO cl_alv_tree_base WITH DEFAULT KEY.
 
@@ -7,6 +7,16 @@ CLASS cl_alv_tree_base DEFINITION PUBLIC INHERITING FROM cl_gui_control
     CONSTANTS c_virtual_root_node TYPE lvc_nkey VALUE '&VIRTUALROOT'.
     CONSTANTS c_hierarchy_header_name TYPE lvc_fname VALUE 'HierarchyHeader'.
 
+    CONSTANTS mc_fc_collapse TYPE ui_func VALUE '&COLLAPSE'.
+    CONSTANTS mc_fc_col_invisible TYPE ui_func VALUE '&COL_INV'.
+    CONSTANTS mc_fc_col_optimize TYPE ui_func VALUE '&OPTIMIZE'.
+    CONSTANTS mc_fc_detail TYPE ui_func VALUE '&DETAIL'.
+    CONSTANTS mc_fc_expand TYPE ui_func VALUE '&EXPAND'.
+    CONSTANTS mc_fc_find TYPE ui_func VALUE '&FIND'.
+    CONSTANTS mc_fc_find_more TYPE ui_func VALUE '&FIND_MORE'.
+    CONSTANTS mc_fc_print_prev TYPE ui_func VALUE '&PRINT_PREV'.
+    CONSTANTS mc_fc_print_prev_all TYPE ui_func VALUE '&PRINT_PREV_ALL'.
+    CONSTANTS mc_fc_settop TYPE ui_func VALUE '&SETTOP'.
     CONSTANTS mc_fc_current_variant TYPE ui_func VALUE '&COL0'.
     CONSTANTS mc_fc_load_variant TYPE ui_func VALUE '&LOAD'.
     CONSTANTS mc_fc_maintain_variant TYPE ui_func VALUE '&MAINTAIN'.
@@ -66,6 +76,8 @@ CLASS cl_alv_tree_base DEFINITION PUBLIC INHERITING FROM cl_gui_control
   PROTECTED SECTION.
     METHODS dispatch_frontend_event REDEFINITION.
     METHODS is_application_event REDEFINITION.
+    METHODS prepare_render REDEFINITION.
+    METHODS leave_page REDEFINITION.
 
     DATA m_batch_mode TYPE sy-batch.
     DATA m_fcode TYPE sy-ucomm.
@@ -107,13 +119,50 @@ CLASS cl_alv_tree_base DEFINITION PUBLIC INHERITING FROM cl_gui_control
              open_image   TYPE string,
              item_layout  TYPE lvc_t_layi,
              data_row     TYPE REF TO data,
+             outtab_index TYPE i,
+             hidden       TYPE abap_bool,
+             style        TYPE i,
            END OF ty_html_node.
     TYPES ty_html_nodes TYPE STANDARD TABLE OF ty_html_node WITH DEFAULT KEY.
     TYPES ty_node_keys TYPE HASHED TABLE OF string WITH UNIQUE KEY table_line.
+* The nodes in the order they are shown: each node is followed by its subtree.
     DATA mt_html_nodes TYPE ty_html_nodes.
+    DATA mv_last_node_number TYPE i.
+    DATA mv_html_outdated TYPE abap_bool.
+    DATA mv_selected_field TYPE lvc_fname.
+* A SALV tree is the model of its tree control: it fills the nodes before each
+* page and takes the events.
+    DATA mo_salv TYPE REF TO cl_salv_tree.
+    DATA mv_html_title TYPE string.
+* The context menu the program filled for a node or an item of it. It is shown
+* on the next page only.
+    TYPES: BEGIN OF ty_menu,
+             node_key  TYPE string,
+             fieldname TYPE lvc_fname,
+             items     TYPE zcl_gg_context_menu_state=>ty_items,
+           END OF ty_menu.
+    DATA ms_menu TYPE ty_menu.
+    DATA ms_open_menu TYPE ty_menu.
+* The calculated values of the nodes with children, see update_calculations.
+    TYPES: BEGIN OF ty_total,
+             node_key  TYPE string,
+             fieldname TYPE lvc_fname,
+             value     TYPE string,
+           END OF ty_total.
+    DATA mt_totals TYPE HASHED TABLE OF ty_total WITH UNIQUE KEY node_key fieldname.
     DATA mv_html_top_node TYPE string.
     DATA mv_find_text TYPE string.
     DATA mv_search_dialog TYPE string.
+* What a SALV tree shows above and below the tree.
+    DATA mv_top_html TYPE string.
+    DATA mv_end_html TYPE string.
+    DATA ms_variant TYPE disvariant.
+    DATA mv_variant_save TYPE c LENGTH 1.
+    DATA mv_variant_default TYPE abap_bool.
+    DATA mv_layout_function TYPE string.
+    DATA mo_layout_dialog TYPE REF TO cl_alv_layout_dialog.
+* The columns whose heading the user marked.
+    DATA mt_selected_columns TYPE lvc_t_col.
     TYPES: BEGIN OF ty_search_field,
              name  TYPE string,
              value TYPE string,
@@ -139,6 +188,19 @@ CLASS cl_alv_tree_base DEFINITION PUBLIC INHERITING FROM cl_gui_control
         i_model_mode          TYPE abap_bool OPTIONAL.
 
     METHODS set_toolbar_buttons.
+
+* The menu of a standard button, without the functions the program excluded.
+    METHODS set_toolbar_menu
+      IMPORTING
+        fcode TYPE ui_func
+        items TYPE ttb_button.
+
+    METHODS set_type_from_outtab.
+
+* Totals the marked columns; a second time takes the total away again.
+    METHODS calculate_columns
+      IMPORTING
+        fcode TYPE ui_func.
 
     METHODS add_column
       IMPORTING
@@ -335,7 +397,66 @@ CLASS cl_alv_tree_base DEFINITION PUBLIC INHERITING FROM cl_gui_control
         is_folder      TYPE abap_bool OPTIONAL
         node_image     TYPE string OPTIONAL
         open_image     TYPE string OPTIONAL
-        it_item_layout TYPE lvc_t_layi OPTIONAL.
+        it_item_layout TYPE lvc_t_layi OPTIONAL
+        relationship   TYPE i DEFAULT cl_tree_control_base=>relat_last_child
+        hidden         TYPE abap_bool OPTIONAL
+        style          TYPE i OPTIONAL.
+
+    METHODS new_node_key
+      RETURNING
+        VALUE(result) TYPE string.
+
+* The index after the last node of the subtree that starts at INDEX.
+    METHODS subtree_end
+      IMPORTING
+        index         TYPE i
+      RETURNING
+        VALUE(result) TYPE i.
+
+    METHODS node_has_children
+      IMPORTING
+        node_key      TYPE string
+      RETURNING
+        VALUE(result) TYPE abap_bool.
+
+    METHODS is_numeric_field
+      IMPORTING
+        is_fieldcat   TYPE lvc_s_fcat
+      RETURNING
+        VALUE(result) TYPE abap_bool.
+
+    METHODS item_html
+      IMPORTING
+        is_node       TYPE ty_html_node
+        fieldname     TYPE lvc_fname
+        text          TYPE string
+        checkbox      TYPE abap_bool OPTIONAL
+      RETURNING
+        VALUE(result) TYPE string.
+
+    CLASS-METHODS style_class
+      IMPORTING
+        style         TYPE i
+      RETURNING
+        VALUE(result) TYPE string.
+
+* The open context menu when it belongs to this node and field.
+    METHODS render_menu
+      IMPORTING
+        node_key      TYPE string
+        fieldname     TYPE lvc_fname OPTIONAL
+      RETURNING
+        VALUE(result) TYPE string.
+
+    METHODS render_salv_toolbar
+      RETURNING
+        VALUE(result) TYPE string.
+
+* Expands or collapses the subtrees of the selected nodes, or the whole tree
+* when none is selected.
+    METHODS expand_selection
+      IMPORTING
+        expanded TYPE abap_bool.
 
     METHODS refresh_tree_html.
 
@@ -349,10 +470,24 @@ CLASS cl_alv_tree_base DEFINITION PUBLIC INHERITING FROM cl_gui_control
       IMPORTING key           TYPE string
       RETURNING VALUE(result) TYPE string.
 
+    METHODS start_layout_dialog.
+
+    METHODS change_layout
+      IMPORTING
+        iv_action TYPE string
+        iv_name   TYPE string.
+
     METHODS render_search_dialog
       RETURNING VALUE(result) TYPE string.
 
     METHODS node_field_text
+      IMPORTING
+        is_node               TYPE ty_html_node
+        fieldname             TYPE lvc_fname
+      RETURNING VALUE(result) TYPE string.
+
+* The value as the program holds it, not formatted for output.
+    METHODS node_field_value
       IMPORTING
         is_node               TYPE ty_html_node
         fieldname             TYPE lvc_fname
@@ -396,6 +531,10 @@ CLASS cl_alv_tree_base DEFINITION PUBLIC INHERITING FROM cl_gui_control
         visible  TYPE abap_bool.
 
     METHODS tree_html
+      RETURNING
+        VALUE(result) TYPE string.
+
+    METHODS render_headings
       RETURNING
         VALUE(result) TYPE string.
 
@@ -449,7 +588,24 @@ ENDCLASS.
 
 CLASS cl_alv_tree_base IMPLEMENTATION.
   METHOD is_application_event.
-    result = xsdbool( event <> 'SEARCH' ).
+* Selecting and expanding happen in the frontend, and so does the search
+* dialog. The other events run PAI only when the program registered them as
+* application events.
+    DATA(lv_eventid) = SWITCH i( event
+      WHEN 'TREE_CHECKBOX' THEN cl_item_tree_control=>eventid_checkbox_change
+      WHEN 'TREE_LINK' THEN cl_item_tree_control=>eventid_link_click
+      WHEN 'TREE_ITEM_BUTTON' THEN cl_item_tree_control=>eventid_button_click
+      WHEN 'TREE_ITEM_DOUBLE' THEN cl_item_tree_control=>eventid_item_double_click
+      WHEN 'TREE_NODE_DOUBLE' THEN cl_tree_control_base=>eventid_node_double_click
+      WHEN 'TREE_CONTEXT' OR 'TREE_MENU' THEN COND #(
+        WHEN line_exists( mt_frontend_events[ eventid = cl_item_tree_control=>eventid_item_context_menu_req ] )
+          THEN cl_item_tree_control=>eventid_item_context_menu_req
+        ELSE cl_tree_control_base=>eventid_node_context_menu_req )
+      WHEN 'TREE_TOGGLE' THEN cl_tree_control_base=>eventid_expand_no_children ).
+    IF lv_eventid <> 0.
+      READ TABLE mt_frontend_events INTO DATA(ls_event) WITH KEY eventid = lv_eventid.
+      result = xsdbool( sy-subrc = 0 AND ls_event-appl_event = abap_true ).
+    ENDIF.
   ENDMETHOD.
 
   METHOD dispatch_frontend_event.
@@ -512,7 +668,18 @@ CLASS cl_alv_tree_base IMPLEMENTATION.
     DATA lt_selected_keys TYPE STANDARD TABLE OF string WITH DEFAULT KEY.
     CLEAR result.
     CASE event.
+      WHEN 'LAYOUT'.
+        IF mo_layout_dialog IS BOUND.
+          change_layout( iv_action = node_key
+                         iv_name   = fieldname ).
+        ENDIF.
+        refresh_tree_html( ).
+        result = abap_true.
       WHEN 'TREE_SELECT'.
+        mv_selected_field = COND #( WHEN m_item_selection = abap_true
+                                    THEN COND lvc_fname( WHEN fieldname IS INITIAL
+                                                         THEN c_hierarchy_column_name
+                                                         ELSE fieldname ) ).
         LOOP AT mt_html_nodes INTO DATA(ls_selected_node).
           ls_selected_node-selected = abap_false.
           MODIFY mt_html_nodes FROM ls_selected_node INDEX sy-tabix.
@@ -551,29 +718,10 @@ CLASS cl_alv_tree_base IMPLEMENTATION.
       WHEN 'SEARCH'.
         CASE node_key.
           WHEN 'APPLY'.
-            CASE mv_search_dialog.
-              WHEN 'FIND'.
-                mv_find_text = search_input( 'term' ).
-                reveal_find_matches( ).
-              WHEN 'FILTER'.
-                DATA(lv_fieldname) = CONV lvc_fname( search_input( 'field' ) ).
-                IF lv_fieldname = c_hierarchy_column_name
-                    OR line_exists( mt_fieldcatalog[ fieldname = lv_fieldname tech = space no_out = space ] ).
-                  DELETE mt_filter WHERE fieldname = lv_fieldname.
-                  IF search_input( 'term' ) IS NOT INITIAL.
-                    APPEND VALUE #( fieldname = lv_fieldname sign = 'I'
-                      option = search_input( 'option' ) low = search_input( 'term' ) ) TO mt_filter.
-                  ENDIF.
-                ENDIF.
-                reveal_filter_matches( ).
-            ENDCASE.
+            mv_find_text = search_input( 'term' ).
+            reveal_find_matches( ).
           WHEN 'CLEAR'.
-            CASE mv_search_dialog.
-              WHEN 'FILTER'.
-                CLEAR mt_filter.
-              WHEN 'FIND'.
-                CLEAR mv_find_text.
-            ENDCASE.
+            CLEAR mv_find_text.
         ENDCASE.
         CLEAR: mv_search_dialog, mt_search_input.
         refresh_tree_html( ).
@@ -583,19 +731,84 @@ CLASS cl_alv_tree_base IMPLEMENTATION.
 
   METHOD receive_frontend_values.
     mt_search_input = values.
+    IF NOT line_exists( values[ name = 'present' ] ).
+      RETURN.
+    ENDIF.
+    DATA(lt_columns) = mt_selected_columns.
+    CLEAR mt_selected_columns.
+    LOOP AT values INTO DATA(ls_value) WHERE value IS NOT INITIAL.
+      IF ls_value-name CP 'column:*'.
+        APPEND VALUE #( fieldname = ls_value-value ) TO mt_selected_columns.
+      ENDIF.
+    ENDLOOP.
+    IF mt_selected_columns <> lt_columns.
+      refresh_tree_html( ).
+    ENDIF.
   ENDMETHOD.
 
   METHOD on_toolbar_function.
     CASE fcode.
-      WHEN '&FIND'.
+      WHEN '&EXPAND'.
+        expand_selection( abap_true ).
+        RETURN.
+      WHEN '&COLLAPSE'.
+        expand_selection( abap_false ).
+        RETURN.
+      WHEN mc_fc_find.
         mv_search_dialog = 'FIND'.
-      WHEN '&FILTER'.
-        mv_search_dialog = 'FILTER'.
+      WHEN mc_fc_calculate OR mc_fc_calculate_sum OR mc_fc_calculate_avg OR mc_fc_calculate_min OR mc_fc_calculate_max.
+        calculate_columns( fcode ).
+        RETURN.
+      WHEN mc_fc_current_variant OR mc_fc_load_variant OR mc_fc_save_variant OR mc_fc_maintain_variant.
+        mv_layout_function = fcode.
+        start_layout_dialog( ).
       WHEN OTHERS.
         RETURN.
     ENDCASE.
     CLEAR mt_search_input.
     refresh_tree_html( ).
+  ENDMETHOD.
+
+  METHOD start_layout_dialog.
+* The layout of a tree is about its columns; it has no sort order or filter.
+    DATA(ls_options) = VALUE cl_alv_layout_dialog=>ty_options( save         = mv_variant_save
+                                                               default      = mv_variant_default
+                                                               groups       = mt_special_groups
+                                                               columns_only = abap_true ).
+    LOOP AT mt_fieldcatalog INTO DATA(ls_fieldcat).
+      IF is_numeric_field( ls_fieldcat ) = abap_true.
+        APPEND ls_fieldcat-fieldname TO ls_options-numeric.
+      ENDIF.
+    ENDLOOP.
+    mo_layout_dialog = NEW #( io_control = me ).
+    mo_layout_dialog->start( iv_function = mv_layout_function
+                             is_settings = VALUE #( fieldcat = mt_fieldcatalog
+                                                    sort     = mt_sort
+                                                    variant  = ms_variant )
+                             is_options  = ls_options ).
+  ENDMETHOD.
+
+  METHOD change_layout.
+    DATA(ls_settings) = VALUE cl_alv_layout_dialog=>ty_settings( fieldcat = mt_fieldcatalog
+                                                                 sort     = mt_sort
+                                                                 variant  = ms_variant ).
+    mo_layout_dialog->execute(
+      EXPORTING
+        iv_action   = iv_action
+        iv_name     = iv_name
+        it_input    = CONV #( mt_search_input )
+      IMPORTING
+        ev_closed   = DATA(lv_closed)
+      CHANGING
+        cs_settings = ls_settings ).
+    IF lv_closed = abap_false.
+      RETURN.
+    ENDIF.
+    CLEAR mv_layout_function.
+    mt_fieldcatalog = ls_settings-fieldcat.
+    mt_sort = ls_settings-sort.
+    ms_variant = ls_settings-variant.
+    update_calculations( ).
   ENDMETHOD.
 
   METHOD search_input.
@@ -610,43 +823,51 @@ CLASS cl_alv_tree_base IMPLEMENTATION.
       RETURN.
     ENDIF.
 
-    DATA(lv_body) = ``.
-    IF mv_search_dialog = 'FILTER'.
-      lv_body = |<label>Column <select name="{ frontend_field_name( 'field' ) }"><option value="{ escape_html( CONV string( c_hierarchy_column_name ) ) }">Hierarchy</option>|.
-      LOOP AT mt_fieldcatalog INTO DATA(ls_fieldcat)
-          WHERE tech IS INITIAL AND no_out IS INITIAL.
-        DATA(lv_heading) = COND string(
-          WHEN ls_fieldcat-coltext IS NOT INITIAL THEN ls_fieldcat-coltext
-          ELSE ls_fieldcat-fieldname ).
-        lv_body = lv_body && |<option value="{ escape_html( CONV string( ls_fieldcat-fieldname ) ) }">{ escape_html( lv_heading ) }</option>|.
-      ENDLOOP.
-      lv_body = lv_body
-                && |</select></label><label>Comparison <select name="{ frontend_field_name( 'option' ) }"><option>EQ</option><option>NE</option><option>CP</option><option>GE</option><option>LE</option></select></label>|.
-    ENDIF.
-    lv_body = lv_body && |<label>Text <input name="{ frontend_field_name( 'term' ) }" type="text" value="{ COND string( WHEN mv_search_dialog = 'FIND' THEN escape_html( mv_find_text ) ELSE `` ) }"></label>|.
+    DATA(lv_body) = |<label>Search Term:<input autofocus name="{ frontend_field_name( 'term' ) }" type="text" value="{ escape_html( mv_find_text ) }"></label>|.
     DATA(lv_apply) = frontend_event_value( event  = 'SEARCH'
                                            params = VALUE #( ( `APPLY` ) ) ).
     DATA(lv_clear) = frontend_event_value( event  = 'SEARCH'
                                            params = VALUE #( ( `CLEAR` ) ) ).
     DATA(lv_cancel) = frontend_event_value( event  = 'SEARCH'
                                             params = VALUE #( ( `CANCEL` ) ) ).
-    DATA(lv_clear_button) = COND string(
-      WHEN mv_search_dialog = 'FILTER' AND mt_filter IS NOT INITIAL
-        OR mv_search_dialog = 'FIND' AND mv_find_text IS NOT INITIAL
-      THEN |<button type="submit" name="gg_control_event" value="{ lv_clear }" formnovalidate>Clear</button>|
-      ELSE `` ).
-    result = |<section class="gg-alv-layout-dialog" role="dialog" aria-label="{ mv_search_dialog }"><h3>{ mv_search_dialog }</h3>{ lv_body }<footer><button type="submit" name="gg_control_event" value="{ lv_apply }" |
-             && |formnovalidate>Apply</button>{ lv_clear_button }<button type="submit" name="gg_control_event" value="{ lv_cancel }" formnovalidate>Cancel</button></footer></section>|.
+    result = dialog_html(
+      title  = `Find`
+      body   = |<div class="gg-dialog-fields">{ lv_body }</div>|
+      footer = dialog_button( event = lv_apply
+                              icon  = `ICON_SYSTEM_OKAY`
+                              label = `Continue` )
+        && COND string( WHEN mv_find_text IS NOT INITIAL
+                        THEN dialog_button( event = lv_clear
+                                            icon  = `ICON_DELETE`
+                                            label = `Clear` ) )
+        && dialog_button( event = lv_cancel
+                          icon  = `ICON_CANCEL`
+                          label = `Cancel` )
+      cancel = lv_cancel ).
   ENDMETHOD.
 
   METHOD node_field_text.
+    result = node_field_value( is_node   = is_node
+                               fieldname = fieldname ).
+    READ TABLE mt_fieldcatalog INTO DATA(ls_fieldcat) WITH KEY fieldname = fieldname.
+    IF sy-subrc = 0 AND fieldname <> c_hierarchy_column_name.
+      result = cl_gui_control=>format_field_value( iv_value    = result
+                                                   is_fieldcat = ls_fieldcat ).
+    ENDIF.
+  ENDMETHOD.
+
+  METHOD node_field_value.
     IF fieldname = c_hierarchy_column_name.
       result = is_node-text.
       RETURN.
     ENDIF.
-    READ TABLE mt_fieldcatalog INTO DATA(ls_fieldcat)
-      WITH KEY fieldname = fieldname.
-    IF sy-subrc <> 0.
+    IF NOT line_exists( mt_fieldcatalog[ fieldname = fieldname ] ).
+      RETURN.
+    ENDIF.
+    READ TABLE mt_totals INTO DATA(ls_total)
+      WITH TABLE KEY node_key = is_node-node_key fieldname = fieldname.
+    IF sy-subrc = 0.
+      result = ls_total-value.
       RETURN.
     ENDIF.
     IF is_node-data_row IS BOUND.
@@ -654,13 +875,9 @@ CLASS cl_alv_tree_base IMPLEMENTATION.
       IF sy-subrc = 0.
         ASSIGN COMPONENT fieldname OF STRUCTURE <row> TO FIELD-SYMBOL(<component>).
         IF sy-subrc = 0.
-          result = cl_gui_control=>format_external_value(
-            iv_value = |{ <component> }|
-            iv_type  = CONV string( ls_fieldcat-inttype ) ).
+          result = |{ <component> }|.
         ENDIF.
       ENDIF.
-    ELSEIF ls_fieldcat-do_sum = abap_true.
-      result = '0'.
     ENDIF.
   ENDMETHOD.
 
@@ -679,7 +896,7 @@ CLASS cl_alv_tree_base IMPLEMENTATION.
       SHIFT lv_high RIGHT DELETING TRAILING space.
       SHIFT lv_high LEFT DELETING LEADING space.
       IF cl_gui_control=>compare_option(
-          iv_value         = node_field_text( is_node = is_node fieldname = ls_filter-fieldname )
+          iv_value         = node_field_value( is_node = is_node fieldname = ls_filter-fieldname )
           iv_option        = CONV string( ls_filter-option )
           iv_low           = lv_low
           iv_high          = lv_high
@@ -786,13 +1003,14 @@ CLASS cl_alv_tree_base IMPLEMENTATION.
     IF mr_toolbar IS BOUND.
       IF mt_toolbar IS INITIAL.
         mt_toolbar = VALUE #(
-          ( function = '&FILTER' icon = 'search-plus' butn_type = 0 quickinfo = 'Filter' )
-          ( function = '&SORT_ASC' icon = 'arrow-bar-to-up' butn_type = 0 disabled = abap_true quickinfo = 'Sort unavailable for hierarchical rows' )
-          ( function = '&FIND' icon = 'binoculars' butn_type = 0 quickinfo = 'Find' )
-          ( function = '&SUMC' icon = 'database' butn_type = 0 disabled = abap_true quickinfo = 'Use the report calculation action' )
-          ( function = '&&SEP' icon = `` butn_type = 2 )
-          ( function = '&PRINT' icon = 'printer' butn_type = 0 disabled = abap_true quickinfo = 'Print unavailable in browser' )
-          ( function = '&VIEW' icon = 'device-desktop' butn_type = 0 disabled = abap_true quickinfo = 'Layout variants unavailable in browser' ) ).
+          ( function = '&EXPAND' icon = 'chevron-down' butn_type = 0 quickinfo = 'Expand subtree' )
+          ( function = '&COLLAPSE' icon = 'chevron-up' butn_type = 0 quickinfo = 'Collapse subtree' )
+          ( function = '&&SEP' icon = `` butn_type = cntb_btype_sep )
+          ( function = mc_fc_find icon = 'binoculars' butn_type = 0 quickinfo = 'Find' )
+          ( function = mc_fc_calculate icon = 'sum' butn_type = cntb_btype_dropdown quickinfo = 'Total' )
+          ( function = '&&SEP' icon = `` butn_type = cntb_btype_sep )
+          ( function = mc_fc_print_back icon = 'printer' butn_type = cntb_btype_dropdown quickinfo = 'Print' )
+          ( function = mc_fc_current_variant icon = 'table' butn_type = cntb_btype_dropdown quickinfo = 'Layout' ) ).
         LOOP AT mt_toolbar INTO DATA(ls_toolbar_button).
           IF line_exists( mt_toolbar_excluding[ table_line = ls_toolbar_button-function ] ).
             DELETE mt_toolbar INDEX sy-tabix.
@@ -800,7 +1018,81 @@ CLASS cl_alv_tree_base IMPLEMENTATION.
         ENDLOOP.
       ENDIF.
       mr_toolbar->add_button_group( data_table = mt_toolbar ).
+      set_toolbar_menu( fcode = mc_fc_calculate
+                        items = VALUE #(
+                          ( function = mc_fc_calculate_sum text = 'Total' )
+                          ( function = mc_fc_calculate_avg text = 'Average' )
+                          ( function = mc_fc_calculate_min text = 'Minimum' )
+                          ( function = mc_fc_calculate_max text = 'Maximum' ) ) ).
+      set_toolbar_menu( fcode = mc_fc_print_back
+                        items = VALUE #(
+                          ( function = mc_fc_print_back text = 'Print view' )
+                          ( function = mc_fc_print_back_all text = 'Print entire hierarchy' )
+                          ( function = mc_fc_print_prev text = 'Print preview of view' )
+                          ( function = mc_fc_print_prev_all text = 'Print preview of entire hierarchy' ) ) ).
+      set_toolbar_menu( fcode = mc_fc_current_variant
+                        items = COND #(
+                          WHEN mv_variant_save IS INITIAL
+                          THEN VALUE #( ( function = mc_fc_current_variant text = 'Change layout...' )
+                                        ( function = mc_fc_load_variant text = 'Select layout...' ) )
+                          ELSE VALUE #( ( function = mc_fc_current_variant text = 'Change layout...' )
+                                        ( function = mc_fc_load_variant text = 'Select layout...' )
+                                        ( function = mc_fc_save_variant text = 'Save layout...' )
+                                        ( function = mc_fc_maintain_variant text = 'Manage layouts...' ) ) ) ).
     ENDIF.
+  ENDMETHOD.
+
+  METHOD set_toolbar_menu.
+    DATA(lo_menu) = NEW cl_ctmenu( ).
+    LOOP AT items INTO DATA(ls_item).
+      IF NOT line_exists( mt_toolbar_excluding[ table_line = ls_item-function ] ).
+        lo_menu->add_function( fcode = ls_item-function
+                               text  = ls_item-text ).
+      ENDIF.
+    ENDLOOP.
+    mr_toolbar->set_static_ctxmenu( fcode   = fcode
+                                    ctxmenu = lo_menu ).
+  ENDMETHOD.
+
+  METHOD set_type_from_outtab.
+* A catalog entry without an internal type takes the type of the output
+* table's field.
+    DATA lr_row TYPE REF TO data.
+    FIELD-SYMBOLS <outtab> TYPE STANDARD TABLE.
+    FIELD-SYMBOLS <row> TYPE any.
+    FIELD-SYMBOLS <component> TYPE any.
+
+    IF mt_outtab IS NOT BOUND.
+      RETURN.
+    ENDIF.
+    ASSIGN mt_outtab->* TO <outtab>.
+    CREATE DATA lr_row LIKE LINE OF <outtab>.
+    ASSIGN lr_row->* TO <row>.
+    LOOP AT mt_fieldcatalog ASSIGNING FIELD-SYMBOL(<fieldcat>) WHERE inttype IS INITIAL.
+      ASSIGN COMPONENT <fieldcat>-fieldname OF STRUCTURE <row> TO <component>.
+      IF sy-subrc = 0.
+        DESCRIBE FIELD <component> TYPE <fieldcat>-inttype.
+      ENDIF.
+    ENDLOOP.
+  ENDMETHOD.
+
+  METHOD calculate_columns.
+    DATA(lv_aggregation) = SWITCH lvc_s_fcat-do_sum( fcode
+      WHEN mc_fc_calculate_min THEN 'A'
+      WHEN mc_fc_calculate_max THEN 'B'
+      WHEN mc_fc_calculate_avg THEN 'C'
+      ELSE 'X' ).
+    IF mt_selected_columns IS INITIAL.
+      send_message( `Select at least one column` ).
+      RETURN.
+    ENDIF.
+    LOOP AT mt_fieldcatalog ASSIGNING FIELD-SYMBOL(<fieldcat>).
+      IF line_exists( mt_selected_columns[ fieldname = <fieldcat>-fieldname ] )
+          AND is_numeric_field( <fieldcat> ) = abap_true.
+        <fieldcat>-do_sum = COND #( WHEN <fieldcat>-do_sum = lv_aggregation THEN space ELSE lv_aggregation ).
+      ENDIF.
+    ENDLOOP.
+    update_calculations( ).
   ENDMETHOD.
 
   METHOD set_filter.
@@ -842,14 +1134,12 @@ CLASS cl_alv_tree_base IMPLEMENTATION.
       lv_parent_key = i_relat_node_key.
     ENDIF.
 
-    lv_new_key = |MODEL-{ lines( mt_html_nodes ) + 1 }|.
-    WHILE line_exists( mt_html_nodes[ node_key = lv_new_key ] ).
-      lv_new_key = |MODEL-{ lines( mt_html_nodes ) + 1 }-{ sy-index }|.
-    ENDWHILE.
+    lv_new_key = new_node_key( ).
     add_html_node(
-      node_key   = lv_new_key
-      parent_key = lv_parent_key
-      text       = COND #( WHEN i_node_text IS SUPPLIED AND i_node_text IS NOT INITIAL
+      node_key     = lv_new_key
+      parent_key   = lv_parent_key
+      relationship = i_relationship
+      text         = COND #( WHEN i_node_text IS SUPPLIED AND i_node_text IS NOT INITIAL
                             THEN i_node_text
                             ELSE lv_new_key ) ).
     APPEND VALUE #( ) TO mt_index_outtab.
@@ -1025,13 +1315,22 @@ CLASS cl_alv_tree_base IMPLEMENTATION.
     READ TABLE mt_html_nodes INTO DATA(ls_node)
       WITH KEY node_key = i_node_key.
     IF sy-subrc = 0.
-      e_parent_node_key = ls_node-parent_key.
+      e_parent_node_key = COND #(
+        WHEN ls_node-parent_key IS INITIAL THEN c_virtual_root_node
+        ELSE ls_node-parent_key ).
     ENDIF.
   ENDMETHOD.
 
   METHOD tree_get_children.
+    DATA(lv_parent_key) = CONV string( i_node_key ).
+    CLEAR et_children.
+    IF lv_parent_key = c_virtual_root_node.
+      CLEAR lv_parent_key.
+    ELSEIF NOT line_exists( mt_html_nodes[ node_key = lv_parent_key ] ).
+      RAISE node_key_not_found.
+    ENDIF.
     LOOP AT mt_html_nodes INTO DATA(ls_node)
-        WHERE parent_key = i_node_key.
+        WHERE parent_key = lv_parent_key.
       APPEND ls_node-node_key TO et_children.
     ENDLOOP.
   ENDMETHOD.
@@ -1089,8 +1388,9 @@ CLASS cl_alv_tree_base IMPLEMENTATION.
     IF sy-subrc <> 0.
       RETURN.
     ENDIF.
-    LOOP AT mt_fieldcatalog INTO DATA(ls_field).
-      APPEND ls_field-fieldname TO <columns>.
+    CLEAR <columns>.
+    LOOP AT mt_selected_columns INTO DATA(ls_column).
+      APPEND ls_column-fieldname TO <columns>.
     ENDLOOP.
   ENDMETHOD.
 
@@ -1115,7 +1415,74 @@ CLASS cl_alv_tree_base IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD update_calculations.
-    RETURN. " todo, implement method
+* A node with children shows, in every column the field catalog aggregates,
+* the total (X), minimum (A), maximum (B) or mean value (C) of the leaves of
+* its subtree.
+    DATA lv_value TYPE decfloat34.
+    DATA lv_result TYPE decfloat34.
+    DATA lv_count TYPE i.
+    DATA lv_sample TYPE string.
+    DATA lt_parents TYPE ty_node_keys.
+    FIELD-SYMBOLS <row> TYPE any.
+    FIELD-SYMBOLS <component> TYPE any.
+
+    CLEAR mt_totals.
+    LOOP AT mt_html_nodes INTO DATA(ls_node).
+      INSERT ls_node-parent_key INTO TABLE lt_parents.
+    ENDLOOP.
+    LOOP AT mt_fieldcatalog INTO DATA(ls_fieldcat) WHERE do_sum IS NOT INITIAL.
+      LOOP AT mt_html_nodes INTO ls_node.
+        DATA(lv_index) = sy-tabix.
+        IF NOT line_exists( lt_parents[ table_line = ls_node-node_key ] ).
+          CONTINUE.
+        ENDIF.
+        CLEAR: lv_result, lv_count, lv_sample.
+        DATA(lv_to) = subtree_end( lv_index ) - 1.
+        LOOP AT mt_html_nodes INTO DATA(ls_leaf) FROM lv_index + 1 TO lv_to.
+          IF ls_leaf-data_row IS NOT BOUND
+              OR line_exists( lt_parents[ table_line = ls_leaf-node_key ] ).
+            CONTINUE.
+          ENDIF.
+          ASSIGN ls_leaf-data_row->* TO <row>.
+          ASSIGN COMPONENT ls_fieldcat-fieldname OF STRUCTURE <row> TO <component>.
+          IF sy-subrc <> 0.
+            CONTINUE.
+          ENDIF.
+          TRY.
+              lv_value = <component>.
+            CATCH cx_sy_conversion_error.
+              CONTINUE.
+          ENDTRY.
+          lv_sample = |{ <component> }|.
+          lv_count = lv_count + 1.
+          CASE ls_fieldcat-do_sum.
+            WHEN 'A'.
+              IF lv_count = 1 OR lv_value < lv_result.
+                lv_result = lv_value.
+              ENDIF.
+            WHEN 'B'.
+              IF lv_count = 1 OR lv_value > lv_result.
+                lv_result = lv_value.
+              ENDIF.
+            WHEN OTHERS.
+              lv_result = lv_result + lv_value.
+          ENDCASE.
+        ENDLOOP.
+        IF lv_count = 0.
+          CONTINUE.
+        ENDIF.
+        IF ls_fieldcat-do_sum = 'C'.
+          lv_result = lv_result / lv_count.
+        ENDIF.
+        INSERT VALUE #( node_key  = ls_node-node_key
+                        fieldname = ls_fieldcat-fieldname
+                        value     = format_total_value( iv_value  = lv_result
+                                                        iv_sample = lv_sample ) ) INTO TABLE mt_totals.
+      ENDLOOP.
+    ENDLOOP.
+    IF no_frontend_update IS INITIAL.
+      refresh_tree_html( ).
+    ENDIF.
   ENDMETHOD.
 
   METHOD get_frontend_fieldcatalog.
@@ -1125,7 +1492,9 @@ CLASS cl_alv_tree_base IMPLEMENTATION.
   METHOD add_html_node.
     DATA lr_data_row TYPE REF TO data.
     DATA ls_new_node TYPE ty_html_node.
-    DATA lv_insert_index TYPE i.
+    DATA ls_relative TYPE ty_html_node.
+    DATA lv_relationship TYPE i.
+    DATA lv_relative_index TYPE i.
     FIELD-SYMBOLS <data_row_copy> TYPE any.
     READ TABLE mt_html_nodes TRANSPORTING NO FIELDS
       WITH KEY node_key = node_key.
@@ -1139,62 +1508,77 @@ CLASS cl_alv_tree_base IMPLEMENTATION.
       ASSIGN lr_data_row->* TO <data_row_copy>.
       <data_row_copy> = data_row.
     ENDIF.
+* A new node is collapsed until the program or the user expands it.
     ls_new_node = VALUE #( node_key     = node_key
-                           parent_key   = parent_key
                            text         = text
-                           expanded     = xsdbool( has_children = abap_false )
                            has_children = has_children
                            is_folder    = is_folder
                            node_image   = node_image
                            open_image   = open_image
                            item_layout  = it_item_layout
-                           data_row     = lr_data_row ).
-    IF parent_key IS INITIAL.
-      APPEND ls_new_node TO mt_html_nodes.
-    ELSE.
-      READ TABLE mt_html_nodes TRANSPORTING NO FIELDS
-        WITH KEY node_key = parent_key.
-      IF sy-subrc <> 0.
-        APPEND ls_new_node TO mt_html_nodes.
-      ELSE.
-        lv_insert_index = sy-tabix + 1.
-        WHILE lv_insert_index <= lines( mt_html_nodes ).
-          READ TABLE mt_html_nodes INTO DATA(ls_candidate)
-            INDEX lv_insert_index.
-          DATA(lv_candidate_parent) = ls_candidate-parent_key.
-          DATA(lv_is_descendant) = abap_false.
-          DO 32 TIMES.
-            IF lv_candidate_parent IS INITIAL.
-              EXIT.
-            ENDIF.
-            IF lv_candidate_parent = parent_key.
-              lv_is_descendant = abap_true.
-              EXIT.
-            ENDIF.
-            READ TABLE mt_html_nodes INTO DATA(ls_ancestor)
-              WITH KEY node_key = lv_candidate_parent.
-            IF sy-subrc <> 0.
-              EXIT.
-            ENDIF.
-            lv_candidate_parent = ls_ancestor-parent_key.
-          ENDDO.
-          IF lv_is_descendant = abap_false.
-            EXIT.
+                           data_row     = lr_data_row
+                           hidden       = hidden
+                           style        = style ).
+    LOOP AT it_item_layout INTO DATA(ls_item_layout) WHERE chosen = abap_true.
+      APPEND VALUE #( nodekey   = node_key
+                      fieldname = ls_item_layout-fieldname ) TO mt_checked_items.
+    ENDLOOP.
+
+    lv_relationship = relationship.
+    IF parent_key IS NOT INITIAL AND parent_key <> c_virtual_root_node.
+      READ TABLE mt_html_nodes INTO ls_relative WITH KEY node_key = parent_key.
+      IF sy-subrc = 0.
+        lv_relative_index = sy-tabix.
+      ENDIF.
+    ENDIF.
+* A sibling goes below the parent of the node it is related to; the first and
+* the last sibling are that parent's first and last child.
+    IF lv_relative_index > 0.
+      CASE lv_relationship.
+        WHEN cl_tree_control_base=>relat_prev_sibling.
+          ls_new_node-parent_key = ls_relative-parent_key.
+          INSERT ls_new_node INTO mt_html_nodes INDEX lv_relative_index.
+        WHEN cl_tree_control_base=>relat_next_sibling.
+          ls_new_node-parent_key = ls_relative-parent_key.
+          DATA(lv_next_index) = subtree_end( lv_relative_index ).
+          INSERT ls_new_node INTO mt_html_nodes INDEX lv_next_index.
+        WHEN cl_tree_control_base=>relat_first_sibling OR cl_tree_control_base=>relat_last_sibling.
+          lv_relationship = COND #(
+            WHEN lv_relationship = cl_tree_control_base=>relat_first_sibling
+              THEN cl_tree_control_base=>relat_first_child
+            ELSE cl_tree_control_base=>relat_last_child ).
+          READ TABLE mt_html_nodes INTO DATA(ls_parent)
+            WITH KEY node_key = ls_relative-parent_key.
+          IF sy-subrc = 0.
+            ls_relative = ls_parent.
+            lv_relative_index = sy-tabix.
+          ELSE.
+            CLEAR lv_relative_index.
           ENDIF.
-          lv_insert_index = lv_insert_index + 1.
-        ENDWHILE.
-        INSERT ls_new_node INTO mt_html_nodes INDEX lv_insert_index.
+      ENDCASE.
+    ENDIF.
+    IF NOT line_exists( mt_html_nodes[ node_key = node_key ] ).
+      IF lv_relative_index > 0.
+        ls_new_node-parent_key = ls_relative-node_key.
+        DATA(lv_child_index) = COND i(
+          WHEN lv_relationship = cl_tree_control_base=>relat_first_child THEN lv_relative_index + 1
+          ELSE subtree_end( lv_relative_index ) ).
+        INSERT ls_new_node INTO mt_html_nodes INDEX lv_child_index.
+      ELSEIF lv_relationship = cl_tree_control_base=>relat_first_child
+          OR lv_relationship = cl_tree_control_base=>relat_first_sibling.
+        INSERT ls_new_node INTO mt_html_nodes INDEX 1.
+      ELSE.
+        APPEND ls_new_node TO mt_html_nodes.
       ENDIF.
     ENDIF.
     IF mt_filter IS NOT INITIAL AND node_matches_filter( ls_new_node ) = abap_true.
-      expand_ancestors( parent_key ).
+      expand_ancestors( ls_new_node-parent_key ).
     ENDIF.
     refresh_tree_html( ).
   ENDMETHOD.
 
   METHOD refresh_tree_html.
-    cl_gui_control=>set_html( control = me
-                              html    = tree_html( ) ).
+    mv_html_outdated = abap_true.
   ENDMETHOD.
 
   METHOD node_position.
@@ -1271,9 +1655,23 @@ CLASS cl_alv_tree_base IMPLEMENTATION.
     DATA lv_depth TYPE i.
     DATA lv_visible TYPE abap_bool.
     DATA ls_node TYPE ty_html_node.
+    TYPES: BEGIN OF ty_position,
+             node_key TYPE string,
+             level    TYPE i,
+             open     TYPE abap_bool,
+           END OF ty_position.
+    DATA lt_positions TYPE HASHED TABLE OF ty_position WITH UNIQUE KEY node_key.
+    DATA ls_position TYPE ty_position.
+    DATA lt_parents TYPE ty_node_keys.
+    DATA lt_hidden TYPE ty_node_keys.
+    LOOP AT mt_html_nodes INTO ls_node.
+      INSERT ls_node-parent_key INTO TABLE lt_parents.
+    ENDLOOP.
     DATA(lt_filter_visible) = filter_visible_keys( ).
     DATA(lt_html_column_width) = html_column_widths( ).
     DATA(lv_hierarchy_width) = COND i(
+      WHEN ms_hierarchy_header-width_pix = abap_true
+        THEN ms_hierarchy_header-width
       WHEN ms_hierarchy_header-width > 0
         THEN ( ms_hierarchy_header-width * 13 ) / 2
       ELSE 0 ).
@@ -1298,7 +1696,15 @@ CLASS cl_alv_tree_base IMPLEMENTATION.
     IF lv_heading IS INITIAL.
       lv_heading = 'Hierarchy'.
     ENDIF.
-    result = |<section class="gg-alv-tree" aria-label="ALV tree">{ lv_toolbar_spacer }{ render_search_dialog( ) }<div class="gg-alv-tree-columns"><table role="tree" data-gg-control-id="{ escape_html( control_id ) }" |
+    IF mv_html_title IS NOT INITIAL.
+      DATA(lv_title) = |<h2 class="gg-alv-tree-title">{ escape_html( mv_html_title ) }</h2>|.
+    ENDIF.
+    result = |<section class="gg-alv-tree" aria-label="ALV tree"><input type="hidden" name="{ frontend_field_name( 'present' ) }" value="X">|
+             && |{ lv_toolbar_spacer }{ lv_title }{ render_salv_toolbar( ) }{ render_search_dialog( ) }|
+             && COND string( WHEN mv_layout_function IS NOT INITIAL
+                             THEN mo_layout_dialog->render( ) )
+             && |{ mv_top_html }<div class="gg-alv-tree-columns"><table role="tree" data-gg-control-id="{ escape_html( control_id ) }" |
+             && |data-item-selection="{ COND string( WHEN m_item_selection = abap_true THEN 'true' ELSE 'false' ) }" |
              && |aria-label="ALV tree" data-field-count="{ lines( mt_fieldcatalog ) }" style="width:100%;min-width:{ lv_table_width }px;table-layout:fixed"><colgroup><col{ lv_hierarchy_style }/>|.
     LOOP AT mt_fieldcatalog INTO DATA(ls_col_fieldcat).
       IF ls_col_fieldcat-no_out IS INITIAL AND ls_col_fieldcat-tech IS INITIAL.
@@ -1312,28 +1718,35 @@ CLASS cl_alv_tree_base IMPLEMENTATION.
       ENDIF.
     ENDLOOP.
     result = result && |<col style="width:auto"/></colgroup><thead><tr><th scope="col"{ lv_hierarchy_style }>{ escape_html( CONV string( lv_heading ) ) }</th>|.
-    LOOP AT mt_fieldcatalog INTO DATA(ls_fieldcat).
-      IF ls_fieldcat-no_out IS INITIAL AND ls_fieldcat-tech IS INITIAL.
-        result = result
-                 && |<th scope="col" data-fieldname="{ escape_html( CONV string( ls_fieldcat-fieldname ) ) }" data-inttype="{ escape_html( CONV string( ls_fieldcat-inttype ) ) }">|
-                 && |{ escape_html( COND string( WHEN ls_fieldcat-coltext IS INITIAL THEN ls_fieldcat-fieldname ELSE ls_fieldcat-coltext ) ) }</th>|.
-      ENDIF.
-    ENDLOOP.
+    result = result && render_headings( ).
     result = result && '</tr></thead><tbody>'.
     LOOP AT mt_html_nodes INTO ls_node.
       IF mt_filter IS NOT INITIAL
           AND NOT line_exists( lt_filter_visible[ table_line = ls_node-node_key ] ).
         CONTINUE.
       ENDIF.
-      node_position(
-        EXPORTING
-          node_key = ls_node-node_key
-        IMPORTING
-          level    = lv_depth
-          visible  = lv_visible ).
+* A node follows its parent, so the parent's position is known here.
+      CLEAR ls_position.
+      ls_position-open = abap_true.
+      READ TABLE lt_positions INTO ls_position WITH TABLE KEY node_key = ls_node-parent_key.
+      lv_depth = ls_position-level + 1.
+      lv_visible = xsdbool( ls_position-open = abap_true AND ls_node-hidden = abap_false ).
+      INSERT VALUE #( node_key = ls_node-node_key
+                      level    = lv_depth
+                      open     = xsdbool( lv_visible = abap_true AND ls_node-expanded = abap_true ) ) INTO TABLE lt_positions.
+* A hidden node hides its subtree, whatever the user expands.
+      IF ls_node-hidden = abap_true
+          OR line_exists( lt_hidden[ table_line = ls_node-parent_key ] ).
+        INSERT ls_node-node_key INTO TABLE lt_hidden.
+        CONTINUE.
+      ENDIF.
+      DATA(lv_is_parent) = xsdbool( line_exists( lt_parents[ table_line = ls_node-node_key ] ) ).
       DATA(lv_has_children) = xsdbool(
-        ls_node-has_children = abap_true
-        OR line_exists( mt_html_nodes[ parent_key = ls_node-node_key ] ) ).
+        ls_node-has_children = abap_true OR lv_is_parent = abap_true ).
+      DATA(lv_label) = item_html(
+        is_node   = ls_node
+        fieldname = c_hierarchy_column_name
+        text      = ls_node-text ).
       DATA(lv_filtered_child) = abap_false.
       IF mt_filter IS NOT INITIAL.
         LOOP AT mt_html_nodes INTO DATA(ls_filter_child)
@@ -1343,15 +1756,14 @@ CLASS cl_alv_tree_base IMPLEMENTATION.
             EXIT.
           ENDIF.
         ENDLOOP.
-        IF lv_filtered_child = abap_false
-            AND line_exists( mt_html_nodes[ parent_key = ls_node-node_key ] ).
+        IF lv_filtered_child = abap_false AND lv_is_parent = abap_true.
           lv_has_children = abap_false.
         ENDIF.
       ENDIF.
       DATA(lv_is_expanded) = xsdbool(
         lv_has_children = abap_true
         AND ls_node-expanded = abap_true
-        AND line_exists( mt_html_nodes[ parent_key = ls_node-node_key ] ) ).
+        AND lv_is_parent = abap_true ).
       DATA(lv_tree_marker) = COND string(
         WHEN lv_has_children = abap_false THEN ``
         WHEN lv_is_expanded = abap_true THEN '&#9662;'
@@ -1378,7 +1790,8 @@ CLASS cl_alv_tree_base IMPLEMENTATION.
                && |{ lv_tree_marker }</button>|
         ELSE '<span class="gg-tree-disclosure" aria-hidden="true"></span>' ).
       result = result
-               && |<tr class="gg-tree-node { cl_gui_control=>state_class( iv_selected = ls_node-selected ) }{ COND string( WHEN node_contains_text( ls_node ) = abap_true THEN ` gg-state-found` ELSE `` ) }" |
+               && |<tr class="gg-tree-node { cl_gui_control=>state_class( iv_selected = ls_node-selected ) }|
+               && |{ style_class( ls_node-style ) }{ COND string( WHEN node_contains_text( ls_node ) = abap_true THEN ` gg-state-found` ELSE `` ) }" |
                && |role="treeitem" tabindex="0" aria-level="{ lv_depth }" |
                && |aria-expanded="{ COND string( WHEN lv_has_children = abap_true THEN COND string( WHEN lv_is_expanded = abap_true THEN 'true' ELSE 'false' ) ELSE `` ) }" |
                && |data-node-key="{ escape_html( ls_node-node_key ) }" data-parent-key="{ escape_html( ls_node-parent_key ) }" |
@@ -1386,43 +1799,53 @@ CLASS cl_alv_tree_base IMPLEMENTATION.
                && |data-tree-selection="{ COND string( WHEN m_node_selection_mode = cl_gui_column_tree=>node_sel_mode_multiple THEN 'multiple' ELSE 'single' ) }"{ lv_selected }{ lv_hidden }><th scope="row"><span |
                && |class="gg-tree-indent" style="padding-left:{ lv_indent }px">{ lv_tree_toggle }<span class="gg-tree-node-icon" |
                && |aria-hidden="true"{ COND string( WHEN lv_node_image IS INITIAL THEN `` ELSE | data-gg-image="{ escape_html( lv_node_image ) }"| ) }>{ lv_node_icon }</span><span class="gg-tree-node-label">|
-               && |{ escape_html( ls_node-text ) }</span></span></th>|.
-      LOOP AT mt_fieldcatalog INTO ls_fieldcat.
+               && |{ lv_label }</span></span>{ render_menu( ls_node-node_key ) }</th>|.
+      LOOP AT mt_fieldcatalog INTO DATA(ls_fieldcat).
         IF ls_fieldcat-no_out IS NOT INITIAL OR ls_fieldcat-tech IS NOT INITIAL.
           CONTINUE.
         ENDIF.
         DATA(lv_tree_value) = node_field_text(
           is_node   = ls_node
           fieldname = ls_fieldcat-fieldname ).
-        DATA(ls_item_layout) = VALUE lvc_s_layi( ).
-        READ TABLE ls_node-item_layout INTO ls_item_layout
-          WITH KEY fieldname = ls_fieldcat-fieldname.
-        DATA(lv_item_markup) = escape_html( lv_tree_value ).
-        IF ls_item_layout-class = 3 OR ls_fieldcat-checkbox = abap_true.
-          DATA(lv_checked) = COND string(
-            WHEN lv_tree_value = 'X' OR lv_tree_value = '1' THEN ' checked'
-            ELSE `` ).
-          lv_item_markup = COND string(
-            WHEN lv_tree_value IS INITIAL THEN ``
-            ELSE |<input type="checkbox" aria-label="{ escape_html( CONV string( ls_fieldcat-fieldname ) ) }"{ lv_checked }>| ).
-        ELSEIF ls_item_layout-class = 5.
-          lv_item_markup = |<a href="#" class="gg-tree-item-link" data-tree-action="link" data-node-key="{ escape_html( ls_node-node_key ) }" data-item-name="{ escape_html( CONV string( ls_fieldcat-fieldname ) ) }">|
-                           && |{ escape_html( lv_tree_value ) }</a>|.
-        ELSEIF ls_item_layout-class = 4.
-          lv_item_markup = |<button type="button" class="gg-tree-item-button" data-tree-action="button" data-node-key="{ escape_html( ls_node-node_key ) }" |
-                           && |data-item-name="{ escape_html( CONV string( ls_fieldcat-fieldname ) ) }">{ escape_html( lv_tree_value ) }</button>|.
-        ENDIF.
+        DATA(lv_item_markup) = item_html(
+          is_node   = ls_node
+          fieldname = ls_fieldcat-fieldname
+          text      = lv_tree_value
+          checkbox  = xsdbool( ls_fieldcat-checkbox = abap_true ) ).
         DATA(lv_cell_class) = COND string(
-          WHEN ls_fieldcat-fieldname = 'QUANTITY' OR ls_fieldcat-fieldname = 'PRICE'
+          WHEN is_numeric_field( ls_fieldcat ) = abap_true
             THEN 'gg-alv-tree-cell gg-alv-tree-cell--number'
           ELSE 'gg-alv-tree-cell' ).
+        IF line_exists( mt_totals[ node_key  = ls_node-node_key
+                                   fieldname = ls_fieldcat-fieldname ] ).
+          lv_cell_class = lv_cell_class && ' gg-alv-tree-cell--total'.
+        ENDIF.
+        IF line_exists( mt_selected_columns[ fieldname = ls_fieldcat-fieldname ] ).
+          lv_cell_class = lv_cell_class && ' gg-state-selected'.
+        ENDIF.
         result = result
                  && |<td class="{ lv_cell_class }" data-fieldname="{ escape_html( CONV string( ls_fieldcat-fieldname ) ) }" data-total="{ COND string( WHEN ls_fieldcat-do_sum = 'X' THEN 'true' ELSE 'false' ) }">|
-                 && |{ lv_item_markup }</td>|.
+                 && |{ lv_item_markup }{ render_menu( node_key  = ls_node-node_key
+                                                      fieldname = ls_fieldcat-fieldname ) }</td>|.
       ENDLOOP.
       result = result && '<td class="gg-alv-tree-filler" aria-hidden="true"></td></tr>'.
     ENDLOOP.
-    result = result && '</tbody></table></div></section>'.
+    result = result && |</tbody></table></div>{ mv_end_html }</section>|.
+  ENDMETHOD.
+
+  METHOD render_headings.
+    LOOP AT mt_fieldcatalog INTO DATA(ls_fieldcat).
+      IF ls_fieldcat-no_out IS INITIAL AND ls_fieldcat-tech IS INITIAL.
+        DATA(lv_marked) = xsdbool( line_exists( mt_selected_columns[ fieldname = ls_fieldcat-fieldname ] ) ).
+        result = result
+                 && |<th scope="col"{ COND string( WHEN is_numeric_field( ls_fieldcat ) = abap_true THEN ` class="gg-alv-tree-cell--number"` ELSE `` ) }|
+                 && | data-gg-column-select aria-selected="{ COND string( WHEN lv_marked = abap_true THEN `true` ELSE `false` ) }"|
+                 && |{ COND string( WHEN ls_fieldcat-tooltip IS NOT INITIAL THEN | title="{ escape_html( CONV string( ls_fieldcat-tooltip ) ) }"| ELSE `` ) }|
+                 && | data-fieldname="{ escape_html( CONV string( ls_fieldcat-fieldname ) ) }" data-inttype="{ escape_html( CONV string( ls_fieldcat-inttype ) ) }">|
+                 && |<input type="hidden" name="{ frontend_field_name( |column:{ ls_fieldcat-fieldname }| ) }" value="{ ls_fieldcat-fieldname }"{ COND string( WHEN lv_marked = abap_false THEN ` disabled` ) }>|
+                 && |{ escape_html( COND string( WHEN ls_fieldcat-coltext IS INITIAL THEN ls_fieldcat-fieldname ELSE ls_fieldcat-coltext ) ) }</th>|.
+      ENDIF.
+    ENDLOOP.
   ENDMETHOD.
 
   METHOD set_html_node_state.
@@ -1442,7 +1865,178 @@ CLASS cl_alv_tree_base IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD clear_html_nodes.
-    CLEAR mt_html_nodes.
+    CLEAR: mt_html_nodes, mt_totals, mt_checked_items, mv_html_top_node.
+    refresh_tree_html( ).
+  ENDMETHOD.
+
+  METHOD leave_page.
+    ms_open_menu = ms_menu.
+    IF ms_menu IS NOT INITIAL.
+      CLEAR ms_menu.
+      mv_html_outdated = abap_true.
+    ENDIF.
+  ENDMETHOD.
+
+  METHOD prepare_render.
+    IF mo_salv IS BOUND.
+      mo_salv->fill_tree( ).
+      mv_html_outdated = abap_true.
+    ENDIF.
+    IF mv_html_outdated = abap_true.
+      CLEAR mv_html_outdated.
+      cl_gui_control=>set_html( control = me
+                                html    = tree_html( ) ).
+    ENDIF.
+  ENDMETHOD.
+
+  METHOD new_node_key.
+* A number is not used again after its node is deleted: the program may still
+* hold the old key.
+    mv_last_node_number = mv_last_node_number + 1.
+    result = |TREE-{ mv_last_node_number }|.
+  ENDMETHOD.
+
+  METHOD subtree_end.
+    DATA lt_keys TYPE ty_node_keys.
+
+    result = index.
+    LOOP AT mt_html_nodes INTO DATA(ls_node) FROM index.
+      IF sy-tabix > index AND NOT line_exists( lt_keys[ table_line = ls_node-parent_key ] ).
+        RETURN.
+      ENDIF.
+      INSERT ls_node-node_key INTO TABLE lt_keys.
+      result = result + 1.
+    ENDLOOP.
+  ENDMETHOD.
+
+  METHOD node_has_children.
+    result = xsdbool( node_key IS NOT INITIAL AND line_exists( mt_html_nodes[ parent_key = node_key ] ) ).
+  ENDMETHOD.
+
+  METHOD is_numeric_field.
+    DATA lv_type TYPE c LENGTH 1.
+    FIELD-SYMBOLS <row> TYPE any.
+    FIELD-SYMBOLS <component> TYPE any.
+
+    lv_type = is_fieldcat-inttype.
+    IF lv_type IS INITIAL.
+      LOOP AT mt_html_nodes INTO DATA(ls_node) WHERE data_row IS BOUND.
+        ASSIGN ls_node-data_row->* TO <row>.
+        ASSIGN COMPONENT is_fieldcat-fieldname OF STRUCTURE <row> TO <component>.
+        IF sy-subrc = 0.
+          DESCRIBE FIELD <component> TYPE lv_type.
+        ENDIF.
+        EXIT.
+      ENDLOOP.
+    ENDIF.
+    result = xsdbool( lv_type IS NOT INITIAL AND lv_type CA 'IPFbs8ae' ).
+  ENDMETHOD.
+
+  METHOD item_html.
+    READ TABLE is_node-item_layout INTO DATA(ls_layout) WITH KEY fieldname = fieldname.
+    IF ls_layout-hidden = abap_true.
+      RETURN.
+    ENDIF.
+    DATA(lv_field) = escape_html( CONV string( fieldname ) ).
+    DATA(lv_text) = escape_html( text ).
+    DATA(lv_disabled) = COND string( WHEN ls_layout-disabled = abap_true THEN ' disabled' ELSE `` ).
+    IF ls_layout-t_image IS NOT INITIAL.
+      DATA(lv_icon) = zcl_gg_host_icons=>icon( iv_name     = CONV string( ls_layout-t_image )
+                                               iv_fallback = `` ).
+      DATA(lv_image) = |<span class="gg-tree-node-icon" aria-hidden="true" data-gg-image="{ escape_html( CONV string( ls_layout-t_image ) ) }">{ lv_icon }</span>|.
+    ENDIF.
+    IF ls_layout-class = cl_item_tree_control=>item_class_checkbox OR checkbox = abap_true.
+* The box of a checkbox item is its CHOSEN state; the text stands next to it.
+* A checkbox column of the field catalog shows the value of the field.
+      DATA(lv_checked) = xsdbool(
+        line_exists( mt_checked_items[ nodekey   = is_node-node_key
+                                       fieldname = fieldname ] )
+        OR ( ls_layout-class <> cl_item_tree_control=>item_class_checkbox AND ( text = 'X' OR text = '1' ) ) ).
+      IF ls_layout-class <> cl_item_tree_control=>item_class_checkbox.
+        IF is_node-data_row IS NOT BOUND.
+          RETURN.
+        ENDIF.
+        CLEAR lv_text.
+      ENDIF.
+      IF ls_layout-editable = abap_false AND checkbox = abap_true.
+        lv_disabled = ' disabled'.
+      ENDIF.
+      result = |{ lv_image }<input type="checkbox" aria-label="{ lv_field }"{ COND string( WHEN lv_checked = abap_true THEN ' checked' ELSE `` ) }{ lv_disabled }> { lv_text }|.
+    ELSEIF ls_layout-class = cl_item_tree_control=>item_class_link.
+      result = |{ lv_image }<a href="#" class="gg-tree-item-link" data-tree-action="link" data-node-key="{ escape_html( is_node-node_key ) }" data-item-name="{ lv_field }">{ lv_text }</a>|.
+    ELSEIF ls_layout-class = cl_item_tree_control=>item_class_button.
+      result = |{ lv_image }<button type="button" class="gg-tree-item-button" data-tree-action="button" data-node-key="{ escape_html( is_node-node_key ) }" data-item-name="{ lv_field }"|
+               && |{ lv_disabled }>{ lv_text }</button>|.
+    ELSE.
+      result = lv_image && lv_text.
+    ENDIF.
+    IF ls_layout-style > cl_tree_control_base=>style_default.
+      result = |<span class="gg-tree-styled{ style_class( ls_layout-style ) }">{ result }</span>|.
+    ENDIF.
+  ENDMETHOD.
+
+  METHOD style_class.
+    IF style > cl_tree_control_base=>style_default AND style <= cl_tree_control_base=>style_emphasized_c.
+      result = | gg-tree-style-{ style }|.
+    ENDIF.
+  ENDMETHOD.
+
+  METHOD render_menu.
+    IF ms_menu-items IS NOT INITIAL AND ms_menu-node_key = node_key AND ms_menu-fieldname = fieldname.
+      result = menu_html(
+        items  = ms_menu-items
+        event  = 'TREE_MENU'
+        params = VALUE #( ( node_key ) ( CONV string( fieldname ) ) ) ).
+      result = |<div class="gg-context-popup">{ result }</div>|.
+    ENDIF.
+  ENDMETHOD.
+
+  METHOD render_salv_toolbar.
+    IF mo_salv IS NOT BOUND.
+      RETURN.
+    ENDIF.
+    LOOP AT mo_salv->toolbar( ) INTO DATA(ls_button).
+      IF ls_button-butn_type = cntb_btype_sep.
+        result = result && |<span class="gg-toolbar-separator" role="separator" aria-orientation="vertical"></span>|.
+        CONTINUE.
+      ENDIF.
+      DATA(lv_value) = frontend_event_value( event  = 'FUNCTION'
+                                             params = VALUE #( ( CONV string( ls_button-function ) ) ) ).
+      DATA(lv_quickinfo) = escape_html( CONV string( ls_button-quickinfo ) ).
+      DATA(lv_icon) = COND string(
+        WHEN ls_button-icon IS NOT INITIAL
+          THEN zcl_gg_host_icons=>icon( iv_name     = CONV string( ls_button-icon )
+                                        iv_fallback = `` ) ).
+      result = result
+               && |<button class="gg-alv-tool-button" type="submit" name="gg_control_event" value="{ lv_value }" formnovalidate title="{ lv_quickinfo }" aria-label="{ lv_quickinfo }"|
+               && |{ COND string( WHEN ls_button-disabled = abap_true THEN ` disabled` ELSE `` ) }>{ lv_icon }{ escape_html( CONV string( ls_button-text ) ) }</button>|.
+      IF ls_button-butn_type = cntb_btype_dropdown.
+        DATA(lv_menu) = menu_html( items = mo_salv->toolbar_menu( ls_button-function )
+                                   event = 'FUNCTION'
+                                   label = CONV string( ls_button-quickinfo ) ).
+        IF lv_menu IS NOT INITIAL AND ls_button-disabled = abap_false.
+          result = result
+                   && |<details class="gg-toolbar-dropdown"><summary title="{ lv_quickinfo }" aria-label="{ lv_quickinfo } menu" aria-haspopup="menu">|
+                   && |<span class="gg-toolbar-arrow" aria-hidden="true">&#9662;</span></summary>{ lv_menu }</details>|.
+        ENDIF.
+      ENDIF.
+    ENDLOOP.
+    IF result IS NOT INITIAL.
+      result = |<div class="gg-alv-toolbar" role="toolbar" aria-label="ALV toolbar" data-toolbar-scope="control">{ result }</div>|.
+    ENDIF.
+  ENDMETHOD.
+
+  METHOD expand_selection.
+    DATA lt_keys TYPE ty_node_keys.
+
+    DATA(lv_all) = xsdbool( NOT line_exists( mt_html_nodes[ selected = abap_true ] ) ).
+    LOOP AT mt_html_nodes ASSIGNING FIELD-SYMBOL(<node>).
+      IF lv_all = abap_true OR <node>-selected = abap_true
+          OR line_exists( lt_keys[ table_line = <node>-parent_key ] ).
+        INSERT <node>-node_key INTO TABLE lt_keys.
+        <node>-expanded = expanded.
+      ENDIF.
+    ENDLOOP.
     refresh_tree_html( ).
   ENDMETHOD.
 

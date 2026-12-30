@@ -108,11 +108,13 @@ CLASS cl_ctmenu IMPLEMENTATION.
 
   METHOD clear.
     CLEAR mt_items.
+    CLEAR default_function.
     sync_state( ).
   ENDMETHOD.
 
   METHOD reset.
     CLEAR mt_items.
+    CLEAR default_function.
     sync_state( ).
   ENDMETHOD.
 
@@ -127,8 +129,10 @@ CLASS cl_ctmenu IMPLEMENTATION.
     ls_item-fcode = fcode.
     ls_item-text = text.
     ls_item-icon = icon.
+    ls_item-checked = checked.
     ls_item-disabled = disabled.
     ls_item-hidden = hidden.
+    ls_item-is_default = xsdbool( fcode IS NOT INITIAL AND fcode = default_function ).
     IF insert_at_the_top = abap_true.
       INSERT ls_item INTO mt_items INDEX 1.
     ELSE.
@@ -147,7 +151,12 @@ CLASS cl_ctmenu IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD set_default_function.
+* The menu shows its default function in bold.
     default_function = fcode.
+    LOOP AT mt_items ASSIGNING FIELD-SYMBOL(<ls_item>).
+      <ls_item>-is_default = xsdbool( <ls_item>-fcode IS NOT INITIAL AND <ls_item>-fcode = fcode ).
+    ENDLOOP.
+    sync_state( ).
   ENDMETHOD.
 
   METHOD hide_functions.
@@ -187,7 +196,40 @@ CLASS cl_ctmenu IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD load_gui_status.
-    RETURN.
+* The entries of a status of type context menu, or of all menus of another one.
+    DATA lo_target TYPE REF TO cl_ctmenu.
+    DATA lo_submenu TYPE REF TO cl_ctmenu.
+    DATA lv_submenu TYPE string.
+
+    DATA(ls_status) = zcl_gg_gui_runtime=>find_status( iv_program = program
+                                                       iv_status  = status ).
+    IF ls_status IS INITIAL OR menu IS NOT BOUND.
+      RAISE read_error.
+    ENDIF.
+    LOOP AT ls_status-menus INTO DATA(ls_menu).
+      LOOP AT ls_menu-items INTO DATA(ls_item).
+        lo_target = menu.
+        IF ls_item-submenu IS NOT INITIAL AND ls_item-submenu <> lv_submenu.
+          lo_submenu = NEW #( ).
+        ENDIF.
+        IF ls_item-submenu IS NOT INITIAL.
+          lo_target = lo_submenu.
+        ENDIF.
+        IF ls_item-separator = abap_true.
+          lo_target->add_separator( ).
+        ELSE.
+          lo_target->add_function(
+            fcode    = ls_item-ucomm
+            text     = CONV #( ls_item-text )
+            disabled = xsdbool( line_exists( disable[ table_line = ls_item-ucomm ] ) ) ).
+        ENDIF.
+        IF ls_item-submenu IS NOT INITIAL AND ls_item-submenu <> lv_submenu.
+          menu->add_submenu( menu = lo_submenu
+                             text = CONV #( ls_item-submenu ) ).
+        ENDIF.
+        lv_submenu = ls_item-submenu.
+      ENDLOOP.
+    ENDLOOP.
   ENDMETHOD.
 
 ENDCLASS.

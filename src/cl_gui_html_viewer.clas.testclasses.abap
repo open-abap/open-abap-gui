@@ -33,6 +33,7 @@ CLASS ltcl_html_viewer_history IMPLEMENTATION.
         url        = 'about:first'
       CHANGING
         data_table = lt_document ).
+    lo_viewer->show_url( 'about:first' ).
     CLEAR lt_document.
     APPEND '<h1>Second</h1>' TO lt_document.
     lo_viewer->load_data(
@@ -40,6 +41,7 @@ CLASS ltcl_html_viewer_history IMPLEMENTATION.
         url        = 'about:second'
       CHANGING
         data_table = lt_document ).
+    lo_viewer->show_url( 'about:second' ).
     lo_viewer->go_back( ).
     lo_viewer->get_current_url( IMPORTING url = lv_url ).
     cl_abap_unit_assert=>assert_equals(

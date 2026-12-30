@@ -7,6 +7,7 @@ test(`ZCL_GG_EX_031 — executes field-level selection validation`, async ({page
     action: "SUBMIT",
     values: [{name: "P_CARR", value: "lh"}],
   });
-  await expectPageKind(page, "LIST");
+  // Without output the report returns to its selection screen.
+  await expectPageKind(page, "SELECTION");
   await expect(page.getByRole("button", {name: "Back"})).toBeVisible();
 });

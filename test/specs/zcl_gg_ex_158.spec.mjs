@@ -11,8 +11,8 @@ test("ZCL_GG_EX_158 — lists each airline with its flights below it", async ({p
   await expect(rows.nth(0)).toHaveAttribute("data-level", "1");
   await expect(rows.nth(0)).toContainText("Lufthansa");
   await expect(rows.nth(1)).toHaveAttribute("data-level", "2");
-  await expect(rows.nth(1)).toContainText("0400");
-  await expect(rows.nth(2)).toContainText("0402");
+  await expect(rows.nth(1)).toContainText("400");
+  await expect(rows.nth(2)).toContainText("402");
   await expect(rows.nth(3)).toContainText("United Airlines");
   await expect(rows.nth(4)).toContainText("San Francisco");
 

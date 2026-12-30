@@ -103,12 +103,18 @@ CLASS cl_gui_html_viewer DEFINITION PUBLIC INHERITING FROM cl_gui_control.
     METHODS is_application_event REDEFINITION.
 
   PRIVATE SECTION.
-    TYPES: BEGIN OF ty_history,
-             url         TYPE string,
-             payload     TYPE string,
-             is_external TYPE abap_bool,
-           END OF ty_history.
-    TYPES ty_history_tab TYPE STANDARD TABLE OF ty_history WITH DEFAULT KEY.
+* What LOAD_DATA brought to the frontend: the pages, and the images and style
+* sheets the pages name by the URL they were loaded with.
+    TYPES: BEGIN OF ty_document,
+             url     TYPE string,
+             mime    TYPE string,
+             content TYPE xstring,
+           END OF ty_document.
+    TYPES ty_documents TYPE STANDARD TABLE OF ty_document WITH DEFAULT KEY.
+
+    CONSTANTS c_blank_page TYPE string VALUE `<!doctype html><html><body></body></html>`.
+* A link of a page to another loaded page, see cl_gui_control.
+    CONSTANTS c_navigate TYPE string VALUE `sapevent:gg-navigate:`.
 
 * How many characters of postdata go into one line. The line type is 1024
 * wide, but abapGit, the consumer this was measured against, redeclares the
@@ -117,18 +123,45 @@ CLASS cl_gui_html_viewer DEFINITION PUBLIC INHERITING FROM cl_gui_control.
 * than 256 characters per line, or every long form would lose its tail there.
     CONSTANTS c_post_data_chunk TYPE i VALUE 256.
 
-    DATA mv_document TYPE string.
+    DATA mt_documents TYPE ty_documents.
+    DATA mv_last_url TYPE i.
     DATA mv_current_url TYPE string.
-    DATA mv_payload TYPE string.
-    DATA mv_external_url TYPE abap_bool.
     DATA mv_ui_flag TYPE i.
-    DATA mt_history TYPE ty_history_tab.
+    DATA mt_history TYPE string_table.
     DATA mv_history_index TYPE i.
     DATA mv_query_table_disabled TYPE abap_bool.
     DATA mt_form_fields TYPE zcl_gg_gui_runtime=>ty_fields.
 
-    METHODS remember_current.
+* Shows the document of the URL, a loaded one or one of the web.
+    METHODS navigate
+      IMPORTING
+        iv_url TYPE clike.
+
     METHODS publish_history.
+
+* The page for the browser, with everything it names by a loaded URL.
+    METHODS page
+      IMPORTING
+        is_document   TYPE ty_document
+      RETURNING
+        VALUE(result) TYPE string.
+
+    METHODS resolve
+      IMPORTING
+        iv_text       TYPE string
+        iv_nested     TYPE abap_bool OPTIONAL
+      RETURNING
+        VALUE(result) TYPE string.
+
+* The lines of a data table: fixed-width lines are as wide as declared, so
+* there is a blank between a short line and the next.
+    CLASS-METHODS content_of
+      IMPORTING
+        it_data       TYPE STANDARD TABLE
+        iv_size       TYPE i
+      RETURNING
+        VALUE(result) TYPE xstring.
+
     CLASS-METHODS escape_post_data
       IMPORTING
         text          TYPE string
@@ -175,6 +208,11 @@ CLASS cl_gui_html_viewer IMPLEMENTATION.
 
     lt_fields = mt_form_fields.
     CLEAR mt_form_fields.
+    IF event = 'NAVIGATE'.
+      navigate( concat_lines_of( table = params
+                                 sep   = `|` ) ).
+      RETURN.
+    ENDIF.
     IF event <> 'SAPEVENT'
         OR NOT line_exists( mt_frontend_events[ eventid = m_id_sapevent ] ).
       RETURN.
@@ -281,7 +319,7 @@ CLASS cl_gui_html_viewer IMPLEMENTATION.
 
   METHOD is_application_event.
     READ TABLE mt_frontend_events INTO DATA(ls_event) WITH KEY eventid = m_id_sapevent.
-    result = xsdbool( sy-subrc = 0 AND ls_event-appl_event = abap_true ).
+    result = xsdbool( sy-subrc = 0 AND event = 'SAPEVENT' AND ls_event-appl_event = abap_true ).
   ENDMETHOD.
 
   METHOD set_ui_flag.
@@ -295,59 +333,66 @@ CLASS cl_gui_html_viewer IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD detach_url_in_browser.
-    RETURN.
+* A window of its own for a page of the web.
+    cl_gui_frontend_services=>execute(
+      EXPORTING
+        document = CONV #( url )
+      EXCEPTIONS
+        OTHERS   = 1 ).
+    IF sy-subrc <> 0.
+      RAISE cntl_error.
+    ENDIF.
   ENDMETHOD.
 
   METHOD show_data.
-    mv_current_url = url.
-    mv_external_url = abap_false.
-    mv_payload = mv_document.
-    cl_gui_control=>set_payload( control = me
-                                 payload = mv_current_url ).
-    cl_gui_control=>set_html( control = me
-                              html    = COND string( WHEN mv_document IS INITIAL
-                                                    THEN '<!doctype html><html><body></body></html>'
-                                                    ELSE mv_document ) ).
-    remember_current( ).
+    navigate( url ).
   ENDMETHOD.
 
   METHOD show_url.
-    IF url <> mv_current_url OR mv_external_url = abap_true.
-      mv_current_url = url.
-      CLEAR mv_document.
-      mv_payload = url.
-      mv_external_url = abap_true.
-    ELSE.
-      mv_payload = mv_document.
-    ENDIF.
-    cl_gui_control=>set_payload( control = me
-                                 payload = mv_current_url ).
-    cl_gui_control=>set_html( control = me
-                              html    = COND string( WHEN mv_external_url = abap_false
-                                                    AND mv_document IS INITIAL
-                                                    THEN '<!doctype html><html><body></body></html>'
-                                                    WHEN mv_external_url = abap_false
-                                                    THEN mv_document
-                                                    ELSE `` ) ).
-    remember_current( ).
+    navigate( url ).
   ENDMETHOD.
 
   METHOD load_data.
-    CLEAR mv_document.
-    LOOP AT data_table ASSIGNING FIELD-SYMBOL(<line>).
-      mv_document = mv_document && CONV string( <line> ).
+    DATA(ls_document) = VALUE ty_document( url     = url
+                                           mime    = to_lower( |{ type }/{ subtype }| )
+                                           content = content_of( it_data = data_table
+                                                                 iv_size = size ) ).
+    IF ls_document-url IS INITIAL.
+      mv_last_url = mv_last_url + 1.
+      ls_document-url = |document{ mv_last_url }.{ to_lower( subtype ) }|.
+    ENDIF.
+    DELETE mt_documents WHERE url = ls_document-url.
+    APPEND ls_document TO mt_documents.
+    assigned_url = ls_document-url.
+  ENDMETHOD.
+
+  METHOD content_of.
+    DATA lv_text TYPE string.
+    DATA lv_line TYPE string.
+    DATA lv_type TYPE c LENGTH 1.
+    DATA lv_length TYPE i.
+    FIELD-SYMBOLS <line> TYPE any.
+
+    LOOP AT it_data ASSIGNING <line>.
+      DESCRIBE FIELD <line> TYPE lv_type.
+      IF lv_type = 'X' OR lv_type = 'y'.
+        CONCATENATE result <line> INTO result IN BYTE MODE.
+        CONTINUE.
+      ENDIF.
+      lv_line = <line>.
+      IF lv_type = 'C'.
+        DESCRIBE FIELD <line> LENGTH lv_length IN CHARACTER MODE.
+        IF strlen( lv_line ) < lv_length.
+          lv_line = lv_line && ` `.
+        ENDIF.
+      ENDIF.
+      lv_text = lv_text && lv_line.
     ENDLOOP.
-    assigned_url = url.
-    mv_current_url = url.
-    mv_external_url = abap_false.
-    mv_payload = mv_document.
-    cl_gui_control=>set_payload( control = me
-                                 payload = mv_current_url ).
-    cl_gui_control=>set_html( control = me
-                              html    = COND string( WHEN mv_document IS INITIAL
-                                                    THEN '<!doctype html><html><body></body></html>'
-                                                    ELSE mv_document ) ).
-    remember_current( ).
+    IF lv_text IS NOT INITIAL.
+      result = cl_abap_codepage=>convert_to( lv_text ).
+    ELSEIF iv_size > 0 AND iv_size < xstrlen( result ).
+      result = result(iv_size).
+    ENDIF.
   ENDMETHOD.
 
   METHOD get_current_url.
@@ -355,8 +400,7 @@ CLASS cl_gui_html_viewer IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD close_document.
-    CLEAR: mv_document, mv_current_url, mv_payload, mv_external_url,
-           mt_history, mv_history_index.
+    CLEAR: mv_current_url, mt_history, mv_history_index.
     cl_gui_control=>set_payload( control = me
                                  payload = `` ).
     cl_gui_control=>set_html( control = me
@@ -381,50 +425,74 @@ CLASS cl_gui_html_viewer IMPLEMENTATION.
     publish_history( ).
   ENDMETHOD.
 
-  METHOD remember_current.
-    DATA ls_history TYPE ty_history.
-
-    IF mv_history_index > 0.
-      WHILE lines( mt_history ) > mv_history_index.
-        DELETE mt_history INDEX lines( mt_history ).
-      ENDWHILE.
-      READ TABLE mt_history INTO ls_history INDEX mv_history_index.
-      IF sy-subrc = 0 AND ls_history-url = mv_current_url
-          AND ls_history-payload = mv_payload
-          AND ls_history-is_external = mv_external_url.
-        RETURN.
-      ENDIF.
+  METHOD navigate.
+* A new page ends the way forward; the same page again is no new entry.
+    WHILE lines( mt_history ) > mv_history_index.
+      DELETE mt_history INDEX lines( mt_history ).
+    ENDWHILE.
+    IF mt_history IS INITIAL OR mt_history[ lines( mt_history ) ] <> iv_url.
+      APPEND iv_url TO mt_history.
     ENDIF.
-
-    ls_history-url = mv_current_url.
-    ls_history-payload = mv_payload.
-    ls_history-is_external = mv_external_url.
-    APPEND ls_history TO mt_history.
     mv_history_index = lines( mt_history ).
+    publish_history( ).
   ENDMETHOD.
 
   METHOD publish_history.
-    READ TABLE mt_history INTO DATA(ls_history) INDEX mv_history_index.
+    READ TABLE mt_history INTO mv_current_url INDEX mv_history_index.
     IF sy-subrc <> 0.
       RETURN.
     ENDIF.
-    mv_current_url = ls_history-url.
-    mv_payload = ls_history-payload.
-    mv_external_url = ls_history-is_external.
-    IF mv_external_url = abap_true.
-      CLEAR mv_document.
-    ELSE.
-      mv_document = ls_history-payload.
-    ENDIF.
+    READ TABLE mt_documents INTO DATA(ls_document) WITH KEY url = mv_current_url.
+    DATA(lv_loaded) = xsdbool( sy-subrc = 0 ).
     cl_gui_control=>set_payload( control = me
                                  payload = mv_current_url ).
-    cl_gui_control=>set_html(
-      control = me
-      html    = COND string( WHEN mv_external_url = abap_false AND mv_document IS INITIAL
-                              THEN '<!doctype html><html><body></body></html>'
-                              WHEN mv_external_url = abap_true
-                              THEN ``
-                              ELSE mv_document ) ).
+    cl_gui_control=>set_html( control = me
+                              html    = COND #( WHEN lv_loaded = abap_true THEN page( ls_document ) ) ).
+  ENDMETHOD.
+
+  METHOD page.
+    IF is_document-mime CP 'image/*'.
+      result = |<!doctype html><html><body><img src="data:{ is_document-mime };base64,{ cl_http_utility=>encode_x_base64( is_document-content ) }" alt=""></body></html>|.
+      RETURN.
+    ENDIF.
+    result = cl_abap_codepage=>convert_from( is_document-content ).
+    IF is_document-mime CP 'text/*' AND is_document-mime <> 'text/html'.
+      result = |<!doctype html><html><body><pre>{ zcl_gg_gui_runtime=>escape_html( result ) }</pre></body></html>|.
+      RETURN.
+    ENDIF.
+    IF result IS INITIAL.
+      result = c_blank_page.
+    ELSE.
+      result = resolve( result ).
+    ENDIF.
+  ENDMETHOD.
+
+  METHOD resolve.
+    result = iv_text.
+    LOOP AT mt_documents INTO DATA(ls_document).
+      IF result NS ls_document-url.
+        CONTINUE.
+      ENDIF.
+      IF ls_document-mime = 'text/html'.
+        result = replace( val  = result
+                          sub  = |href="{ ls_document-url }"|
+                          with = |href="{ c_navigate }{ ls_document-url }"|
+                          occ  = 0 ).
+        CONTINUE.
+      ENDIF.
+      DATA(lv_content) = ls_document-content.
+      IF ls_document-mime = 'text/css' AND iv_nested = abap_false.
+        lv_content = cl_abap_codepage=>convert_to( resolve( iv_text   = cl_abap_codepage=>convert_from( lv_content )
+                                                            iv_nested = abap_true ) ).
+      ENDIF.
+      DATA(lv_data) = |data:{ ls_document-mime };base64,{ cl_http_utility=>encode_x_base64( lv_content ) }|.
+      LOOP AT VALUE string_table( ( `""` ) ( `''` ) ( `()` ) ) INTO DATA(lv_quotes).
+        result = replace( val  = result
+                          sub  = |{ lv_quotes(1) }{ ls_document-url }{ lv_quotes+1(1) }|
+                          with = |{ lv_quotes(1) }{ lv_data }{ lv_quotes+1(1) }|
+                          occ  = 0 ).
+      ENDLOOP.
+    ENDLOOP.
   ENDMETHOD.
 
   METHOD constructor.

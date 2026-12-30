@@ -1,0 +1,6 @@
+INTERFACE if_salv_form_c_h_align PUBLIC.
+  CONSTANTS left    TYPE i VALUE 1.
+  CONSTANTS center  TYPE i VALUE 2.
+  CONSTANTS right   TYPE i VALUE 3.
+  CONSTANTS h_align TYPE i VALUE 99.
+ENDINTERFACE.

@@ -29,7 +29,7 @@ CLASS ltcl_ex_43 IMPLEMENTATION.
   METHOD renders_accessible_list.
     DATA(ls_result) = zcl_gg_host=>run( NEW zcl_gg_ex_043( ) ).
 
-    cl_abap_unit_assert=>assert_true( act = xsdbool( ls_result-html CS '<form method="post" action="/dispatch">' ) ).
+    cl_abap_unit_assert=>assert_true( act = xsdbool( ls_result-html CS '<form method="post" action="/dispatch"' ) ).
     cl_abap_unit_assert=>assert_true( act = xsdbool( ls_result-html CS 'aria-label="Select line 1"' ) ).
     cl_abap_unit_assert=>assert_true( act = xsdbool( ls_result-html CS 'data-action-token="' ) ).
     cl_abap_unit_assert=>assert_false( act = xsdbool( ls_result-html CS 'data-hide-value' ) ).

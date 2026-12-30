@@ -29,11 +29,15 @@ CLASS cl_gui_easy_splitter_container DEFINITION PUBLIC INHERITING FROM cl_gui_co
       RETURNING
         VALUE(sash_position) TYPE i.
 
+
+  PROTECTED SECTION.
+    METHODS receive_frontend_values REDEFINITION.
+
   PRIVATE SECTION.
     DATA mv_orientation TYPE i.
     DATA mv_sash_position TYPE i.
-    DATA mv_minimum_size TYPE i.
     DATA mv_border TYPE i.
+    METHODS sync_layout_payload.
 
 ENDCLASS.
 
@@ -53,18 +57,32 @@ CLASS cl_gui_easy_splitter_container IMPLEMENTATION.
       parent         = me ).
     mv_orientation = orientation.
     mv_sash_position = COND #( WHEN sash_position < 1 THEN 1 WHEN sash_position > 99 THEN 99 ELSE sash_position ).
-    mv_minimum_size = 24.
     mv_border = with_border.
-    cl_gui_control=>set_payload(
-      control = me
-      payload = |orientation={ mv_orientation }; sash={ mv_sash_position }; minimum={ mv_minimum_size }; border={ mv_border }| ).
+    sync_layout_payload( ).
   ENDMETHOD.
 
   METHOD set_sash_position.
     mv_sash_position = COND #( WHEN sash_position < 1 THEN 1 WHEN sash_position > 99 THEN 99 ELSE sash_position ).
+    sync_layout_payload( ).
+  ENDMETHOD.
+
+  METHOD sync_layout_payload.
+* A vertical bar has a pane on its left and right, a horizontal one above and below.
+    DATA(lv_sizes) = |{ mv_sash_position },{ 100 - mv_sash_position };|.
     cl_gui_control=>set_payload(
       control = me
-      payload = |orientation={ mv_orientation }; sash={ mv_sash_position }; minimum={ mv_minimum_size }; border={ mv_border }| ).
+      payload = COND #( WHEN mv_orientation = orientation_vertical
+                        THEN |rows=1; columns=2; border={ mv_border }; column_widths={ lv_sizes }|
+                        ELSE |rows=2; columns=1; border={ mv_border }; row_heights={ lv_sizes }| ) ).
+  ENDMETHOD.
+
+  METHOD receive_frontend_values.
+    LOOP AT values INTO DATA(ls_value) WHERE value IS NOT INITIAL AND ( name = 'rows' OR name = 'columns' ).
+      SPLIT ls_value-value AT ',' INTO DATA(lv_first) DATA(lv_second).
+      IF lv_first CO '0123456789' AND lv_second CO '0123456789'.
+        set_sash_position( CONV #( lv_first ) ).
+      ENDIF.
+    ENDLOOP.
   ENDMETHOD.
 
   METHOD get_sash_position.

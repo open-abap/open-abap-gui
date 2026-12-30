@@ -35,7 +35,7 @@ test("ZCL_GG_INTEGRATION_HTML_REPORT — selection, list, and session isolation"
     assert.match(await pageA.getByText(/LH\/0400/).first().textContent(), /LH\/0400/);
     assert.equal(await pageA.locator('[data-abap-name="CARRID"]').count(), 0);
 
-    await pageA.getByRole("button", {name: "Select line 2"}).click();
+    await pageA.getByRole("button", {name: "Select line 2"}).dblclick();
     await pageA.waitForLoadState("load");
     assert.match(await pageA.getByText(/Selected flight: LH\/0401/).textContent(), /LH\/0401/);
 

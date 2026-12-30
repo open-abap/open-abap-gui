@@ -3,6 +3,8 @@ import path from "node:path";
 import { Config, MemoryFile, Registry } from "@abaplint/core";
 import type { ISpaghettiScope, ISpaghettiScopeNode } from "@abaplint/core";
 import { SyntaxLogic } from "@abaplint/core/build/src/abap/5_syntax/syntax.js";
+import { lexedAst } from "../abap/ast.js";
+import { methodDefinition } from "../abap/statements.js";
 import type { SourceUnit } from "../types.js";
 
 export interface ProgramScope {
@@ -92,6 +94,31 @@ function entrySource(entry: DictionaryEntry): string | undefined {
     }
   }
   return typeof entry.source === "string" ? entry.source.replace(/^\uFEFF/, "") : undefined;
+}
+
+/**
+ * The METHODS definition of the constructor that a class inheriting from the
+ * global class gets: that class's own, or the one of its nearest superclass
+ * with one. Undefined when there is none, or a class of the chain is unknown.
+ */
+export function inheritedConstructor(index: DictionaryIndex, className: string): string | undefined {
+  const visited = new Set<string>();
+  for (let name: string | undefined = className.toUpperCase(); name && !visited.has(name);) {
+    visited.add(name);
+    const entry: DictionaryEntry | undefined = index.get(name)?.find((item) => /\.clas\.abap$/i.test(item.basename));
+    const source: string | undefined = entry && entrySource(entry);
+    if (!source) return undefined;
+    const definition = classDefinition(source);
+    const ast = lexedAst(definition);
+    const constructor = ast?.statements.map((statement) => ast.source(statement))
+      .find((text) => {
+        const method = methodDefinition(text);
+        return method && !method.isStatic && method.name.toUpperCase() === "CONSTRUCTOR";
+      });
+    if (constructor) return constructor;
+    name = SUPERCLASS.exec(definition)?.[1].toUpperCase();
+  }
+  return undefined;
 }
 
 function classDefinition(source: string): string {

@@ -1,4 +1,5 @@
-CLASS cl_gui_dialogbox_container DEFINITION PUBLIC INHERITING FROM cl_gui_container.
+CLASS cl_gui_dialogbox_container DEFINITION PUBLIC INHERITING FROM cl_gui_container
+    GLOBAL FRIENDS cl_salv_table cl_abap_browser cl_salv_hierseq_table.
   PUBLIC SECTION.
 
     EVENTS close.
@@ -39,6 +40,19 @@ CLASS cl_gui_dialogbox_container DEFINITION PUBLIC INHERITING FROM cl_gui_contai
     METHODS dispatch_frontend_event REDEFINITION.
     METHODS is_application_event REDEFINITION.
 
+  PRIVATE SECTION.
+* The popup of a SALV list is a window of its own in SAP: nothing else can be
+* used while it is open. Positions are columns and lines of the screen.
+    CLASS-METHODS open_modal
+      IMPORTING
+        start_column  TYPE i
+        end_column    TYPE i
+        start_line    TYPE i
+        end_line      TYPE i
+        caption       TYPE string
+      RETURNING
+        VALUE(result) TYPE REF TO cl_gui_dialogbox_container.
+
 ENDCLASS.
 
 CLASS cl_gui_dialogbox_container IMPLEMENTATION.
@@ -66,6 +80,17 @@ CLASS cl_gui_dialogbox_container IMPLEMENTATION.
     IF event = 'CLOSE'.
       RAISE EVENT close.
     ENDIF.
+  ENDMETHOD.
+
+  METHOD open_modal.
+    result = NEW #( width   = nmax( val1 = end_column - start_column + 1
+                                    val2 = 30 ) * 10
+                    height  = nmax( val1 = end_line - start_line + 1
+                                    val2 = 6 ) * 26
+                    top     = start_line * 5
+                    left    = start_column * 10
+                    caption = caption ).
+    result->mv_modal = abap_true.
   ENDMETHOD.
 
   METHOD is_application_event.

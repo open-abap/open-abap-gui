@@ -1,4 +1,4 @@
-import {test, expect, openExample, submit, expectPageKind} from "../fixtures.mjs";
+import {test, expect, openExample, submit, expectPageKind, expectWorkbench} from "../fixtures.mjs";
 
 test(`ZCL_GG_EX_033 — reports a block validation error and retries`, async ({page, host}) => {
   await openExample(page, host, 33);
@@ -10,7 +10,10 @@ test(`ZCL_GG_EX_033 — reports a block validation error and retries`, async ({p
   await expect(page.getByRole("alert")).toContainText("fill one of the two");
   await page.locator('[name="P_A"]').fill("A");
   await submit(page);
-  await expectPageKind(page, "LIST");
-  await expect(page.locator(".gg-list-line")).toHaveCount(0);
+  // Without output the report returns to its selection screen.
+  await expectPageKind(page, "SELECTION");
+  await expect(page.locator('[name="P_A"]')).toHaveValue("A");
   await expect(page.getByRole("alert")).toHaveCount(0);
+  await submit(page, "Back");
+  await expectWorkbench(page);
 });

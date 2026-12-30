@@ -88,6 +88,24 @@ function breakRemainingExpressions(registry: Registry, filename: string, source:
     const indent = statement.getFirstToken().getStart().getCol() - 1;
     visit(statement, indent);
     const tokens = statement.getTokens();
+    if (statement.get().constructor.name === "MethodDef") {
+      // A definition with several parameters on a line gets one line each.
+      const parameters = [Expressions.MethodParam, Expressions.MethodDefReturning].flatMap((type) => statement.findAllExpressions(type));
+      const rows = parameters.map((parameter) => parameter.getFirstToken().getStart().getRow());
+      if (new Set(rows).size < rows.length) {
+        for (const parameter of parameters) {
+          const first = parameter.getFirstToken();
+          if (first.getStr().toUpperCase() !== "RETURNING") before(first, indent + 6);
+        }
+        for (const [index, token] of tokens.entries()) {
+          if (index > 1 && /^(IMPORTING|EXPORTING|CHANGING|RETURNING|RAISING|EXCEPTIONS)$/i.test(token.getStr())) {
+            before(token, indent + 4);
+            const next = tokens[index + 1];
+            if (next) before(next, indent + 6);
+          }
+        }
+      }
+    }
     if (statement.get().constructor.name === "CreateObject") {
       const section = tokens.find(token => token.getStr().toUpperCase() === "EXPORTING");
       if (section) before(section, indent + 2);

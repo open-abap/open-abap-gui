@@ -10,6 +10,13 @@ CLASS cl_salv_specific_groups DEFINITION PUBLIC.
       RAISING
         cx_salv_existing.
 
+    METHODS clear.
+
+* The groups for the ALV grid.
+    METHODS get_groups
+      RETURNING
+        VALUE(result) TYPE lvc_t_sgrp.
+
   PRIVATE SECTION.
     TYPES: BEGIN OF ty_group,
              id   TYPE y_id,
@@ -19,6 +26,17 @@ CLASS cl_salv_specific_groups DEFINITION PUBLIC.
 ENDCLASS.
 
 CLASS cl_salv_specific_groups IMPLEMENTATION.
+  METHOD clear.
+    CLEAR mt_groups.
+  ENDMETHOD.
+
+  METHOD get_groups.
+    LOOP AT mt_groups INTO DATA(ls_group).
+      APPEND VALUE #( sp_group = ls_group-id
+                      text     = ls_group-text ) TO result.
+    ENDLOOP.
+  ENDMETHOD.
+
   METHOD add_specific_group.
     DATA ls_group TYPE ty_group.
     ls_group-id = id.

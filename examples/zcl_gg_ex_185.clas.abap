@@ -91,7 +91,7 @@ CLASS zcl_gg_ex_185 IMPLEMENTATION.
 *     NOT_FOUND = 1
     io_session->get_compatibility( )->alv_variant_f4(
       EXPORTING
-        is_request = VALUE #( report = gs_variant-report )
+        is_variant = gs_variant
       CHANGING
         cs_variant = gs_variant
         cv_exit    = gv_exit ).

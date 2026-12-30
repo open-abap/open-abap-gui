@@ -79,6 +79,14 @@ CLASS cl_salv_hierseq_table DEFINITION PUBLIC INHERITING FROM cl_salv_model_base
       RETURNING
         VALUE(value) TYPE REF TO cl_salv_display_settings.
 
+    METHODS set_top_of_list IMPORTING value TYPE REF TO cl_salv_form_element.
+    METHODS get_top_of_list RETURNING VALUE(value) TYPE REF TO cl_salv_form_element.
+    METHODS set_end_of_list IMPORTING value TYPE REF TO cl_salv_form_element.
+    METHODS get_end_of_list RETURNING VALUE(value) TYPE REF TO cl_salv_form_element.
+    METHODS set_top_of_list_print IMPORTING value TYPE REF TO cl_salv_form_element.
+    METHODS get_top_of_list_print RETURNING VALUE(value) TYPE REF TO cl_salv_form_element.
+    METHODS set_end_of_list_print IMPORTING value TYPE REF TO cl_salv_form_element.
+    METHODS get_end_of_list_print RETURNING VALUE(value) TYPE REF TO cl_salv_form_element.
     METHODS display.
 
     METHODS refresh
@@ -104,7 +112,16 @@ CLASS cl_salv_hierseq_table DEFINITION PUBLIC INHERITING FROM cl_salv_model_base
     DATA mo_layout TYPE REF TO cl_salv_layout.
     DATA mo_events TYPE REF TO cl_salv_events_hierseq.
     DATA mo_display_settings TYPE REF TO cl_salv_display_settings.
-    DATA mv_popup TYPE abap_bool.
+* With a position the list opens in a popup, which DISPLAY creates.
+    DATA: BEGIN OF ms_popup,
+            start_column TYPE i,
+            end_column   TYPE i,
+            start_line   TYPE i,
+            end_line     TYPE i,
+          END OF ms_popup.
+    DATA mo_popup TYPE REF TO cl_gui_dialogbox_container.
+    DATA mo_frame TYPE REF TO cl_salv_list_frame.
+    METHODS on_popup_close FOR EVENT close OF cl_gui_dialogbox_container.
 
 * The visible columns of a level: not technical, not hidden, and not the
 * expand column, whose value only decides whether the items are shown.
@@ -158,14 +175,6 @@ CLASS cl_salv_hierseq_table DEFINITION PUBLIC INHERITING FROM cl_salv_model_base
       RETURNING
         VALUE(result) TYPE string.
 
-    METHODS format_total_value
-      IMPORTING
-        iv_value      TYPE decfloat34
-        iv_decimals   TYPE i DEFAULT -1
-        iv_sample     TYPE string OPTIONAL
-      RETURNING
-        VALUE(result) TYPE string.
-
 ENDCLASS.
 
 CLASS cl_salv_hierseq_table IMPLEMENTATION.
@@ -177,6 +186,7 @@ CLASS cl_salv_hierseq_table IMPLEMENTATION.
     GET REFERENCE OF t_table_level2 INTO lr_level2.
     r_hierseq = NEW cl_salv_hierseq_table( ).
     r_hierseq->mr_table_level1 = lr_level1.
+    r_hierseq->mo_frame = NEW #( ).
     r_hierseq->mr_table_level2 = lr_level2.
     r_hierseq->mt_binding = t_binding_level1_level2.
     r_hierseq->mo_level1 = NEW cl_salv_hierseq_level( binding = t_binding_level1_level2 ).
@@ -275,6 +285,38 @@ CLASS cl_salv_hierseq_table IMPLEMENTATION.
     value = mo_display_settings.
   ENDMETHOD.
 
+  METHOD set_top_of_list.
+    mo_frame->mo_top = value.
+  ENDMETHOD.
+
+  METHOD get_top_of_list.
+    value = mo_frame->mo_top.
+  ENDMETHOD.
+
+  METHOD set_end_of_list.
+    mo_frame->mo_end = value.
+  ENDMETHOD.
+
+  METHOD get_end_of_list.
+    value = mo_frame->mo_end.
+  ENDMETHOD.
+
+  METHOD set_top_of_list_print.
+    mo_frame->mo_top_print = value.
+  ENDMETHOD.
+
+  METHOD get_top_of_list_print.
+    value = mo_frame->mo_top_print.
+  ENDMETHOD.
+
+  METHOD set_end_of_list_print.
+    mo_frame->mo_end_print = value.
+  ENDMETHOD.
+
+  METHOD get_end_of_list_print.
+    value = mo_frame->mo_end_print.
+  ENDMETHOD.
+
   METHOD display.
 * A hierarchical-sequential list: each header line followed
 * by its items, the column headings of both levels on top, and the totals of
@@ -298,7 +340,7 @@ CLASS cl_salv_hierseq_table IMPLEMENTATION.
     IF lv_title IS NOT INITIAL.
       lv_html = lv_html && |<header><h2>{ zcl_gg_gui_runtime=>escape_html( lv_title ) }</h2></header>|.
     ENDIF.
-    lv_html = lv_html && |<div class="gg-alv-grid-area"><table{ COND string( WHEN lv_title IS NOT INITIAL THEN | aria-label="{ zcl_gg_gui_runtime=>escape_html( lv_title ) }"| ) }><thead>|.
+    lv_html = lv_html && |{ mo_frame->top_html( ) }<div class="gg-alv-grid-area"><table{ COND string( WHEN lv_title IS NOT INITIAL THEN | aria-label="{ zcl_gg_gui_runtime=>escape_html( lv_title ) }"| ) }><thead>|.
     DO 2 TIMES.
       DATA(lv_level) = sy-index.
       lt_heading_columns = COND #( WHEN lv_level = 1 THEN lt_columns1 ELSE lt_columns2 ).
@@ -331,8 +373,22 @@ CLASS cl_salv_hierseq_table IMPLEMENTATION.
       ENDLOOP.
     ENDLOOP.
     lv_html = lv_html && `</tbody>` && render_total_row( it_columns = lt_columns2
-                                                         iv_width   = lv_width ) && `</table></div></section>`.
-    zcl_gg_gui_runtime=>set_external_html( lv_html ).
+                                                         iv_width   = lv_width ) && |</table></div>{ mo_frame->end_html( ) }</section>|.
+    IF ms_popup-end_column = 0.
+      zcl_gg_gui_runtime=>set_external_html( lv_html ).
+      RETURN.
+    ENDIF.
+    IF mo_popup IS NOT BOUND.
+      mo_popup = cl_gui_dialogbox_container=>open_modal(
+        start_column = ms_popup-start_column
+        end_column   = ms_popup-end_column
+        start_line   = ms_popup-start_line
+        end_line     = ms_popup-end_line
+        caption      = `` ).
+      SET HANDLER on_popup_close FOR mo_popup.
+    ENDIF.
+    cl_gui_control=>set_html( control = mo_popup
+                              html    = |<div class="gg-external-list">{ lv_html }</div>| ).
   ENDMETHOD.
 
   METHOD refresh.
@@ -340,8 +396,15 @@ CLASS cl_salv_hierseq_table IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD set_screen_popup.
-* The output is the same page in a popup or not; the size has no effect.
-    mv_popup = abap_true.
+    ms_popup = VALUE #( start_column = start_column
+                        end_column   = end_column
+                        start_line   = start_line
+                        end_line     = end_line ).
+  ENDMETHOD.
+
+  METHOD on_popup_close.
+    mo_popup->free( ).
+    CLEAR mo_popup.
   ENDMETHOD.
 
   METHOD visible_columns.
@@ -380,6 +443,7 @@ CLASS cl_salv_hierseq_table IMPLEMENTATION.
     FIELD-SYMBOLS <value> TYPE any.
     DATA lv_key TYPE string.
     DATA lv_type TYPE c LENGTH 1.
+    DATA ls_fieldcat TYPE lvc_s_fcat.
 
     READ TABLE mt_binding INTO DATA(ls_binding) INDEX 1.
     IF sy-subrc = 0.
@@ -401,6 +465,12 @@ CLASS cl_salv_hierseq_table IMPLEMENTATION.
         CONTINUE.
       ENDIF.
       DESCRIBE FIELD <value> TYPE lv_type.
+      DATA(lv_class) = COND string( WHEN lv_type CA 'INPFbsae8' THEN ` class="gg-type-number"` ).
+      CLEAR ls_fieldcat.
+      ls_column-r_column->format_fieldcat( CHANGING cs_fieldcat = ls_fieldcat ).
+      ls_fieldcat-inttype = lv_type.
+      DATA(lv_text) = cl_gui_control=>format_field_value( iv_value    = |{ <value> }|
+                                                          is_fieldcat = ls_fieldcat ).
       DATA(lv_cell_span) = colspan( iv_index = lv_index
                                     iv_count = lines( it_columns )
                                     iv_width = iv_width ).
@@ -408,8 +478,8 @@ CLASS cl_salv_hierseq_table IMPLEMENTATION.
         THEN |<button type="button" data-hierseq-toggle aria-expanded="{ COND string( WHEN is_expanded( is_row ) = abap_true THEN 'true' ELSE 'false' ) }" aria-label="Toggle { zcl_gg_gui_runtime=>escape_html( lv_key ) }|
              && |">&#9662;</button>| ).
       result = result
-               && |<td data-fieldname="{ zcl_gg_gui_runtime=>escape_html( CONV string( ls_column-columnname ) ) }"{ COND string( WHEN lv_type CA 'IPFbsa8' THEN ` class="gg-type-number"` ) }{ lv_cell_span }>{ lv_toggle }|
-               && |{ zcl_gg_gui_runtime=>escape_html( condense( CONV string( <value> ) ) ) }</td>|.
+               && |<td data-fieldname="{ zcl_gg_gui_runtime=>escape_html( CONV string( ls_column-columnname ) ) }"{ lv_class }{ lv_cell_span }>{ lv_toggle }|
+               && |{ zcl_gg_gui_runtime=>escape_html( condense( lv_text ) ) }</td>|.
     ENDLOOP.
     result = result && `</tr>`.
   ENDMETHOD.
@@ -457,9 +527,9 @@ CLASS cl_salv_hierseq_table IMPLEMENTATION.
     DATA lv_sample TYPE string.
     DATA lv_aggregated TYPE abap_bool.
 
-    DATA(lo_aggregations) = mo_level2->get_aggregations( ).
+    DATA(lt_aggregations) = mo_level2->get_aggregations( )->get( ).
     LOOP AT it_columns INTO DATA(ls_column).
-      IF lo_aggregations->is_aggregated( ls_column-columnname ) = abap_true.
+      IF line_exists( lt_aggregations[ columnname = ls_column-columnname ] ).
         lv_aggregated = abap_true.
       ENDIF.
     ENDLOOP.
@@ -472,7 +542,7 @@ CLASS cl_salv_hierseq_table IMPLEMENTATION.
       DATA(lv_colspan) = colspan( iv_index = sy-tabix
                                   iv_count = lines( it_columns )
                                   iv_width = iv_width ).
-      IF lo_aggregations->is_aggregated( ls_column-columnname ) = abap_false.
+      IF NOT line_exists( lt_aggregations[ columnname = ls_column-columnname ] ).
         result = result && |<td{ lv_colspan }></td>|.
         CONTINUE.
       ENDIF.
@@ -486,65 +556,13 @@ CLASS cl_salv_hierseq_table IMPLEMENTATION.
           lv_total = lv_total + <value>.
         ENDIF.
       ENDLOOP.
-      DATA(lv_total_text) = format_total_value( iv_value  = lv_total
-                                                iv_sample = lv_sample ).
+      DATA(lv_total_text) = cl_gui_control=>group_number( cl_gui_control=>format_total_value( iv_value  = lv_total
+                                                                                              iv_sample = lv_sample ) ).
       result = result
                && |<td class="gg-grid-cell gg-state-total gg-type-number" data-total="true" data-fieldname="{ zcl_gg_gui_runtime=>escape_html( CONV string( ls_column-columnname ) ) }"{ lv_colspan }>|
                && |{ zcl_gg_gui_runtime=>escape_html( lv_total_text ) }</td>|.
     ENDLOOP.
     result = result && `</tr></tfoot>`.
-  ENDMETHOD.
-
-  METHOD format_total_value.
-    DATA lv_integer TYPE string.
-    DATA lv_fraction TYPE string.
-    DATA lv_decimals TYPE i.
-    DATA lv_factor TYPE decfloat34.
-    DATA lv_scaled TYPE decfloat34.
-    DATA lv_scaled_text TYPE string.
-    DATA lv_sign TYPE string.
-    DATA lv_integer_length TYPE i.
-    DATA lv_integer_part TYPE string.
-    DATA lv_fraction_part TYPE string.
-
-    lv_decimals = iv_decimals.
-    IF lv_decimals < 0.
-      SPLIT iv_sample AT '.' INTO lv_integer lv_fraction.
-      lv_decimals = strlen( lv_fraction ).
-    ENDIF.
-    IF lv_decimals > 14.
-      lv_decimals = 14.
-    ENDIF.
-    lv_factor = 1.
-    DO lv_decimals TIMES.
-      lv_factor = lv_factor * 10.
-    ENDDO.
-    lv_scaled = round(
-      val = iv_value * lv_factor
-      dec = 0 ).
-    lv_scaled_text = |{ lv_scaled }|.
-    IF lv_scaled_text+0(1) = '-'.
-      lv_sign = '-'.
-      lv_scaled_text = substring(
-        val = lv_scaled_text
-        off = 1 ).
-    ENDIF.
-    WHILE strlen( lv_scaled_text ) <= lv_decimals.
-      lv_scaled_text = |0{ lv_scaled_text }|.
-    ENDWHILE.
-    IF lv_decimals = 0.
-      result = lv_sign && lv_scaled_text.
-    ELSE.
-      lv_integer_length = strlen( lv_scaled_text ) - lv_decimals.
-      lv_integer_part = substring(
-        val = lv_scaled_text
-        off = 0
-        len = lv_integer_length ).
-      lv_fraction_part = substring(
-        val = lv_scaled_text
-        off = lv_integer_length ).
-      result = |{ lv_sign }{ lv_integer_part }.{ lv_fraction_part }|.
-    ENDIF.
   ENDMETHOD.
 
 ENDCLASS.

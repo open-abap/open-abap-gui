@@ -1,6 +1,5 @@
-CLASS cl_salv_sort DEFINITION PUBLIC.
+CLASS cl_salv_sort DEFINITION PUBLIC GLOBAL FRIENDS cl_salv_sorts.
   PUBLIC SECTION.
-
     METHODS constructor
       IMPORTING
         columnname TYPE lvc_fname
@@ -29,11 +28,34 @@ CLASS cl_salv_sort DEFINITION PUBLIC.
       RETURNING
         VALUE(value) TYPE abap_bool.
 
+    METHODS is_subtotal_compressed
+      RETURNING
+        VALUE(value) TYPE abap_bool.
+
+    METHODS set_group
+      IMPORTING
+        value TYPE i
+      RAISING
+        cx_salv_data_error.
+
+    METHODS set_obligatory
+      IMPORTING
+        value TYPE abap_bool DEFAULT abap_true.
+
+    METHODS set_sequence
+      IMPORTING
+        value TYPE i DEFAULT if_salv_c_sort=>sort_up
+      RAISING
+        cx_salv_data_error.
+
     METHODS set_subtotal
       IMPORTING
         value TYPE abap_bool DEFAULT abap_true
       RAISING
         cx_salv_data_error.
+
+* Compressing belongs to the whole list; see CL_SALV_SORTS.
+    DATA mv_compressed TYPE abap_bool READ-ONLY.
 
   PRIVATE SECTION.
     DATA mv_columnname TYPE lvc_fname.
@@ -41,11 +63,9 @@ CLASS cl_salv_sort DEFINITION PUBLIC.
     DATA mv_subtotal TYPE abap_bool.
     DATA mv_group TYPE i.
     DATA mv_obligatory TYPE abap_bool.
-
 ENDCLASS.
 
 CLASS cl_salv_sort IMPLEMENTATION.
-
   METHOD constructor.
     mv_columnname = columnname.
     mv_sequence = sequence.
@@ -72,6 +92,22 @@ CLASS cl_salv_sort IMPLEMENTATION.
 
   METHOD is_subtotalled.
     value = mv_subtotal.
+  ENDMETHOD.
+
+  METHOD is_subtotal_compressed.
+    value = mv_compressed.
+  ENDMETHOD.
+
+  METHOD set_group.
+    mv_group = value.
+  ENDMETHOD.
+
+  METHOD set_obligatory.
+    mv_obligatory = value.
+  ENDMETHOD.
+
+  METHOD set_sequence.
+    mv_sequence = value.
   ENDMETHOD.
 
   METHOD set_subtotal.

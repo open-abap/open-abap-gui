@@ -35,6 +35,17 @@ CLASS cl_salv_columns_list DEFINITION PUBLIC INHERITING FROM cl_salv_columns.
       RETURNING
         VALUE(value) TYPE lvc_fname.
 
+    METHODS set_enabled_column
+      IMPORTING
+        value TYPE lvc_fname
+      RAISING
+        cx_salv_data_error.
+
+    METHODS get_exception_settings
+      EXPORTING
+        group     TYPE char1
+        condensed TYPE abap_bool.
+
     METHODS set_headers_visible
       IMPORTING
         value TYPE abap_bool DEFAULT abap_true.
@@ -73,10 +84,22 @@ CLASS cl_salv_columns_list DEFINITION PUBLIC INHERITING FROM cl_salv_columns.
       RETURNING
         VALUE(value) TYPE lvc_fname.
 
+    METHODS get_enabled_column
+      RETURNING
+        VALUE(value) TYPE lvc_fname.
+
+    METHODS is_exception_condensed
+      RETURNING
+        VALUE(value) TYPE abap_bool.
+
   PROTECTED SECTION.
     METHODS create_column REDEFINITION.
 
   PRIVATE SECTION.
+    METHODS hide_column
+      IMPORTING
+        columnname TYPE lvc_fname.
+
     DATA mv_key_fixation TYPE abap_bool.
     DATA mv_color_column TYPE lvc_fname.
     DATA mv_exception_column TYPE lvc_fname.
@@ -87,7 +110,7 @@ CLASS cl_salv_columns_list DEFINITION PUBLIC INHERITING FROM cl_salv_columns.
     DATA mv_cell_type_column TYPE lvc_fname.
     DATA mv_hyperlink_entry_column TYPE lvc_fname.
     DATA mv_dropdown_entry_column TYPE lvc_fname.
-
+    DATA mv_enabled_column TYPE lvc_fname.
 ENDCLASS.
 
 CLASS cl_salv_columns_list IMPLEMENTATION.
@@ -105,11 +128,7 @@ CLASS cl_salv_columns_list IMPLEMENTATION.
 
   METHOD set_color_column.
     mv_color_column = value.
-    TRY.
-        get_column( mv_color_column )->set_technical( abap_true ).
-      CATCH cx_salv_not_found.
-        RETURN.
-    ENDTRY.
+    hide_column( mv_color_column ).
   ENDMETHOD.
 
   METHOD get_color_column.
@@ -144,13 +163,8 @@ CLASS cl_salv_columns_list IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD set_cell_type_column.
-* The cell type and hyperlink handle columns hold data for the grid, not for display.
     mv_cell_type_column = value.
-    TRY.
-        get_column( value )->set_technical( abap_true ).
-      CATCH cx_salv_not_found.
-        RETURN.
-    ENDTRY.
+    hide_column( mv_cell_type_column ).
   ENDMETHOD.
 
   METHOD get_cell_type_column.
@@ -159,11 +173,7 @@ CLASS cl_salv_columns_list IMPLEMENTATION.
 
   METHOD set_hyperlink_entry_column.
     mv_hyperlink_entry_column = value.
-    TRY.
-        get_column( value )->set_technical( abap_true ).
-      CATCH cx_salv_not_found.
-        RETURN.
-    ENDTRY.
+    hide_column( mv_hyperlink_entry_column ).
   ENDMETHOD.
 
   METHOD get_hyperlink_entry_column.
@@ -172,10 +182,39 @@ CLASS cl_salv_columns_list IMPLEMENTATION.
 
   METHOD set_dropdown_entry_column.
     mv_dropdown_entry_column = value.
+    hide_column( mv_dropdown_entry_column ).
   ENDMETHOD.
 
   METHOD get_dropdown_entry_column.
     value = mv_dropdown_entry_column.
+  ENDMETHOD.
+
+  METHOD get_enabled_column.
+    value = mv_enabled_column.
+  ENDMETHOD.
+
+  METHOD is_exception_condensed.
+    value = mv_exception_condensed.
+  ENDMETHOD.
+
+  METHOD set_enabled_column.
+    mv_enabled_column = value.
+    hide_column( value ).
+  ENDMETHOD.
+
+  METHOD get_exception_settings.
+    group = mv_exception_group.
+    condensed = mv_exception_condensed.
+  ENDMETHOD.
+
+  METHOD hide_column.
+* A column that holds data for the output, such as colors or cell types, is
+* not displayed itself.
+    TRY.
+        get_column( columnname )->set_technical( abap_true ).
+      CATCH cx_salv_not_found.
+        RETURN.
+    ENDTRY.
   ENDMETHOD.
 
 ENDCLASS.
