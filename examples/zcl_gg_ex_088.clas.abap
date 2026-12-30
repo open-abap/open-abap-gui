@@ -83,7 +83,7 @@ CLASS zcl_gg_ex_088 IMPLEMENTATION.
     io_session->get_list( )->set_title( 'Icons symbols checkboxes and quickinfo' ).
     DATA(lo_writer) = io_session->get_list( )->get_writer( ).
     lo_writer->write_icon( VALUE #( name = 'ICON_GREEN_LIGHT' placement = VALUE #( new_line = abap_true ) quickinfo = 'Icon & <safe>' ) ).
-    lo_writer->write_symbol( VALUE #( name = 'GV_PHONE' quickinfo = 'Symbol' ) ).
+    lo_writer->write_symbol( VALUE #( name = 'GV_PHONE' code = gv_phone quickinfo = 'Symbol' ) ).
     lo_writer->write_checkbox( VALUE #( name = 'CHECKBOX' value = gv_active quickinfo = 'Active' ) ).
   ENDMETHOD.
 

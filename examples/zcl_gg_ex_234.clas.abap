@@ -122,7 +122,7 @@ CLASS zcl_gg_ex_234 IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD zif_gg_screen_provider_v1~build_screens.
-    io_builder->begin_screen( VALUE #( number = '0100' title = 'Trees: images, folders and options' next_screen = '0100' ok_code = 'GV_OK_CODE' width = 800 height = 644 ) ).
+    io_builder->begin_screen( VALUE #( number = '0100' next_screen = '0100' ok_code = 'GV_OK_CODE' width = 800 height = 644 ) ).
     io_builder->add_pushbutton( VALUE #( control = VALUE #( name = 'BTN_IMAGE' position = VALUE #( row = 10 column = 5 width = 80 height = 26 ) ) text = 'Images' ucomm = 'IMAGE' ) ).
     io_builder->add_pushbutton( VALUE #( control = VALUE #( name = 'BTN_FOLDER' position = VALUE #( row = 10 column = 95 width = 90 height = 26 ) ) text = 'Folders' ucomm = 'FOLDER' ) ).
     io_builder->add_pushbutton( VALUE #( control = VALUE #( name = 'BTN_FRAME' position = VALUE #( row = 10 column = 195 width = 80 height = 26 ) ) text = 'Frame' ucomm = 'FRAME' ) ).

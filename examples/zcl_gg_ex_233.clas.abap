@@ -122,7 +122,7 @@ CLASS zcl_gg_ex_233 IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD zif_gg_screen_provider_v1~build_screens.
-    io_builder->begin_screen( VALUE #( number = '0100' title = 'Tree model: walking through the nodes' next_screen = '0100' ok_code = 'GV_OK_CODE' width = 800 height = 644 ) ).
+    io_builder->begin_screen( VALUE #( number = '0100' next_screen = '0100' ok_code = 'GV_OK_CODE' width = 800 height = 644 ) ).
     io_builder->add_pushbutton( VALUE #( control = VALUE #( name = 'BTN_WALK' position = VALUE #( row = 10 column = 5 width = 100 height = 26 ) ) text = 'Siblings' ucomm = 'WALK' ) ).
     io_builder->add_pushbutton( VALUE #( control = VALUE #( name = 'BTN_COUNT' position = VALUE #( row = 10 column = 115 width = 80 height = 26 ) ) text = 'Count' ucomm = 'COUNT' ) ).
     io_builder->add_pushbutton( VALUE #( control = VALUE #( name = 'BTN_OBJECT' position = VALUE #( row = 10 column = 205 width = 80 height = 26 ) ) text = 'Stock' ucomm = 'OBJECT' ) ).

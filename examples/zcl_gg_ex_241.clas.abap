@@ -122,7 +122,7 @@ CLASS zcl_gg_ex_241 IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD zif_gg_screen_provider_v1~build_screens.
-    io_builder->begin_screen( VALUE #( number = '0100' title = 'SALV amounts, decimals and rounding' next_screen = '0100' ok_code = 'GV_OK_CODE' width = 800 height = 644 ) ).
+    io_builder->begin_screen( VALUE #( number = '0100' next_screen = '0100' ok_code = 'GV_OK_CODE' width = 800 height = 644 ) ).
     io_builder->add_pushbutton( VALUE #( control = VALUE #( name = 'BTN_CURR' position = VALUE #( row = 10 column = 5 width = 160 height = 26 ) ) text = 'Fixed currency' ucomm = 'CURR' ) ).
     io_builder->add_pushbutton( VALUE #( control = VALUE #( name = 'BTN_CUCO' position = VALUE #( row = 10 column = 175 width = 180 height = 26 ) ) text = 'Currency per row' ucomm = 'CUCO' ) ).
     io_builder->add_pushbutton( VALUE #( control = VALUE #( name = 'BTN_TOTAL' position = VALUE #( row = 10 column = 365 width = 80 height = 26 ) ) text = 'Total' ucomm = 'TOTAL' ) ).

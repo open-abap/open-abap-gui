@@ -122,7 +122,7 @@ CLASS zcl_gg_ex_246 IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD zif_gg_screen_provider_v1~build_screens.
-    io_builder->begin_screen( VALUE #( number = '0100' title = 'SALV list in a popup' next_screen = '0100' ok_code = 'GV_OK_CODE' width = 800 height = 644 ) ).
+    io_builder->begin_screen( VALUE #( number = '0100' next_screen = '0100' ok_code = 'GV_OK_CODE' width = 800 height = 644 ) ).
     io_builder->add_pushbutton( VALUE #( control = VALUE #( name = 'BTN_PICK' position = VALUE #( row = 10 column = 5 width = 160 height = 26 ) ) text = 'Choose airline' ucomm = 'PICK' ) ).
     io_builder->add_pushbutton( VALUE #( control = VALUE #( name = 'BTN_ALL' position = VALUE #( row = 10 column = 175 width = 160 height = 26 ) ) text = 'With functions' ucomm = 'ALL' ) ).
     io_builder->add_pushbutton( VALUE #( control = VALUE #( name = 'BTN_PLAIN' position = VALUE #( row = 10 column = 345 width = 130 height = 26 ) ) text = 'Plain popup' ucomm = 'PLAIN' ) ).

@@ -27,10 +27,17 @@ INTERFACE zif_gg_compatibility_v1 PUBLIC.
            text4 TYPE string,
          END OF ty_popup_inform_request.
 
+  TYPES: BEGIN OF ty_popup_help_value,
+           key  TYPE string,
+           text TYPE string,
+         END OF ty_popup_help_value.
+  TYPES ty_popup_help_values TYPE STANDARD TABLE OF ty_popup_help_value WITH DEFAULT KEY.
+
   TYPES: BEGIN OF ty_popup_field,
-           name  TYPE string,
-           text  TYPE string,
-           value TYPE string,
+           name        TYPE string,
+           text        TYPE string,
+           value       TYPE string,
+           help_values TYPE ty_popup_help_values,
          END OF ty_popup_field.
   TYPES ty_popup_fields TYPE STANDARD TABLE OF ty_popup_field WITH DEFAULT KEY.
 
@@ -262,6 +269,13 @@ INTERFACE zif_gg_compatibility_v1 PUBLIC.
   METHODS alv_variant_existence
     IMPORTING iv_not_found TYPE i DEFAULT 1
     CHANGING  cs_variant   TYPE disvariant OPTIONAL.
+
+* RPY_TRANSACTION_READ. ct_tcodes has the structure TSTC. iv_not_found is
+* sy-subrc of the exception NOT_FOUND.
+  METHODS transaction_read
+    IMPORTING iv_transaction TYPE string
+              iv_not_found   TYPE i OPTIONAL
+    CHANGING  ct_tcodes      TYPE STANDARD TABLE OPTIONAL.
 
   METHODS alv_commentary_write
     IMPORTING it_list_commentary TYPE STANDARD TABLE OPTIONAL.

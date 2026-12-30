@@ -13,7 +13,7 @@ test("ZCL_GG_EX_069 — the checkbox locks and unlocks the field group", async (
   ]);
   await expect(page.locator('[name="P_GRP_A"]')).not.toBeEditable();
   await expect(page.locator('[name="P_GRP_B"]')).not.toBeEditable();
-  await expect(page.locator('[name="P_GRP_A"]')).toHaveValue("saved-a");
+  await expect(page.locator('[name="P_GRP_A"]')).toHaveValue("SAVED-A");
   await Promise.all([
     page.waitForNavigation({waitUntil: "load"}),
     page.locator('input[type="checkbox"][name="P_ENABLE"]').check(),
@@ -21,5 +21,5 @@ test("ZCL_GG_EX_069 — the checkbox locks and unlocks the field group", async (
   await expect(page.locator('[name="P_GRP_A"]')).toBeEditable();
   await submit(page);
   await expectPageKind(page, "LIST");
-  await expect(page.locator(".gg-list-line")).toHaveText(["saved-a", "saved-b"]);
+  await expect(page.locator(".gg-list-line")).toHaveText(["SAVED-A", "SAVED-B"]);
 });

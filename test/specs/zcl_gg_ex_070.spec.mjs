@@ -1,4 +1,4 @@
-import {test, expect, openExample, submit, expectPageKind} from "../fixtures.mjs";
+import {test, expect, openExample, submit, expectPageKind, statusMessage} from "../fixtures.mjs";
 
 async function chooseBranch(page, radio) {
   await Promise.all([
@@ -23,7 +23,7 @@ test("ZCL_GG_EX_070 — switches radio-driven blocks and validation", async ({pa
   await page.locator('[name="P_ONEV"]').fill("one");
   await submit(page);
   await expectPageKind(page, "LIST");
-  await expect(page.locator(".gg-list-line")).toHaveText("one");
+  await expect(page.locator(".gg-list-line")).toHaveText("ONE");
 });
 
 // A frame whose fields are all inactive is hidden with them, not left empty.
@@ -38,6 +38,11 @@ test("ZCL_GG_EX_070 — hides the inactive block's frame", async ({page, host}) 
   await openExample(page, host, 70);
   await expectPageKind(page, "SELECTION");
   await expectFrames("P_ALLV", "P_ONEV");
+  // The mandatory field is checked before the radio buttons' command runs.
+  await chooseBranch(page, "P_ONE");
+  await expect(statusMessage(page)).toHaveText(/^Make an entry in mandatory field/);
+  await page.locator('[name="P_REQ"]').fill("ready");
+  await page.locator('[name="gg-radio-G1"][value="P_ALL"]').evaluate((radio) => { radio.checked = true; });
   await chooseBranch(page, "P_ONE");
   await expectFrames("P_ONEV", "P_ALLV");
   await chooseBranch(page, "P_ALL");

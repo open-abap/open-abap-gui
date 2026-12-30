@@ -122,7 +122,7 @@ CLASS zcl_gg_ex_268 IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD zif_gg_screen_provider_v1~build_screens.
-    io_builder->begin_screen( VALUE #( number = '0100' title = 'A table built at runtime' next_screen = '0100' ok_code = 'GV_OK_CODE' width = 800 height = 644 ) ).
+    io_builder->begin_screen( VALUE #( number = '0100' next_screen = '0100' ok_code = 'GV_OK_CODE' width = 800 height = 644 ) ).
     io_builder->add_pushbutton( VALUE #( control = VALUE #( name = 'BTN_SHORT' position = VALUE #( row = 10 column = 5 width = 140 height = 26 ) ) text = 'Two quarters' ucomm = 'SHORT' ) ).
     io_builder->add_pushbutton( VALUE #( control = VALUE #( name = 'BTN_LONG' position = VALUE #( row = 10 column = 155 width = 150 height = 26 ) ) text = 'Four quarters' ucomm = 'LONG' ) ).
     io_builder->add_pushbutton( VALUE #( control = VALUE #( name = 'BTN_LOCK' position = VALUE #( row = 10 column = 315 width = 190 height = 26 ) ) text = 'With locked cells' ucomm = 'LOCK' ) ).

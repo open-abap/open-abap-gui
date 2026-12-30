@@ -118,7 +118,7 @@ CLASS zcl_gg_ex_215 IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD zif_gg_screen_provider_v1~build_screens.
-    io_builder->begin_screen( VALUE #( number = '2000' title = 'Full-screen ALV' next_screen = '2000' width = 800 height = 644 ) ).
+    io_builder->begin_screen( VALUE #( number = '2000' next_screen = '2000' width = 800 height = 644 ) ).
     io_builder->end_screen( ).
   ENDMETHOD.
 

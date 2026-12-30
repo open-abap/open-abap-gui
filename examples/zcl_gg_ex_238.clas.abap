@@ -122,7 +122,7 @@ CLASS zcl_gg_ex_238 IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD zif_gg_screen_provider_v1~build_screens.
-    io_builder->begin_screen( VALUE #( number = '0100' title = 'SALV layout: save, start with and read' next_screen = '0100' ok_code = 'GV_OK_CODE' width = 800 height = 644 ) ).
+    io_builder->begin_screen( VALUE #( number = '0100' next_screen = '0100' ok_code = 'GV_OK_CODE' width = 800 height = 644 ) ).
     io_builder->add_pushbutton( VALUE #( control = VALUE #( name = 'BTN_KEY' position = VALUE #( row = 10 column = 5 width = 150 height = 26 ) ) text = 'Allow layouts' ucomm = 'KEY' ) ).
     io_builder->add_pushbutton( VALUE #( control = VALUE #( name = 'BTN_OWN' position = VALUE #( row = 10 column = 165 width = 100 height = 26 ) ) text = 'Own only' ucomm = 'OWN' ) ).
     io_builder->add_pushbutton( VALUE #( control = VALUE #( name = 'BTN_LIST' position = VALUE #( row = 10 column = 275 width = 120 height = 26 ) ) text = 'Show saved' ucomm = 'LIST' ) ).

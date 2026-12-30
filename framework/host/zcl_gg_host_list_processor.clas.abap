@@ -41,9 +41,10 @@ CLASS zcl_gg_host_list_processor DEFINITION PUBLIC FINAL CREATE PUBLIC.
 * The status of a list, given what its program set.
     CLASS-METHODS list_status
       IMPORTING
-        is_status        TYPE zif_gg_session_types_v1=>ty_gui_status
+        is_status         TYPE zif_gg_session_types_v1=>ty_gui_status
+        iv_line_selection TYPE abap_bool DEFAULT abap_false
       RETURNING
-        VALUE(rs_status) TYPE zif_gg_session_types_v1=>ty_gui_status.
+        VALUE(rs_status)  TYPE zif_gg_session_types_v1=>ty_gui_status.
 
 * The status of a list a control shows on the full screen.
     CLASS-METHODS control_status
@@ -53,8 +54,10 @@ CLASS zcl_gg_host_list_processor DEFINITION PUBLIC FINAL CREATE PUBLIC.
         VALUE(rs_status) TYPE zif_gg_session_types_v1=>ty_gui_status.
 
     CLASS-METHODS standard_status
+      IMPORTING
+        iv_line_selection TYPE abap_bool DEFAULT abap_false
       RETURNING
-        VALUE(rs_status) TYPE zif_gg_session_types_v1=>ty_gui_status.
+        VALUE(rs_status)  TYPE zif_gg_session_types_v1=>ty_gui_status.
 
     "! iv_value is what the dialog box asked for: the search term of Find, the
     "! format of Save; iv_target the file name of Save.
@@ -149,6 +152,13 @@ CLASS zcl_gg_host_list_processor IMPLEMENTATION.
           text  = 'Edit'
           items = VALUE #( ( ucomm = find text = 'Find' )
                            ( ucomm = find_next text = 'Find next' ) ) ) ) ).
+* AT LINE-SELECTION brings Choose, F2 on the line.
+    IF iv_line_selection = abap_true.
+      INSERT zif_gg_session_types_v1=>command_pick INTO TABLE rs_status-active_ucomm.
+      APPEND VALUE #( ucomm = zif_gg_session_types_v1=>command_pick
+                      label = 'Choose'
+                      icon  = 'select_detail' ) TO rs_status-icon_bar.
+    ENDIF.
   ENDMETHOD.
 
   METHOD list_status.
@@ -161,7 +171,7 @@ CLASS zcl_gg_host_list_processor IMPLEMENTATION.
     IF rs_status IS INITIAL.
       DATA(lt_functions) = zcl_gg_gui_runtime=>get_screen_functions( ).
       rs_status = COND #( WHEN lt_functions IS INITIAL
-                          THEN standard_status( )
+                          THEN standard_status( iv_line_selection )
                           ELSE control_status( lt_functions ) ).
     ENDIF.
   ENDMETHOD.

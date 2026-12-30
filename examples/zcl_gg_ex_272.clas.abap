@@ -122,7 +122,7 @@ CLASS zcl_gg_ex_272 IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD zif_gg_screen_provider_v1~build_screens.
-    io_builder->begin_screen( VALUE #( number = '0100' title = 'Folders, checkboxes and the toolbar of trees' next_screen = '0100' ok_code = 'GV_OK_CODE' width = 800 height = 644 ) ).
+    io_builder->begin_screen( VALUE #( number = '0100' next_screen = '0100' ok_code = 'GV_OK_CODE' width = 800 height = 644 ) ).
     io_builder->add_pushbutton( VALUE #( control = VALUE #( name = 'BTN_OPEN' position = VALUE #( row = 10 column = 5 width = 110 height = 26 ) ) text = 'Open both' ucomm = 'OPEN' ) ).
     io_builder->add_pushbutton( VALUE #( control = VALUE #( name = 'BTN_CLOSE' position = VALUE #( row = 10 column = 125 width = 120 height = 26 ) ) text = 'Close both' ucomm = 'CLOSE' ) ).
     io_builder->add_pushbutton( VALUE #( control = VALUE #( name = 'BTN_IMAGE' position = VALUE #( row = 10 column = 255 width = 180 height = 26 ) ) text = 'Open folder icon' ucomm = 'IMAGE' ) ).

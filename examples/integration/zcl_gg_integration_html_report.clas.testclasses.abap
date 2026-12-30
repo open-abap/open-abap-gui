@@ -99,7 +99,7 @@ CLASS ltcl_gg_html_report IMPLEMENTATION.
       exp = 'Selected flight: AA/0018 20260115' ).
     cl_abap_unit_assert=>assert_equals(
       act = ls_result-lines[ 2 ]
-      exp = 'Cursor: CARRID=AA line=2' ).
+      exp = 'Cursor: CARRID=AA line=4' ).
   ENDMETHOD.
 
   METHOD runs_runtime_sequence.

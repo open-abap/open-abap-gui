@@ -258,7 +258,8 @@ CLASS lcl_report IMPLEMENTATION.
     IF mv_mode = 'TABS'.
       DATA(ls_context) = io_session->get_context( ).
       APPEND |PBO:{ iv_screen }:{ ls_context-selection-screen }| TO events.
-      LOOP AT ct_states ASSIGNING FIELD-SYMBOL(<ls_state>).
+* The labels are screen elements of their own.
+      LOOP AT ct_states ASSIGNING FIELD-SYMBOL(<ls_state>) WHERE name NP '*%-TEXT'.
         APPEND |STATE:{ iv_screen }:{ <ls_state>-name }| TO events.
         <ls_state>-visible = abap_false.
       ENDLOOP.
@@ -466,7 +467,9 @@ CLASS ltcl_host IMPLEMENTATION.
         ( `PBO:0200:0200` ) ( `STATE:0200:P_TWO` )
         ( `PBO:1000:1000` ) ( `STATE:1000:P_MAIN` )
         ( `FIELD:0200:0200:P_TWO` ) ( `BLOCK:0200:TWO` ) ( `PAI:0200:0200:TAB1` )
-        ( `FIELD:1000:1000:P_MAIN` ) ( `BLOCK:1000:MAIN` ) ( `PAI:1000:1000:TAB1` ) ) ).
+        ( `FIELD:1000:1000:P_MAIN` ) ( `BLOCK:1000:MAIN` ) ( `PAI:1000:1000:TAB1` )
+        ( `PBO:0100:0100` ) ( `STATE:0100:P_ONE` )
+        ( `PBO:1000:1000` ) ( `STATE:1000:P_MAIN` ) ) ).
   ENDMETHOD.
 
   METHOD selection_other_screen_events.

@@ -122,7 +122,7 @@ CLASS zcl_gg_ex_255 IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD zif_gg_screen_provider_v1~build_screens.
-    io_builder->begin_screen( VALUE #( number = '0100' title = 'Texts, tables, links and forms of dynamic documents' next_screen = '0100' ok_code = 'GV_OK_CODE' width = 800 height = 644 ) ).
+    io_builder->begin_screen( VALUE #( number = '0100' next_screen = '0100' ok_code = 'GV_OK_CODE' width = 800 height = 644 ) ).
     io_builder->add_pushbutton( VALUE #( control = VALUE #( name = 'BTN_TEXTS' position = VALUE #( row = 10 column = 5 width = 80 height = 26 ) ) text = 'Texts' ucomm = 'TEXTS' ) ).
     io_builder->add_pushbutton( VALUE #( control = VALUE #( name = 'BTN_TABLE' position = VALUE #( row = 10 column = 95 width = 80 height = 26 ) ) text = 'Table' ucomm = 'TABLE' ) ).
     io_builder->add_pushbutton( VALUE #( control = VALUE #( name = 'BTN_LIGHT' position = VALUE #( row = 10 column = 185 width = 130 height = 26 ) ) text = 'Light table' ucomm = 'LIGHT' ) ).

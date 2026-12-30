@@ -134,7 +134,7 @@ CLASS zcl_gg_ex_106 IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD zif_gg_screen_provider_v1~build_screens.
-    io_builder->begin_screen( VALUE #( number = '0100' title = 'Editable table control' next_screen = '0100' ok_code = 'GV_OK_CODE' width = 800 height = 644 ) ).
+    io_builder->begin_screen( VALUE #( number = '0100' next_screen = '0100' ok_code = 'GV_OK_CODE' width = 800 height = 644 ) ).
     io_builder->begin_table_control( VALUE #( control        = VALUE #( name = 'TC_FLIGHTS' position = VALUE #( row = 36 column = 5 width = 600 height = 208 ) )
                                               visible_rows   = 7
                                               selection_mode = 'NONE'

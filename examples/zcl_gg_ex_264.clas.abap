@@ -122,7 +122,7 @@ CLASS zcl_gg_ex_264 IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD zif_gg_screen_provider_v1~build_screens.
-    io_builder->begin_screen( VALUE #( number = '0100' title = 'Reading and changing a SALV list' next_screen = '0100' ok_code = 'GV_OK_CODE' width = 800 height = 644 ) ).
+    io_builder->begin_screen( VALUE #( number = '0100' next_screen = '0100' ok_code = 'GV_OK_CODE' width = 800 height = 644 ) ).
     io_builder->add_pushbutton( VALUE #( control = VALUE #( name = 'BTN_LINK' position = VALUE #( row = 10 column = 5 width = 130 height = 26 ) ) text = 'Change link' ucomm = 'LINK' ) ).
     io_builder->add_pushbutton( VALUE #( control = VALUE #( name = 'BTN_TIP' position = VALUE #( row = 10 column = 145 width = 160 height = 26 ) ) text = 'Remove tooltip' ucomm = 'TIP' ) ).
     io_builder->add_pushbutton( VALUE #( control = VALUE #( name = 'BTN_LED' position = VALUE #( row = 10 column = 315 width = 160 height = 26 ) ) text = 'Lights or LEDs' ucomm = 'LED' ) ).

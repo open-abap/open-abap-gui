@@ -122,8 +122,11 @@ CLASS zcl_gg_ex_079 IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD zif_gg_report_v1~at_selection_screen_help_req.
+    DATA(lo_writer) = io_session->get_list( )->get_writer( ).
     IF iv_name = 'P_HELP'.
-      rv_text = 'Enter a business key, for example a carrier and connection such as LH0400.'.
+      mv_p_help = it_values[ name = 'P_HELP' ]-value.
+      mv_p_req = it_values[ name = 'P_REQ' ]-value.
+      lo_writer->write_field( VALUE #( text = 'Enter a business key, for example a carrier and connection such as LH0400.' ) ).
     ENDIF.
   ENDMETHOD.
 

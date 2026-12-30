@@ -105,7 +105,7 @@ CLASS zcl_example_interactive IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD zif_gg_list_processing_v1~get_settings.
-    rs_settings = VALUE #( line_size = 60 no_standard_page_head = abap_true ).
+    rs_settings = VALUE #( line_size = 60 no_standard_page_head = abap_true line_selection = abap_true ).
   ENDMETHOD.
 
   METHOD zif_gg_list_processing_v1~top_of_page.

@@ -2527,7 +2527,7 @@ test("lowers the finite gg-gui function-module families through typed adapters",
     "RS_VARIANT_CONTENTS",
     "SELECT_OPTIONS_RESTRICT",
   ]);
-  assert.equal(Object.keys(COMPATIBILITY_FUNCTION_MODULES).length, 39);
+  assert.equal(Object.keys(COMPATIBILITY_FUNCTION_MODULES).length, 40);
 });
 
 test("keeps scaffold-owned control constructors and methods type-aware", async () => {
@@ -2842,7 +2842,9 @@ test("covers PLAN9 lowering and adapter rules with a minimal extracted fixture",
   assert.match(result.classSource, /FIELD-SYMBOLS <lv_value> TYPE i/);
   assert.match(result.classSource, /get_compatibility\( \)->popup_to_confirm/);
   assert.match(result.classSource, /get_compatibility\( \)->publish_url/);
-  assert.deepEqual(result.manifest.metadataInputs.compatibilityAdapters, Object.keys(COMPATIBILITY_FUNCTION_MODULES).sort());
+  // The fixture predates RPY_TRANSACTION_READ, which example 172 covers.
+  assert.deepEqual(result.manifest.metadataInputs.compatibilityAdapters,
+    Object.keys(COMPATIBILITY_FUNCTION_MODULES).filter((name) => name !== "RPY_TRANSACTION_READ").sort());
 });
 
 test("classifies former E501 gaps by actionable operation family", async () => {

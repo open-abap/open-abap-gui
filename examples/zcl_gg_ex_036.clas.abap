@@ -92,8 +92,10 @@ CLASS zcl_gg_ex_036 IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD zif_gg_report_v1~at_selection_screen_help_req.
+    DATA(lo_writer) = io_session->get_list( )->get_writer( ).
     IF iv_name = 'P_CARR'.
-      rv_text = 'Two character IATA code'.
+      mv_p_carr = it_values[ name = 'P_CARR' ]-value.
+      lo_writer->write_field( VALUE #( text = 'Two character IATA code' ) ).
     ENDIF.
   ENDMETHOD.
 

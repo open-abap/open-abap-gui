@@ -7,4 +7,8 @@ test(`ZCL_GG_EX_041 — an abort message ends the program`, async ({page, host})
   await expect(statusMessage(page)).toHaveText("giving up");
   await expect(statusMessage(page)).toHaveClass(/wb-status-error/);
   await expect(statusMessage(page)).toHaveAttribute("role", "alert");
+  const cancel = page.getByRole("alertdialog", {name: "Cancel"});
+  await expect(cancel).toContainText("giving up");
+  await cancel.getByRole("button", {name: "Exit"}).click();
+  await expect(cancel).toHaveCount(0);
 });

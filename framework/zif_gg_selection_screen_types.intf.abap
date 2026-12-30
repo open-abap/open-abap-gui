@@ -194,7 +194,8 @@ INTERFACE zif_gg_selection_screen_types PUBLIC.
   TYPES ty_values TYPE SORTED TABLE OF ty_value WITH UNIQUE KEY name.
 
 * Mutable presentation state, populated from the definition before each
-* AT SELECTION-SCREEN OUTPUT call.
+* AT SELECTION-SCREEN OUTPUT call. label_hidden belongs to the host: the event
+* sees the label of a field as an entry of its own, named %_<name>_%_APP_%-TEXT.
   TYPES: BEGIN OF ty_state,
            name         TYPE ty_name,
            text         TYPE string,
@@ -216,6 +217,7 @@ INTERFACE zif_gg_selection_screen_types PUBLIC.
            output       TYPE abap_bool,
            obligatory   TYPE abap_bool,
            intensified  TYPE abap_bool,
+           label_hidden TYPE abap_bool,
          END OF ty_state.
   TYPES ty_states TYPE SORTED TABLE OF ty_state WITH UNIQUE KEY name.
 

@@ -41,7 +41,7 @@ CLASS zcl_example_dialog IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD zif_gg_dynpro_v1~build_screens.
-    io_builder->begin_screen( VALUE #( number = '0100' title = 'Greeting' next_screen = '0100' width = 600 height = 280 ) ).
+    io_builder->begin_screen( VALUE #( number = '0100' next_screen = '0100' width = 600 height = 280 ) ).
     io_builder->add_text( VALUE #( control = VALUE #( name = 'LABEL_NAME' position = VALUE #( row = 36 column = 15 width = 40 height = 26 ) ) text = 'Name' ) ).
     io_builder->add_input_field( VALUE #( control = VALUE #( name = 'GV_NAME' position = VALUE #( row = 36 column = 115 width = 200 height = 26 ) ) data_type = VALUE #( typ = 'C' length = 20 ) ) ).
     io_builder->add_pushbutton( VALUE #( control = VALUE #( name = 'BTN_GREET' position = VALUE #( row = 88 column = 15 width = 100 height = 26 ) ) text = 'Greet' ucomm = 'GREET' ) ).

@@ -6,7 +6,7 @@ test("ZCL_GG_EX_081 - focuses the failing field while retaining siblings", async
   await page.locator('[name="P_BAD"]').fill("bad");
   await submit(page);
   await expectPageKind(page, "SELECTION");
-  await expect(page.locator('[name="P_GOOD"]')).toHaveValue("kept");
+  await expect(page.locator('[name="P_GOOD"]')).toHaveValue("KEPT");
   await expect(page.locator('[name="P_BAD"]')).toHaveAttribute("autofocus", "");
   await page.locator('[name="P_BAD"]').fill("fixed");
   await submit(page);

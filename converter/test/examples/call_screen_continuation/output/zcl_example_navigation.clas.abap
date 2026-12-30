@@ -154,7 +154,7 @@ CLASS zcl_example_navigation IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD zif_gg_screen_provider_v1~build_screens.
-    io_builder->begin_screen( VALUE #( number = '0100' title = 'Intermediate screen' next_screen = '0100' width = 600 height = 280 ) ).
+    io_builder->begin_screen( VALUE #( number = '0100' next_screen = '0100' width = 600 height = 280 ) ).
     io_builder->add_text( VALUE #( control = VALUE #( name = 'LABEL_INFO' position = VALUE #( row = 36 column = 15 width = 330 height = 26 ) ) text = 'Press Back to continue the report' ) ).
     io_builder->end_screen( ).
   ENDMETHOD.

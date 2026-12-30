@@ -122,7 +122,7 @@ CLASS zcl_gg_ex_239 IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD zif_gg_screen_provider_v1~build_screens.
-    io_builder->begin_screen( VALUE #( number = '0100' title = 'SALV sorts, filters, totals and selections' next_screen = '0100' ok_code = 'GV_OK_CODE' width = 800 height = 644 ) ).
+    io_builder->begin_screen( VALUE #( number = '0100' next_screen = '0100' ok_code = 'GV_OK_CODE' width = 800 height = 644 ) ).
     io_builder->add_pushbutton( VALUE #( control = VALUE #( name = 'BTN_SORT' position = VALUE #( row = 10 column = 5 width = 80 height = 26 ) ) text = 'Sort' ucomm = 'SORT' ) ).
     io_builder->add_pushbutton( VALUE #( control = VALUE #( name = 'BTN_SUB' position = VALUE #( row = 10 column = 95 width = 110 height = 26 ) ) text = 'Subtotals' ucomm = 'SUB' ) ).
     io_builder->add_pushbutton( VALUE #( control = VALUE #( name = 'BTN_SWAP' position = VALUE #( row = 10 column = 215 width = 120 height = 26 ) ) text = 'Swap sorts' ucomm = 'SWAP' ) ).

@@ -123,7 +123,7 @@ CLASS zcl_gg_ex_245 IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD zif_gg_screen_provider_v1~build_screens.
-    io_builder->begin_screen( VALUE #( number = '0100' title = 'Text editor and its user' next_screen = '0100' ok_code = 'GV_OK_CODE' width = 800 height = 644 ) ).
+    io_builder->begin_screen( VALUE #( number = '0100' next_screen = '0100' ok_code = 'GV_OK_CODE' width = 800 height = 644 ) ).
     io_builder->add_pushbutton( VALUE #( control = VALUE #( name = 'BTN_RONLY' position = VALUE #( row = 10 column = 5 width = 110 height = 26 ) ) text = 'Read-only' ucomm = 'RONLY' ) ).
     io_builder->add_pushbutton( VALUE #( control = VALUE #( name = 'BTN_BARS' position = VALUE #( row = 10 column = 125 width = 130 height = 26 ) ) text = 'Bars on/off' ucomm = 'BARS' ) ).
     io_builder->add_pushbutton( VALUE #( control = VALUE #( name = 'BTN_WRAP' position = VALUE #( row = 10 column = 265 width = 110 height = 26 ) ) text = 'Word wrap' ucomm = 'WRAP' ) ).

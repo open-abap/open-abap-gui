@@ -83,7 +83,7 @@ CLASS zcl_gg_ex_006 IMPLEMENTATION.
     DATA(lo_writer) = io_session->get_list( )->get_writer( ).
     lo_writer->write_checkbox( VALUE #( name = 'CHECKBOX' value = abap_true ) ).
     lo_writer->write_icon( VALUE #( name = 'ICON_GREEN_LIGHT' ) ).
-    lo_writer->write_symbol( VALUE #( name = 'SYM_PHONE' ) ).
+    lo_writer->write_symbol( VALUE #( name = 'SYM_PHONE' code = sym_phone ) ).
   ENDMETHOD.
 
   METHOD zif_gg_report_v1~at_get.

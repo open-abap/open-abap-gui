@@ -20,9 +20,9 @@ test("ZCL_GG_EX_068 — toggles dependent visible/input/required state", async (
     ],
   });
   await expectPageKind(page, "SELECTION");
-  await expect(page.getByRole("alert")).toContainText("P_DETAIL");
+  await expect(page.getByRole("alert")).toHaveText('Make an entry in mandatory field "Detail"');
   await page.locator('[name="P_DETAIL"]').fill("shown");
   await submit(page);
   await expectPageKind(page, "LIST");
-  await expect(page.locator(".gg-list-line")).toHaveText(["ready", "shown"]);
+  await expect(page.locator(".gg-list-line")).toHaveText(["READY", "SHOWN"]);
 });

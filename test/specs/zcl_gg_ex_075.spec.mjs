@@ -8,5 +8,5 @@ test("ZCL_GG_EX_075 - writes the general and detail values", async ({page, host}
   await page.locator('[name="P_REQ"]').fill("ok");
   await submit(page);
   await expectPageKind(page, "LIST");
-  await expect(page.locator(".gg-list-line")).toHaveText(["general", "details"]);
+  await expect(page.locator(".gg-list-line")).toHaveText(["GENERAL", "DETAILS"]);
 });

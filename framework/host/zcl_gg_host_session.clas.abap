@@ -35,6 +35,15 @@ CLASS zcl_gg_host_session DEFINITION PUBLIC FINAL CREATE PUBLIC.
       RETURNING
         VALUE(ro_session) TYPE REF TO zcl_gg_host_session.
 
+    "! Enter after a warning confirms it: the PAI runs again with the warning
+    "! passed over. Any other request drops what was confirmed before.
+    CLASS-METHODS confirm_warnings
+      IMPORTING
+        iv_session_id       TYPE string
+        iv_enter            TYPE abap_bool
+      RETURNING
+        VALUE(rv_confirmed) TYPE abap_bool.
+
     CLASS-METHODS forget
       IMPORTING
         iv_session_id TYPE string.
@@ -99,6 +108,16 @@ CLASS zcl_gg_host_session DEFINITION PUBLIC FINAL CREATE PUBLIC.
     METHODS get_transaction_call
       RETURNING
         VALUE(rs_call) TYPE zif_gg_session_types_v1=>ty_transaction_call.
+
+    "! The title of the window as the user last saw it. A screen without SET
+    "! TITLEBAR keeps it.
+    METHODS set_window_title
+      IMPORTING
+        iv_title TYPE string.
+
+    METHODS get_window_title
+      RETURNING
+        VALUE(rv_title) TYPE string.
 
     METHODS get_title
       RETURNING
@@ -165,6 +184,7 @@ CLASS zcl_gg_host_session DEFINITION PUBLIC FINAL CREATE PUBLIC.
     DATA mv_suppress  TYPE abap_bool.
     DATA mv_next_screen TYPE zif_gg_dynpro_types_v1=>ty_screen_number.
     DATA mv_title     TYPE string.
+    DATA mv_window_title TYPE string.
     DATA ms_status    TYPE zif_gg_session_types_v1=>ty_gui_status.
     DATA ms_cursor    TYPE zif_gg_session_types_v1=>ty_dialog_cursor.
     DATA ms_selection_call TYPE zif_gg_session_types_v1=>ty_selection_screen_call.
@@ -180,6 +200,13 @@ CLASS zcl_gg_host_session DEFINITION PUBLIC FINAL CREATE PUBLIC.
     DATA mt_field_context TYPE string_table.
     DATA mt_error_fields TYPE string_table.
     DATA mv_error_raised TYPE abap_bool.
+* The warning that stopped the last PAI, and those the user has confirmed.
+    DATA ms_warning TYPE zif_gg_session_types_v1=>ty_message.
+    DATA mt_confirmed TYPE ty_messages.
+
+    METHODS is_pai
+      RETURNING
+        VALUE(rv_pai) TYPE abap_bool.
 
     METHODS renew.
 
@@ -238,11 +265,33 @@ CLASS zcl_gg_host_session IMPLEMENTATION.
     DELETE mt_running WHERE session_id = iv_session_id.
   ENDMETHOD.
 
+  METHOD confirm_warnings.
+    READ TABLE mt_running INTO DATA(ls_running) WITH KEY session_id = iv_session_id.
+    IF sy-subrc <> 0.
+      RETURN.
+    ENDIF.
+    IF iv_enter = abap_false OR ls_running-session->ms_warning IS INITIAL.
+      CLEAR ls_running-session->mt_confirmed.
+      RETURN.
+    ENDIF.
+    APPEND ls_running-session->ms_warning TO ls_running-session->mt_confirmed.
+    rv_confirmed = abap_true.
+  ENDMETHOD.
+
+  METHOD is_pai.
+    rv_pai = xsdbool( mv_event = 'PROCESS AFTER INPUT'
+      OR mv_event CP 'AT SELECTION-SCREEN*'
+      AND mv_event <> 'AT SELECTION-SCREEN OUTPUT'
+      AND mv_event <> 'AT SELECTION-SCREEN ON VALUE-REQUEST'
+      AND mv_event <> 'AT SELECTION-SCREEN ON HELP-REQUEST' ).
+  ENDMETHOD.
+
   METHOD renew.
     mo_compatibility = NEW zcl_gg_host_compatibility( ).
     CLEAR: mv_event, mv_selection_ucomm, mv_screen, mv_suppress, mv_next_screen, mv_title, ms_status, ms_cursor,
            ms_selection_call, ms_screen_call, ms_transaction_call, ms_submit_call, ms_continuation,
-           mt_memory_lines, mt_memory_render_lines, mt_messages, mt_field_context, mt_error_fields, mv_error_raised.
+           mt_memory_lines, mt_memory_render_lines, mt_messages, mt_field_context, mt_error_fields, mv_error_raised,
+           ms_warning.
   ENDMETHOD.
 
   METHOD constructor.
@@ -272,6 +321,7 @@ CLASS zcl_gg_host_session IMPLEMENTATION.
 
   METHOD get_messages.
     rt_messages = mt_messages.
+    APPEND LINES OF CAST zcl_gg_host_compatibility( mo_compatibility )->get_messages( ) TO rt_messages.
   ENDMETHOD.
 
   METHOD is_dialog_suppressed.
@@ -292,6 +342,14 @@ CLASS zcl_gg_host_session IMPLEMENTATION.
 
   METHOD get_transaction_call.
     rs_call = ms_transaction_call.
+  ENDMETHOD.
+
+  METHOD set_window_title.
+    mv_window_title = iv_title.
+  ENDMETHOD.
+
+  METHOD get_window_title.
+    rv_title = mv_window_title.
   ENDMETHOD.
 
   METHOD get_title.
@@ -425,9 +483,20 @@ CLASS zcl_gg_host_session IMPLEMENTATION.
         ls_message-text = lv_text.
       ENDIF.
     ENDIF.
+    IF ls_message-type = zif_gg_session_types_v1=>message_type_warning
+        AND line_exists( mt_confirmed[ type = ls_message-type text = ls_message-text field = ls_message-field ] ).
+      RETURN.
+    ENDIF.
     IF line_exists( mt_messages[ type = ls_message-type text = ls_message-text field = ls_message-field ] ).
       RETURN.
     ENDIF.
+    IF ls_message-type = zif_gg_session_types_v1=>message_type_warning AND is_pai( ) = abap_true.
+      ms_warning = ls_message.
+    ENDIF.
+    ls_message-dialog = xsdbool( ls_message-type = zif_gg_session_types_v1=>message_type_abort
+      OR ls_message-type = zif_gg_session_types_v1=>message_type_info
+      AND mv_event <> 'PROCESS BEFORE OUTPUT'
+      AND mv_event <> 'AT SELECTION-SCREEN OUTPUT' ).
     IF ls_message-type <> zif_gg_session_types_v1=>message_type_info
         AND ls_message-type <> zif_gg_session_types_v1=>message_type_success
         AND mv_processor = zif_gg_session_types_v1=>processor_dynpro

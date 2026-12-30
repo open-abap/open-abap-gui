@@ -50,12 +50,12 @@ const quantities = (page) => page.locator('tr.gg-grid-row td[data-fieldname="QUA
 test("ZCL_GG_EX_250 — the functions of the full screen are its GUI status", async ({page, host}) => {
   await start(page, host, "Table");
   expect(await names(page)).toEqual(["Details", "Select all", "Deselect all", "Sort in ascending order", "Sort in descending order", "Set Filter", "Total",
-    "Print Preview", "Spreadsheet", "Local File", "Change Layout"]);
-  expect(await entries(page, "List")).toEqual(["Print Preview", "Print", "Export", "Spreadsheet...", "Local File...", "HTML Download", "Exit"]);
+    "Print Preview", "Spreadsheet", "Local File", "Mail Recipient", "Change Layout", "Information"]);
+  expect(await entries(page, "List")).toEqual(["Print Preview", "Print", "Export", "Spreadsheet...", "Local File...", "HTML Download", "Send", "Mail Recipient", "Exit"]);
   expect(await entries(page, "Edit")).toEqual(["Select All", "Deselect All", "Set Filter", "Delete Filter", "Sort in Ascending Order", "Sort in Descending Order",
     "Calculate", "Total", "Mean Value", "Minimum", "Maximum", "Subtotals...", "Find", "Find Next", "Cancel"]);
   expect(await entries(page, "Goto")).toEqual(["Back"]);
-  expect(await entries(page, "Settings")).toEqual(["Layout", "Change...", "Define Totals Drilldown..."]);
+  expect(await entries(page, "Settings")).toEqual(["Layout", "Change...", "Define Totals Drilldown...", "Information"]);
 
   // An entry works on the column the user marked, as its button does.
   await page.locator('th[data-fieldname="QUANTITY"]').click();

@@ -92,11 +92,6 @@ CLASS zcl_gg_integration_variants IMPLEMENTATION.
           text      = |Memory: { lv_line }|
           placement = VALUE #( new_line = abap_true ) ) ).
       ENDLOOP.
-      lo_list->leave_list_processing( ).
-      ls_context = lo_list->get_context( ).
-      lo_list->get_writer( )->write_field( VALUE #(
-        text      = |Restored memory level: { ls_context-level }|
-        placement = VALUE #( new_line = abap_true ) ) ).
     ENDIF.
   ENDMETHOD.
 

@@ -124,7 +124,7 @@ CLASS zcl_gg_ex_099 IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD zif_gg_screen_provider_v1~build_screens.
-    io_builder->begin_screen( VALUE #( number = '0100' title = 'Basic dynpro controls' next_screen = '0100' ok_code = 'GV_OK_CODE' width = 800 height = 644 ) ).
+    io_builder->begin_screen( VALUE #( number = '0100' next_screen = '0100' ok_code = 'GV_OK_CODE' width = 800 height = 644 ) ).
     io_builder->add_box( VALUE #( control = VALUE #( name = 'FRAME_CONTROLS' position = VALUE #( row = 10 column = 5 width = 600 height = 260 ) ) text = 'All basic dynpro controls' ) ).
     io_builder->add_text( VALUE #( control = VALUE #( name = 'LBL_INPUT' position = VALUE #( row = 36 column = 25 width = 100 height = 26 ) ) text = 'Input' ) ).
     io_builder->add_input_field( VALUE #( control = VALUE #( name = 'GV_INPUT' position = VALUE #( row = 36 column = 145 width = 300 height = 26 ) ) data_type = VALUE #( typ = 'C' length = 30 ) ) ).

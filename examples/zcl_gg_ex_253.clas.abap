@@ -122,7 +122,7 @@ CLASS zcl_gg_ex_253 IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD zif_gg_screen_provider_v1~build_screens.
-    io_builder->begin_screen( VALUE #( number = '0100' title = 'Files and directories of the frontend' next_screen = '0100' ok_code = 'GV_OK_CODE' width = 800 height = 644 ) ).
+    io_builder->begin_screen( VALUE #( number = '0100' next_screen = '0100' ok_code = 'GV_OK_CODE' width = 800 height = 644 ) ).
     io_builder->add_pushbutton( VALUE #( control = VALUE #( name = 'BTN_PATHS' position = VALUE #( row = 10 column = 5 width = 130 height = 26 ) ) text = 'Directories' ucomm = 'PATHS' ) ).
     io_builder->add_pushbutton( VALUE #( control = VALUE #( name = 'BTN_WRITE' position = VALUE #( row = 10 column = 145 width = 120 height = 26 ) ) text = 'Write file' ucomm = 'WRITE' ) ).
     io_builder->add_pushbutton( VALUE #( control = VALUE #( name = 'BTN_ADD' position = VALUE #( row = 10 column = 275 width = 130 height = 26 ) ) text = 'Append line' ucomm = 'ADD' ) ).

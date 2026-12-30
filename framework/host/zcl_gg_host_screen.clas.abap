@@ -26,29 +26,30 @@ CLASS zcl_gg_host_screen DEFINITION PUBLIC FINAL CREATE PUBLIC.
            END OF ty_tab.
     TYPES ty_tabs TYPE STANDARD TABLE OF ty_tab WITH DEFAULT KEY.
     TYPES: BEGIN OF ty_element,
-             kind           TYPE string,
-             name           TYPE zif_gg_selection_screen_types=>ty_name,
-             text           TYPE string,
-             ucomm          TYPE zif_gg_selection_screen_types=>ty_ucomm,
-             number         TYPE i,
-             lines          TYPE i,
-             subscreen      TYPE zif_gg_selection_screen_types=>ty_name,
-             screen         TYPE zif_gg_selection_screen_types=>ty_screen_number,
-             as_window      TYPE abap_bool,
-             as_subscreen   TYPE abap_bool,
-             position       TYPE i,
-             length         TYPE i,
-             line           TYPE i,
-             block_depth    TYPE i,
-             block          TYPE i,
-             visible_length TYPE i,
-             for_field      TYPE zif_gg_selection_screen_types=>ty_name,
-             modif_id       TYPE zif_gg_selection_screen_types=>ty_modif_id,
-             data_type      TYPE zif_gg_selection_screen_types=>ty_data_type,
-             fixed_values   TYPE zif_gg_selection_screen_types=>ty_fixed_values,
-             no_extension   TYPE abap_bool,
-             no_intervals   TYPE abap_bool,
-             value_help     TYPE abap_bool,
+             kind              TYPE string,
+             name              TYPE zif_gg_selection_screen_types=>ty_name,
+             text              TYPE string,
+             ucomm             TYPE zif_gg_selection_screen_types=>ty_ucomm,
+             number            TYPE i,
+             lines             TYPE i,
+             subscreen         TYPE zif_gg_selection_screen_types=>ty_name,
+             screen            TYPE zif_gg_selection_screen_types=>ty_screen_number,
+             as_window         TYPE abap_bool,
+             as_subscreen      TYPE abap_bool,
+             position          TYPE i,
+             length            TYPE i,
+             line              TYPE i,
+             block_depth       TYPE i,
+             block             TYPE i,
+             visible_length    TYPE i,
+             for_field         TYPE zif_gg_selection_screen_types=>ty_name,
+             modif_id          TYPE zif_gg_selection_screen_types=>ty_modif_id,
+             data_type         TYPE zif_gg_selection_screen_types=>ty_data_type,
+             fixed_values      TYPE zif_gg_selection_screen_types=>ty_fixed_values,
+             no_extension      TYPE abap_bool,
+             no_intervals      TYPE abap_bool,
+             value_help        TYPE abap_bool,
+             dictionary_values TYPE zif_gg_selection_screen_types=>ty_fixed_values,
            END OF ty_element.
     TYPES ty_elements TYPE STANDARD TABLE OF ty_element WITH DEFAULT KEY.
 
@@ -143,6 +144,15 @@ CLASS zcl_gg_host_screen DEFINITION PUBLIC FINAL CREATE PUBLIC.
         is_data_type      TYPE zif_gg_selection_screen_types=>ty_data_type OPTIONAL
         it_fixed_values   TYPE zif_gg_selection_screen_types=>ty_fixed_values OPTIONAL.
 
+* What F4 offers for a field the program has no value request event for: the
+* fixed values of its domain.
+    METHODS dictionary_values
+      IMPORTING
+        iv_value_help    TYPE abap_bool
+        is_data_type     TYPE zif_gg_selection_screen_types=>ty_data_type
+      RETURNING
+        VALUE(rt_values) TYPE zif_gg_selection_screen_types=>ty_fixed_values.
+
     METHODS add_state
       IMPORTING
         iv_name         TYPE zif_gg_selection_screen_types=>ty_name
@@ -179,6 +189,10 @@ CLASS zcl_gg_host_screen IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD select_tab.
+* Only a tab's own command changes the tab; any other leaves it.
+    IF NOT line_exists( mt_tabs[ ucomm = iv_ucomm ] ).
+      RETURN.
+    ENDIF.
     LOOP AT mt_tabs ASSIGNING FIELD-SYMBOL(<ls_tab>).
       <ls_tab>-selected = xsdbool( <ls_tab>-ucomm = iv_ucomm ).
     ENDLOOP.
@@ -247,7 +261,13 @@ CLASS zcl_gg_host_screen IMPLEMENTATION.
     ls_element-fixed_values = it_fixed_values.
     ls_element-no_extension = iv_no_extension.
     ls_element-no_intervals = iv_no_intervals.
-    ls_element-value_help = iv_value_help.
+    IF iv_kind = 'PARAMETER' OR iv_kind = 'SELECT_OPTION'.
+      ls_element-dictionary_values = dictionary_values(
+        iv_value_help = iv_value_help
+        is_data_type  = is_data_type ).
+    ENDIF.
+    ls_element-value_help = xsdbool( iv_value_help = abap_true
+                                     OR ls_element-dictionary_values IS NOT INITIAL ).
     IF ls_element-screen IS INITIAL.
       ls_element-screen = mv_screen.
       IF ls_element-screen IS INITIAL.
@@ -255,6 +275,12 @@ CLASS zcl_gg_host_screen IMPLEMENTATION.
       ENDIF.
     ENDIF.
     APPEND ls_element TO mt_elements.
+  ENDMETHOD.
+
+  METHOD dictionary_values.
+    IF iv_value_help = abap_false.
+      rt_values = zcl_gg_host_compatibility=>domain_fixed_values( is_data_type-rollname ).
+    ENDIF.
   ENDMETHOD.
 
   METHOD add_value.
@@ -327,6 +353,7 @@ CLASS zcl_gg_host_screen IMPLEMENTATION.
       iv_name       = is_checkbox-name
       iv_text       = is_checkbox-text
       iv_modif_id   = is_checkbox-modif_id
+      iv_no_display = is_checkbox-no_display
       iv_obligatory = is_checkbox-obligatory ).
     add_element(
       iv_kind     = 'CHECKBOX'
@@ -375,6 +402,7 @@ CLASS zcl_gg_host_screen IMPLEMENTATION.
       iv_text       = is_radiobutton-text
       iv_modif_id   = is_radiobutton-modif_id
       iv_group1     = is_radiobutton-radio_group
+      iv_no_display = is_radiobutton-no_display
       iv_obligatory = is_radiobutton-obligatory ).
     add_element(
       iv_kind     = 'RADIOBUTTON'
@@ -400,6 +428,7 @@ CLASS zcl_gg_host_screen IMPLEMENTATION.
       iv_text         = is_listbox-text
       iv_modif_id     = is_listbox-modif_id
       it_fixed_values = lt_fixed_values
+      iv_no_display   = is_listbox-no_display
       iv_obligatory   = is_listbox-obligatory ).
     add_element(
       iv_kind           = 'LISTBOX'
@@ -418,10 +447,14 @@ CLASS zcl_gg_host_screen IMPLEMENTATION.
       iv_name  = is_select_option-name
       is_range = is_select_option-default ).
     add_state(
-      iv_name       = is_select_option-name
-      iv_text       = is_select_option-text
-      iv_modif_id   = is_select_option-modif_id
-      iv_obligatory = is_select_option-obligatory ).
+      iv_name        = is_select_option-name
+      iv_text        = is_select_option-text
+      iv_modif_id    = is_select_option-modif_id
+      iv_memory_id   = is_select_option-memory_id
+      iv_search_help = is_select_option-search_help
+      iv_lower_case  = is_select_option-lower_case
+      iv_no_display  = is_select_option-no_display
+      iv_obligatory  = is_select_option-obligatory ).
     add_element(
       iv_kind         = 'SELECT_OPTION'
       iv_name         = is_select_option-name

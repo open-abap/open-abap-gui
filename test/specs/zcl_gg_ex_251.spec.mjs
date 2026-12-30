@@ -43,3 +43,21 @@ test("ZCL_GG_EX_251 — excluded functions, the grid types and the table's own t
   await start(page, host, "Type of the output table");
   await expect(heading(page)).toHaveText(["PLANT", "MATERIAL", "QUANTITY", "PRICE", "COLOR", "INTERNAL"]);
 });
+
+test("ZCL_GG_EX_251 — mail, layout and information functions of the list", async ({page, host}) => {
+  await start(page, host, "Types of the pool SLIS");
+  await expect(page.getByRole("button", {name: "Choose Layout"})).toBeVisible();
+  await expect(page.getByRole("button", {name: "Save Layout"})).toBeVisible();
+  await expect(page.getByRole("button", {name: "Spreadsheet"}).first()).toBeVisible();
+
+  await page.getByRole("button", {name: "Information", exact: true}).first().click();
+  const information = page.getByRole("dialog", {name: "Information"});
+  await expect(information.getByRole("row", {name: /Number of data records/})).toContainText("3");
+  await expect(information.getByRole("row", {name: /Sorted in ascending order by/})).toContainText("Plant");
+  await information.getByRole("button", {name: "Close"}).last().click();
+  await expect(information).toHaveCount(0);
+
+  const draft = page.waitForEvent("download");
+  await page.getByRole("button", {name: "Mail Recipient"}).first().click();
+  expect((await draft).suggestedFilename()).toBe("list.eml");
+});

@@ -1,10 +1,7 @@
-import {test, expect, openExample, submit, expectPageKind} from "../fixtures.mjs";
+import {test, openEndedExample} from "../fixtures.mjs";
 
-test(`ZCL_GG_EX_025 — executes a function-key report`, async ({page, host}) => {
-  await openExample(page, host, 25);
-  await expectPageKind(page, "SELECTION");
-  await submit(page);
-  // Without output the report returns to its selection screen.
-  await expectPageKind(page, "SELECTION");
-  await expect(page.locator(".gg-list-line")).toHaveCount(0);
+// A function key alone is no reason to show a selection screen, and nothing is
+// written: the program ends at once.
+test("ZCL_GG_EX_025 — a selection screen with only a function key is not shown", async ({page, host}) => {
+  await openEndedExample(page, host, 25);
 });

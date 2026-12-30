@@ -123,7 +123,7 @@ CLASS zcl_gg_ex_127 IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD zif_gg_screen_provider_v1~build_screens.
-    io_builder->begin_screen( VALUE #( number = '0100' title = 'Selector' next_screen = '0100' ok_code = 'GV_OK_CODE' width = 800 height = 644 ) ).
+    io_builder->begin_screen( VALUE #( number = '0100' next_screen = '0100' ok_code = 'GV_OK_CODE' width = 800 height = 644 ) ).
     io_builder->add_text( VALUE #( control = VALUE #( name = 'LBL_CARRIER' position = VALUE #( row = 36 column = 5 width = 80 height = 26 ) ) text = 'Carrier' ) ).
     io_builder->add_listbox( VALUE #( control = VALUE #( name = 'GV_CARRIER' position = VALUE #( row = 36 column = 115 width = 200 height = 26 ) ) data_type = VALUE #( typ = 'C' length = 20 ) ) ).
     io_builder->add_text( VALUE #( control = VALUE #( name = 'LBL_STATE' position = VALUE #( row = 88 column = 5 width = 60 height = 26 ) ) text = 'State' ) ).

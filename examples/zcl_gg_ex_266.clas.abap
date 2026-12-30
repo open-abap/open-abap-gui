@@ -135,7 +135,7 @@ CLASS zcl_gg_ex_266 IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD zif_gg_screen_provider_v1~build_screens.
-    io_builder->begin_screen( VALUE #( number = '0100' title = 'Context menu of an ALV grid' next_screen = '0100' ok_code = 'GV_OK_CODE' width = 800 height = 644 ) ).
+    io_builder->begin_screen( VALUE #( number = '0100' next_screen = '0100' ok_code = 'GV_OK_CODE' width = 800 height = 644 ) ).
     io_builder->add_pushbutton( VALUE #( control = VALUE #( name = 'BTN_ADD' position = VALUE #( row = 10 column = 5 width = 130 height = 26 ) ) text = 'Add to menu' ucomm = 'ADD' ) ).
     io_builder->add_pushbutton( VALUE #( control = VALUE #( name = 'BTN_STATUS' position = VALUE #( row = 10 column = 145 width = 160 height = 26 ) ) text = 'Menu of status' ucomm = 'STATUS' ) ).
     io_builder->add_pushbutton( VALUE #( control = VALUE #( name = 'BTN_MERGE' position = VALUE #( row = 10 column = 315 width = 130 height = 26 ) ) text = 'Merged menu' ucomm = 'MERGE' ) ).

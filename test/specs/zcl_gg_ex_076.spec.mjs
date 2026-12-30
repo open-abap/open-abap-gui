@@ -14,5 +14,5 @@ test("ZCL_GG_EX_076 - derives values and rejects undeclared commands", async ({p
   await page.locator('[name="P_REQ"]').fill("ok");
   await submit(page);
   await expectPageKind(page, "LIST");
-  await expect(page.locator(".gg-list-line")).toHaveText("derived by pushbutton");
+  await expect(page.locator(".gg-list-line")).toHaveText("DERIVED BY PUSHBUTTON");
 });

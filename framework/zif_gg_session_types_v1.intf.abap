@@ -147,6 +147,9 @@ INTERFACE zif_gg_session_types_v1 PUBLIC.
            display_like TYPE ty_message_type,
            field        TYPE zif_gg_dynpro_types_v1=>ty_field_name,
            row          TYPE i,
+* The message opens a dialog box over the page, which type I does outside
+* PBO, and type A.
+           dialog       TYPE abap_bool,
          END OF ty_message.
 
 * Function codes of the standard toolbar. A CUA status activates the commands
@@ -164,6 +167,8 @@ INTERFACE zif_gg_session_types_v1 PUBLIC.
   CONSTANTS command_previous_page TYPE ty_ucomm VALUE 'P-'.
   CONSTANTS command_next_page     TYPE ty_ucomm VALUE 'P+'.
   CONSTANTS command_last_page     TYPE ty_ucomm VALUE 'P++'.
+* Choose on a list triggers AT LINE-SELECTION, never AT USER-COMMAND.
+  CONSTANTS command_pick          TYPE ty_ucomm VALUE 'PICK'.
 
 * Application icon-bar entries. The owning example supplies the visible
 * buttons, including the function code and icon used for each entry.

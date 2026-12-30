@@ -123,7 +123,7 @@ CLASS zcl_gg_ex_236 IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD zif_gg_screen_provider_v1~build_screens.
-    io_builder->begin_screen( VALUE #( number = '0100' title = 'SALV columns: order, colors, lights, links' next_screen = '0100' ok_code = 'GV_OK_CODE' width = 800 height = 644 ) ).
+    io_builder->begin_screen( VALUE #( number = '0100' next_screen = '0100' ok_code = 'GV_OK_CODE' width = 800 height = 644 ) ).
     io_builder->add_pushbutton( VALUE #( control = VALUE #( name = 'BTN_POS' position = VALUE #( row = 10 column = 5 width = 150 height = 26 ) ) text = 'Country first' ucomm = 'POS' ) ).
     io_builder->add_pushbutton( VALUE #( control = VALUE #( name = 'BTN_OPT' position = VALUE #( row = 10 column = 165 width = 100 height = 26 ) ) text = 'Optimize' ucomm = 'OPT' ) ).
     io_builder->add_pushbutton( VALUE #( control = VALUE #( name = 'BTN_COLOR' position = VALUE #( row = 10 column = 275 width = 80 height = 26 ) ) text = 'Colors' ucomm = 'COLOR' ) ).

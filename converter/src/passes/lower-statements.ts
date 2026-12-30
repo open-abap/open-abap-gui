@@ -57,6 +57,9 @@ export interface LoweringContext {
   activePFKeys?: number[];
   guiStatusMetadata?: Metadata;
   titlebarMetadata?: Metadata;
+  // Whether guiStatusMetadata lists every status of the program.
+  guiStatusesKnown?: boolean;
+  programName?: string;
   selectionState?: Record<string, SelectionState>;
   dynamicWriteTargets?: { name: string; expression: string }[];
   dynamicCommentNames?: string[];
@@ -1194,6 +1197,8 @@ function parseWrite(raw: string, context: LoweringContext): string {
     ? `name = '${written ?? "CHECKBOX"}' value = ${valueExpression(rest, context)}`
     : `name = ${/^'[\s\S]*'$/.test(rest) ? rest : quote(valueExpression(rest, context).toUpperCase())}`;
   const typeFields = [controlValue];
+  // The character is the symbol; a constant of type group SYM goes by its name.
+  if (type === "write_symbol" && context.dataObjects?.has(rest.toUpperCase())) typeFields.push(`code = ${value}`);
   if (type === "write_checkbox" && inputOff) typeFields.push("read_only = abap_true");
   if (placement.length) typeFields.push(`placement = VALUE #( ${placement.join(" ")} )`);
   if (quickinfo) typeFields.push(`quickinfo = ${quickinfo}`);
@@ -1701,6 +1706,7 @@ function lowerSingleStatement(statement: Statement, context: LoweringContext): s
   if (statement.kind === "NewPage") {
     const fields: string[] = [];
     if (ast?.hasPhrase("NO-TITLE")) fields.push("no_title = abap_true");
+    if (ast?.hasPhrase("WITH-TITLE")) fields.push("with_title = abap_true");
     if (ast?.hasPhrase("NO-HEADING")) fields.push("no_heading = abap_true");
     const lineSize = digitsOf(operand("LINE-SIZE"));
     if (lineSize) fields.push(`line_size = ${lineSize}`);
@@ -1755,7 +1761,12 @@ function lowerSingleStatement(statement: Statement, context: LoweringContext): s
     const status = ast?.sourceOf(Expressions.Source);
     const name = status === undefined ? undefined : literalText(status) ?? status;
     if (!name) return "* TODO GGCONV-E501: dynamic PF-STATUS.";
-    const statusMetadata = context.guiStatusMetadata?.[name.toUpperCase()] ?? context.guiStatusMetadata?.[name] ?? {};
+    const knownStatus = context.guiStatusMetadata?.[name.toUpperCase()] ?? context.guiStatusMetadata?.[name];
+    // SAP reports a status the program does not have and goes on without it.
+    if (!knownStatus && context.guiStatusesKnown && status !== undefined && literalText(status) !== undefined && !/\bOF\s+PROGRAM\b/i.test(statement.text ?? "")) {
+      return `io_session->message( VALUE #( type = 'S' text = 'Status ${name.toUpperCase()} of the user interface ${context.programName} missing' ) ).`;
+    }
+    const statusMetadata = knownStatus ?? {};
     // EXCLUDING a function code, or a table of them.
     const excluding = operand("EXCLUDING");
     const dynamicExcluding = excluding !== undefined && /^[A-Z][A-Z0-9_]*$/i.test(excluding);
@@ -1798,6 +1809,11 @@ function lowerSingleStatement(statement: Statement, context: LoweringContext): s
     const title = titleOperand === undefined ? undefined : literalText(titleOperand) ?? titleOperand;
     if (!title) return "* TODO GGCONV-E501: dynamic titlebar.";
     const metadata = context.titlebarMetadata?.[title.toUpperCase()] ?? context.titlebarMetadata?.[title];
+    // SAP leaves the title as it is when the program has none of that name.
+    if (!metadata && context.titlebarMetadata && titleOperand !== undefined && literalText(titleOperand) !== undefined
+      && !/\bOF\s+PROGRAM\b/i.test(statement.text ?? "")) {
+      return `* SET TITLEBAR: the program has no title ${title.toUpperCase()}, so the title stays.`;
+    }
     const operands = ast ? ast.operandsAfter("WITH", ast.node).map((node) => ast.source(node)) : [];
     const value = metadata?.text
       ? (operands.length ? titlebarExpression(metadata.text, operands, context) : textLiteral(metadata.text))

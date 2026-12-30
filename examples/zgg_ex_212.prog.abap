@@ -37,7 +37,7 @@ MODULE user_command_0100 INPUT.
   CLEAR gv_ok_code.
 ENDMODULE.
 
-FORM describe USING iv_text TYPE c.
+FORM describe USING VALUE(iv_text) TYPE c.
   CONCATENATE iv_text gv_input INTO gv_output SEPARATED BY space.
   iv_text = space.
 ENDFORM.

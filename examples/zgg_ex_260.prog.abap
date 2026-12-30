@@ -80,7 +80,7 @@ AT SELECTION-SCREEN OUTPUT.
   go_side->show_help( ).
 
 AT SELECTION-SCREEN.
-  IF p_city = 'Nowhere'.
+  IF p_city = 'NOWHERE'.
     MESSAGE 'Enter another city' TYPE 'E'.
   ENDIF.
 

@@ -226,7 +226,9 @@ function parseElement(node: XmlNode): Metadata {
     geometry: position,
     input: flag(attributes.INPUT_FLD),
     output: flag(attributes.OUTPUT_FLD),
-    required: String(attributes.REQU_ENTRY ?? "").toUpperCase() === "R",
+    // O is obligatory; R only recommends an entry, so the screen accepts the
+    // field empty.
+    required: String(attributes.REQU_ENTRY ?? "").toUpperCase() === "O",
     invisible: flag(attributes.INVISIBLE),
     bright: flag(attributes.BRIGHT),
     rolling: flag(attributes.ROLLING),

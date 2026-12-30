@@ -42,15 +42,11 @@ CLASS ltcl_ex_54 IMPLEMENTATION.
     DATA(ls_submit) = zcl_gg_host_runtime=>start(
       io_report        = NEW zcl_gg_ex_054( )
       io_submit_report = NEW zcl_gg_ex_001( ) ).
-    cl_abap_unit_assert=>assert_equals(
+* The report has no such variant, so the program ends at the SUBMIT.
+    cl_abap_unit_assert=>assert_differs(
       act = ls_submit-page_kind
       exp = zif_gg_host_html_v1=>page_navigation ).
-    DATA(ls_submit_next) = zcl_gg_host_runtime=>dispatch( VALUE #(
-      session_id = ls_submit-session_id
-      page_id    = ls_submit-page_id
-      action     = zif_gg_host_html_v1=>action_submit ) ).
-    cl_abap_unit_assert=>assert_true( ls_submit_next-valid ).
-    cl_abap_unit_assert=>assert_true( act = xsdbool( line_exists( ls_submit_next-compatibility-lines[ table_line = 'back' ] ) ) ).
+    cl_abap_unit_assert=>assert_true( xsdbool( ls_submit-html CS 'Variant STANDARD of report ZGG_EX_020 does not exist' ) ).
     zcl_gg_host_runtime=>clear( ).
   ENDMETHOD.
 

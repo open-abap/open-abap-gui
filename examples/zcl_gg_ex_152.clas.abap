@@ -120,7 +120,7 @@ CLASS zcl_gg_ex_152 IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD zif_gg_screen_provider_v1~build_screens.
-    io_builder->begin_screen( VALUE #( number = '0100' title = 'Timer' next_screen = '0100' ok_code = 'GV_OK_CODE' width = 800 height = 644 ) ).
+    io_builder->begin_screen( VALUE #( number = '0100' next_screen = '0100' ok_code = 'GV_OK_CODE' width = 800 height = 644 ) ).
     io_builder->add_pushbutton( VALUE #( control = VALUE #( name = 'BTN_START' position = VALUE #( row = 36 column = 5 width = 100 height = 26 ) ) text = 'Start' ucomm = 'START' ) ).
     io_builder->add_pushbutton( VALUE #( control = VALUE #( name = 'BTN_STOP' position = VALUE #( row = 36 column = 115 width = 100 height = 26 ) ) text = 'Stop' ucomm = 'STOP' ) ).
     io_builder->add_pushbutton( VALUE #( control = VALUE #( name = 'BTN_RESET' position = VALUE #( row = 36 column = 225 width = 100 height = 26 ) ) text = 'Reset' ucomm = 'RESET' ) ).

@@ -35,11 +35,14 @@ CLASS zcl_gg_workbench_utility DEFINITION PUBLIC FINAL CREATE PUBLIC.
 * warning, S a success and I an information. Each type owns a colour, and the
 * two urgent types are announced assertively. is_message is the message as the
 * program sent it; double-clicking the bar shows its technical information.
+* it_messages are all the messages of the page: those that open a dialog box
+* do so one after the other.
     CLASS-METHODS render_bottom
       IMPORTING
         iv_message     TYPE string OPTIONAL
         iv_type        TYPE zif_gg_session_types_v1=>ty_message_type DEFAULT zif_gg_session_types_v1=>message_type_error
         is_message     TYPE zif_gg_session_types_v1=>ty_message OPTIONAL
+        it_messages    TYPE zif_gg_host_html_v1=>ty_messages OPTIONAL
       RETURNING
         VALUE(rv_html) TYPE string.
 
@@ -107,11 +110,23 @@ CLASS zcl_gg_workbench_utility DEFINITION PUBLIC FINAL CREATE PUBLIC.
       RETURNING
         VALUE(rv_html) TYPE string.
 
+    CLASS-METHODS message_icon
+      IMPORTING
+        iv_type        TYPE zif_gg_session_types_v1=>ty_message_type
+      RETURNING
+        VALUE(rv_icon) TYPE string.
+
     CLASS-METHODS status_attrs
       IMPORTING
         iv_type         TYPE zif_gg_session_types_v1=>ty_message_type
       RETURNING
         VALUE(rv_attrs) TYPE string.
+
+    CLASS-METHODS render_message_dialogs
+      IMPORTING
+        it_messages    TYPE zif_gg_host_html_v1=>ty_messages
+      RETURNING
+        VALUE(rv_html) TYPE string.
 
     CLASS-METHODS render_message_details
       IMPORTING
@@ -536,9 +551,12 @@ CLASS zcl_gg_workbench_utility IMPLEMENTATION.
       lv_type = COND #( WHEN iv_runtime = abap_true AND ls_icon-ucomm IS NOT INITIAL THEN `submit` ELSE `button` ).
       CLEAR lv_command.
       IF iv_runtime = abap_true AND lv_enabled = abap_true AND ls_icon-ucomm IS NOT INITIAL.
-        lv_command = command_attributes( iv_ucomm  = ls_icon-ucomm
-                                         iv_form   = iv_content_form
-                                         is_status = is_status ).
+* The function keys of a selection screen travel with its fields.
+        lv_command = COND #( WHEN iv_execute_form IS NOT INITIAL
+          THEN | form="{ iv_execute_form }" formnovalidate name="gg_ucomm" value="{ zcl_gg_host_html=>escape_attribute( CONV string( ls_icon-ucomm ) ) }"|
+          ELSE command_attributes( iv_ucomm  = ls_icon-ucomm
+                                   iv_form   = iv_content_form
+                                   is_status = is_status ) ).
       ENDIF.
       lv_buttons = lv_buttons &&
         |<button class="wb-toolbar-button" type="{ lv_type }"{ lv_command } aria-label="{ zcl_gg_host_html=>escape_attribute( lv_label ) }" title="{ zcl_gg_host_html=>escape_attribute( lv_label ) }" |
@@ -943,14 +961,18 @@ CLASS zcl_gg_workbench_utility IMPLEMENTATION.
     ENDIF.
 * The icon takes the colour of the message type; the title carries the full
 * text when the bar has to cut it short.
-    lv_icon = SWITCH #( iv_type
+    lv_icon = message_icon( iv_type ).
+    rv_html = |<span id="{ status_message_id }"{ status_attrs( iv_type ) } title="{ zcl_gg_host_html=>escape_attribute( iv_message ) }"{ iv_details_attrs }>| &&
+      zcl_gg_host_icons=>icon( lv_icon ) &&
+      |<span class="wb-status-text">{ zcl_gg_host_html=>escape_text( iv_text = iv_message ) }</span></span>|.
+  ENDMETHOD.
+
+  METHOD message_icon.
+    rv_icon = SWITCH #( iv_type
       WHEN zif_gg_session_types_v1=>message_type_success THEN `circle-check`
       WHEN zif_gg_session_types_v1=>message_type_info THEN `info-circle`
       WHEN zif_gg_session_types_v1=>message_type_warning THEN `alert-triangle`
       ELSE `alert-octagon` ).
-    rv_html = |<span id="{ status_message_id }"{ status_attrs( iv_type ) } title="{ zcl_gg_host_html=>escape_attribute( iv_message ) }"{ iv_details_attrs }>| &&
-      zcl_gg_host_icons=>icon( lv_icon ) &&
-      |<span class="wb-status-text">{ zcl_gg_host_html=>escape_text( iv_text = iv_message ) }</span></span>|.
   ENDMETHOD.
 
   METHOD render_bottom.
@@ -1005,7 +1027,7 @@ CLASS zcl_gg_workbench_utility IMPLEMENTATION.
     REPLACE FIRST OCCURRENCE OF '</body></html>' IN rv_html WITH '<script>(function(){var modal=document.querySelector(".gg-value-help-modal");if(!modal){return;}var fieldFor=function(name){if(!name){return null;}'
                                                                  && 'var fields=document.querySelectorAll("input:not([type=hidden]),select,textarea");for(var i=0;i<fields.length;i++){'
                                                                  && 'if(fields[i].getAttribute("data-abap-name")===name||fields[i].getAttribute("name")===name){return fields[i];}}'
-                                                                 && 'return /-LOW$/.test(name)?null:fieldFor(name+"-LOW");};'
+                                                                 && 'return /-LOW$/.test(name)?null:fieldFor(name+"-LOW")||fieldFor(name+"-1-LOW");};'
                                                                  && 'var dismiss=function(field){modal.hidden=true;modal.setAttribute("aria-hidden","true");if(field){field.focus();}};'
                                                                  && 'var close=modal.querySelector("[data-value-help-close]");if(close){close.focus();close.addEventListener("click",'
                                                                  && 'function(event){event.preventDefault();dismiss(fieldFor(modal.getAttribute("data-help-field")));});}modal.addEventListener("click",'
@@ -1112,6 +1134,10 @@ CLASS zcl_gg_workbench_utility IMPLEMENTATION.
                                                                  && 'tion\"][value=\"EXIT\"]:not(:disabled)")){event.preventDefault();return;}}if(event.key==="Enter"&&field&&field.matches("input[type=text],'
                                                                  && 'input[type=password],input[type=date],input[type=time]")){var form=formFor(field);if(form){if(form.requestSubmit){form.requestSubmit();}'
                                                                  && 'else{var submit=form.querySelector("button[type=\"submit\"]:not(:disabled)");if(submit){submit.click();}}event.preventDefault();return;}}'
+* Enter with the focus on no field or button sends the screen, too: it confirms
+* a warning on a screen that has no input field.
+                                                                 && 'if(event.key==="Enter"&&(!field||field===document.body)&&!document.querySelector("[role=dialog]:not([hidden]),[role=alertdialog]")){'
+                                                                 && 'var screen=document.getElementById("gg-dynpro-form");if(screen&&screen.requestSubmit){screen.requestSubmit();event.preventDefault();return;}}'
                                                                  && 'if(event.key==="ArrowDown"||event.key==="ArrowUp"){if(move(field,event.key==="ArrowDown"?1:-1)){event.preventDefault();}}},true);'
                                                                  && 'document.addEventListener("keydown",function(event){var modal=document.querySelector(".gg-value-help-modal:not([hidden])");'
                                                                  && 'if(!modal||event.key!=="Tab"){return;}var focusables=Array.prototype.slice.call(modal.querySelectorAll("button,input,select,textarea,'
@@ -1511,6 +1537,10 @@ CLASS zcl_gg_workbench_utility IMPLEMENTATION.
                                                                  && '<Worksheet ss:Name=\"Sheet1\"><Table>"+rows.map(function(r){return "<Row>"+r.map(function(c){'
                                                                  && 'return "<Cell><Data ss:Type=\"String\">"+esc(c)+"</Data></Cell>";}).join("")+"</Row>";}).join("")+"</Table></Worksheet></Workbook>",'
                                                                  && '"application/xml","export.xml");}'
+* The mail is a draft with the list in it, which the mail program opens.
+                                                                 && 'else if(c==="&SEND"){var title=document.querySelector(".wb-app-title");save("X-Unsent: 1\r\nSubject: "+(title?title.textContent.trim():"")'
+                                                                 && '+"\r\nMIME-Version: 1.0\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<table border=\"1\">"+rows.map(function(r){return "<tr>"+r.map(function(c){'
+                                                                 && 'return "<td>"+esc(c)+"</td>";}).join("")+"</tr>";}).join("")+"</table>","message/rfc822","list.eml");}'
                                                                  && 'else if(c==="&HTML"){save("<!DOCTYPE html><html><head>'
                                                                  && '<meta charset=\"utf-8\"></head><body><table border=\"1\">"+rows.map(function(r,i){var t=i?"td":"th";'
                                                                  && 'return "<tr>"+r.map(function(c){return "<"+t+">"+esc(c)'
@@ -1529,15 +1559,40 @@ CLASS zcl_gg_workbench_utility IMPLEMENTATION.
                                                                  && 'b.type="submit";b.name="gg_control_event";b.value=t.getAttribute("data-gg-drop")+"|"+picked.getAttribute("data-gg-drag")+"|"+flavor;b.hidden=true;'
                                                                  && 'b.formNoValidate=true;f.appendChild(b);picked=null;e.preventDefault();e.stopImmediatePropagation();b.click();}},true);}());</script></body></html>'.
     REPLACE FIRST OCCURRENCE OF '</body></html>' IN rv_html WITH textedit_script( ) && '</body></html>'.
-    IF iv_type = zif_gg_session_types_v1=>message_type_info AND iv_message IS NOT INITIAL.
-      DATA(lv_info_dialog) = |<div class="gg-popup-modal" role="alertdialog" aria-modal="true" aria-label="Information" data-info-message><div class="gg-popup-panel gg-value-help-panel"><h2>Information</h2><p>|
-                             && |{ zcl_gg_host_html=>escape_text( iv_message ) }</p><button type="button" data-info-close>OK</button></div></div>|.
-      REPLACE FIRST OCCURRENCE OF '</body></html>' IN rv_html WITH lv_info_dialog
-                                                                   && '<script>(function(){var d=document.querySelector("[data-info-message]"),b=d.querySelector("button"),previous=document.activeElement;'
-                                                                   && 'var close=function(){d.remove();if(previous){previous.focus();}};b.focus();b.addEventListener("click",close);window.addEventListener("keydown",'
-                                                                   && 'function(e){if(!d.isConnected){return;}if(e.key==="Enter"||e.key==="Escape"){e.preventDefault();e.stopImmediatePropagation();close();}'
-                                                                   && 'else if(e.key==="Tab"){e.preventDefault();e.stopImmediatePropagation();b.focus();}},true);}());</script></body></html>'.
+    REPLACE FIRST OCCURRENCE OF '</body></html>' IN rv_html WITH render_message_dialogs( it_messages ) && '</body></html>'.
+  ENDMETHOD.
+
+  METHOD render_message_dialogs.
+    DATA lv_title TYPE string.
+    DATA lv_button TYPE string.
+    DATA lv_icon TYPE string.
+    DATA lv_type TYPE zif_gg_session_types_v1=>ty_message_type.
+
+    LOOP AT it_messages INTO DATA(ls_message) WHERE dialog = abap_true.
+      IF ls_message-type = zif_gg_session_types_v1=>message_type_abort.
+        lv_title = `Cancel`.
+        lv_button = `Exit`.
+      ELSE.
+        lv_title = `Information`.
+        lv_button = `OK`.
+      ENDIF.
+      lv_type = COND #( WHEN ls_message-display_like IS INITIAL THEN ls_message-type ELSE ls_message-display_like ).
+      lv_icon = message_icon( lv_type ).
+      rv_html = rv_html && |<div class="gg-popup-modal" role="alertdialog" aria-modal="true" aria-label="{ lv_title }" data-info-message{
+                             COND string( WHEN rv_html IS INITIAL THEN `` ELSE ` style="display:none"` ) }>|
+                        && |<div class="gg-popup-panel gg-value-help-panel"><h2>{ lv_title }</h2><p>{ zcl_gg_host_icons=>icon( lv_icon ) } |
+                        && |{ zcl_gg_host_html=>escape_text( ls_message-text ) }</p><button type="button" data-info-close>{ lv_button }</button></div></div>|.
+    ENDLOOP.
+    IF rv_html IS INITIAL.
+      RETURN.
     ENDIF.
+    rv_html = rv_html
+              && '<script>(function(){var previous=document.activeElement;var top=function(){return document.querySelector("[data-info-message]");};'
+              && 'var show=function(){var d=top();if(d){d.style.display="";d.querySelector("button").focus();}else if(previous){previous.focus();}};'
+              && 'var close=function(){top().remove();show();};document.querySelectorAll("[data-info-close]").forEach(function(b){b.addEventListener("click",close);});'
+              && 'show();window.addEventListener("keydown",function(e){var d=top();if(!d){return;}'
+              && 'if(e.key==="Enter"||e.key==="Escape"){e.preventDefault();e.stopImmediatePropagation();close();}'
+              && 'else if(e.key==="Tab"){e.preventDefault();e.stopImmediatePropagation();d.querySelector("button").focus();}},true);}());</script>'.
   ENDMETHOD.
 
   METHOD textedit_script.

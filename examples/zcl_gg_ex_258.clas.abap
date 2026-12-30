@@ -122,7 +122,7 @@ CLASS zcl_gg_ex_258 IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD zif_gg_screen_provider_v1~build_screens.
-    io_builder->begin_screen( VALUE #( number = '0100' title = 'Columns the user moves and resizes with the mouse' next_screen = '0100' ok_code = 'GV_OK_CODE' width = 800 height = 644 ) ).
+    io_builder->begin_screen( VALUE #( number = '0100' next_screen = '0100' ok_code = 'GV_OK_CODE' width = 800 height = 644 ) ).
     io_builder->add_pushbutton( VALUE #( control = VALUE #( name = 'BTN_COLUMNS' position = VALUE #( row = 10 column = 5 width = 90 height = 26 ) ) text = 'Columns' ucomm = 'COLUMNS' ) ).
     io_builder->add_pushbutton( VALUE #( control = VALUE #( name = 'BTN_REFRESH' position = VALUE #( row = 10 column = 105 width = 90 height = 26 ) ) text = 'Refresh' ucomm = 'REFRESH' ) ).
     io_builder->add_custom_control( VALUE #( control  = VALUE #( name = 'CC_MAIN' position = VALUE #( row = 62 column = 5 width = 780 height = 364 ) )

@@ -122,7 +122,7 @@ CLASS zcl_gg_ex_275 IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD zif_gg_screen_provider_v1~build_screens.
-    io_builder->begin_screen( VALUE #( number = '0100' title = 'An object service of the program, and older controls' next_screen = '0100' ok_code = 'GV_OK_CODE' width = 800 height = 644 ) ).
+    io_builder->begin_screen( VALUE #( number = '0100' next_screen = '0100' ok_code = 'GV_OK_CODE' width = 800 height = 644 ) ).
     io_builder->add_pushbutton( VALUE #( control = VALUE #( name = 'BTN_SERVICE' position = VALUE #( row = 10 column = 5 width = 160 height = 26 ) ) text = 'Attach service' ucomm = 'SERVICE' ) ).
     io_builder->add_pushbutton( VALUE #( control = VALUE #( name = 'BTN_LOCK' position = VALUE #( row = 10 column = 175 width = 140 height = 26 ) ) text = 'Lock service' ucomm = 'LOCK' ) ).
     io_builder->add_pushbutton( VALUE #( control = VALUE #( name = 'BTN_WEB' position = VALUE #( row = 10 column = 325 width = 200 height = 26 ) ) text = 'Service in browser' ucomm = 'WEB' ) ).

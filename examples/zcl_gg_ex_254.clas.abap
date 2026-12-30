@@ -122,7 +122,7 @@ CLASS zcl_gg_ex_254 IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD zif_gg_screen_provider_v1~build_screens.
-    io_builder->begin_screen( VALUE #( number = '0100' title = 'Pages, images and style sheets of an HTML viewer' next_screen = '0100' ok_code = 'GV_OK_CODE' width = 800 height = 644 ) ).
+    io_builder->begin_screen( VALUE #( number = '0100' next_screen = '0100' ok_code = 'GV_OK_CODE' width = 800 height = 644 ) ).
     io_builder->add_pushbutton( VALUE #( control = VALUE #( name = 'BTN_HOME' position = VALUE #( row = 10 column = 5 width = 120 height = 26 ) ) text = 'Start page' ucomm = 'HOME' ) ).
     io_builder->add_pushbutton( VALUE #( control = VALUE #( name = 'BTN_BACK' position = VALUE #( row = 10 column = 135 width = 90 height = 26 ) ) text = 'Go back' ucomm = 'BACK' ) ).
     io_builder->add_pushbutton( VALUE #( control = VALUE #( name = 'BTN_FORW' position = VALUE #( row = 10 column = 235 width = 120 height = 26 ) ) text = 'Go forward' ucomm = 'FORW' ) ).

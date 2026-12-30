@@ -122,7 +122,7 @@ CLASS zcl_gg_ex_271 IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD zif_gg_screen_provider_v1~build_screens.
-    io_builder->begin_screen( VALUE #( number = '0100' title = 'Clipboard, marked text and the frontend' next_screen = '0100' ok_code = 'GV_OK_CODE' width = 800 height = 644 ) ).
+    io_builder->begin_screen( VALUE #( number = '0100' next_screen = '0100' ok_code = 'GV_OK_CODE' width = 800 height = 644 ) ).
     io_builder->add_pushbutton( VALUE #( control = VALUE #( name = 'BTN_COPY' position = VALUE #( row = 10 column = 5 width = 160 height = 26 ) ) text = 'Copy selection' ucomm = 'COPY' ) ).
     io_builder->add_pushbutton( VALUE #( control = VALUE #( name = 'BTN_PASTE' position = VALUE #( row = 10 column = 175 width = 80 height = 26 ) ) text = 'Paste' ucomm = 'PASTE' ) ).
     io_builder->add_pushbutton( VALUE #( control = VALUE #( name = 'BTN_UPPER' position = VALUE #( row = 10 column = 265 width = 120 height = 26 ) ) text = 'Upper case' ucomm = 'UPPER' ) ).

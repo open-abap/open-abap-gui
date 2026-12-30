@@ -122,7 +122,7 @@ CLASS zcl_gg_ex_232 IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD zif_gg_screen_provider_v1~build_screens.
-    io_builder->begin_screen( VALUE #( number = '0100' title = 'Column tree model: columns and order' next_screen = '0100' ok_code = 'GV_OK_CODE' width = 800 height = 644 ) ).
+    io_builder->begin_screen( VALUE #( number = '0100' next_screen = '0100' ok_code = 'GV_OK_CODE' width = 800 height = 644 ) ).
     io_builder->add_pushbutton( VALUE #( control = VALUE #( name = 'BTN_INSERT' position = VALUE #( row = 10 column = 5 width = 160 height = 26 ) ) text = 'Insert columns' ucomm = 'INSERT' ) ).
     io_builder->add_pushbutton( VALUE #( control = VALUE #( name = 'BTN_UPDATE' position = VALUE #( row = 10 column = 175 width = 170 height = 26 ) ) text = 'Update headings' ucomm = 'UPDATE' ) ).
     io_builder->add_pushbutton( VALUE #( control = VALUE #( name = 'BTN_ORDER' position = VALUE #( row = 10 column = 355 width = 130 height = 26 ) ) text = 'Value first' ucomm = 'ORDER' ) ).

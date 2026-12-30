@@ -13,7 +13,7 @@ test("ZCL_GG_EX_082 - saves, overwrites, loads, and deletes a variant", async ({
   await page.locator('[name="P_VALUE"]').fill("");
   await page.getByRole("button", {name: "Load"}).click();
   await page.waitForLoadState("load");
-  await expect(page.locator('[name="P_VALUE"]')).toHaveValue("two");
+  await expect(page.locator('[name="P_VALUE"]')).toHaveValue("TWO");
   await page.getByRole("button", {name: "Delete"}).click();
   await page.waitForLoadState("load");
   await expectPageKind(page, "SELECTION");

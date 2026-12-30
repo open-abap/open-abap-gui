@@ -1015,6 +1015,17 @@ CLASS cl_gui_alv_grid DEFINITION PUBLIC INHERITING FROM cl_gui_alv_grid_base GLO
       IMPORTING
         iv_copy TYPE abap_bool.
 
+    METHODS render_information
+      RETURNING
+        VALUE(result) TYPE string.
+
+    METHODS information_row
+      IMPORTING
+        iv_label      TYPE string
+        iv_value      TYPE string
+      RETURNING
+        VALUE(result) TYPE string.
+
     METHODS render_details
       RETURNING
         VALUE(result) TYPE string.
@@ -2265,7 +2276,7 @@ CLASS cl_gui_alv_grid IMPLEMENTATION.
   METHOD mark_browser_functions.
 * Export and print happen in the browser.
     result = iv_html.
-    LOOP AT VALUE ui_functions( ( mc_fc_pc_file ) ( mc_fc_call_xml_export ) ( mc_fc_call_xxl ) ( mc_fc_html ) ) INTO DATA(lv_function).
+    LOOP AT VALUE ui_functions( ( mc_fc_pc_file ) ( mc_fc_call_xml_export ) ( mc_fc_call_xxl ) ( mc_fc_html ) ( mc_fc_send ) ) INTO DATA(lv_function).
       DATA(lv_value) = |name="gg_control_event" value="{ frontend_event_value( event  = 'FUNCTION'
                                                                                params = VALUE #( ( CONV string( lv_function ) ) ) ) }"|.
       result = replace( val  = result
@@ -2370,6 +2381,53 @@ CLASS cl_gui_alv_grid IMPLEMENTATION.
       ENDIF.
     ENDLOOP.
     CLEAR mt_selected_rows.
+  ENDMETHOD.
+
+  METHOD render_information.
+* What the list shows: its records and the criteria it is sorted and filtered
+* by.
+    DATA lv_rows TYPE string.
+    FIELD-SYMBOLS <outtab> TYPE STANDARD TABLE.
+
+    IF mv_layout_dialog <> mc_fc_info.
+      RETURN.
+    ENDIF.
+    ASSIGN mt_outtab->* TO <outtab>.
+    IF sy-subrc = 0.
+      lv_rows = information_row( iv_label = `Number of data records`
+                                 iv_value = |{ lines( <outtab> ) }| )
+                && information_row( iv_label = `Of which filtered out`
+                                    iv_value = |{ lines( mt_filtered_entries ) }| ).
+    ENDIF.
+    LOOP AT mt_sort INTO DATA(ls_sort).
+      READ TABLE mt_fieldcatalog INTO DATA(ls_fieldcat) WITH KEY fieldname = ls_sort-fieldname.
+      IF sy-subrc = 0.
+        lv_rows = lv_rows && information_row(
+          iv_label = COND #( WHEN ls_sort-down IS INITIAL THEN `Sorted in ascending order by` ELSE `Sorted in descending order by` )
+          iv_value = heading( ls_fieldcat ) ).
+      ENDIF.
+    ENDLOOP.
+    LOOP AT mt_filter INTO DATA(ls_filter).
+      READ TABLE mt_fieldcatalog INTO ls_fieldcat WITH KEY fieldname = ls_filter-fieldname.
+      IF sy-subrc = 0.
+        lv_rows = lv_rows && information_row(
+          iv_label = `Filtered by`
+          iv_value = |{ heading( ls_fieldcat ) } { ls_filter-sign } { ls_filter-option } { ls_filter-low } { ls_filter-high }| ).
+      ENDIF.
+    ENDLOOP.
+    DATA(lv_close) = frontend_event_value( event  = 'LAYOUT'
+                                           params = VALUE #( ( `CANCEL` ) ) ).
+    result = dialog_html(
+      title  = `Information`
+      cancel = lv_close
+      footer = dialog_button( event = lv_close
+                              icon  = `ICON_SYSTEM_OKAY`
+                              label = `Close` )
+      body   = |<table><tbody>{ lv_rows }</tbody></table>| ).
+  ENDMETHOD.
+
+  METHOD information_row.
+    result = |<tr><th scope="row">{ zcl_gg_gui_runtime=>escape_html( iv_label ) }</th><td>{ zcl_gg_gui_runtime=>escape_html( iv_value ) }</td></tr>|.
   ENDMETHOD.
 
   METHOD render_details.
@@ -2498,7 +2556,8 @@ CLASS cl_gui_alv_grid IMPLEMENTATION.
         IF ls_hit IS INITIAL.
           cl_gui_cfw=>set_message( search_dialog( )->get_message( ) ).
         ENDIF.
-      WHEN mc_fc_auf OR mc_fc_current_variant OR mc_fc_load_variant OR mc_fc_save_variant OR mc_fc_maintain_variant OR mc_fc_detail.
+      WHEN mc_fc_auf OR mc_fc_current_variant OR mc_fc_load_variant OR mc_fc_save_variant OR mc_fc_maintain_variant OR mc_fc_detail
+          OR mc_fc_info.
         mv_layout_dialog = iv_fcode.
         start_layout_dialog( ).
     ENDCASE.
@@ -2522,7 +2581,7 @@ CLASS cl_gui_alv_grid IMPLEMENTATION.
 * A grid without a parent renders a SALV list; its functions are list
 * commands. A grid control sends its functions to itself.
     IF iv_function = mc_fc_print OR iv_function = mc_fc_pc_file OR iv_function = mc_fc_call_xml_export
-        OR iv_function = mc_fc_call_xxl OR iv_function = mc_fc_html.
+        OR iv_function = mc_fc_call_xxl OR iv_function = mc_fc_html OR iv_function = mc_fc_send.
       result = |data-gg-alv-command="{ zcl_gg_gui_runtime=>escape_html( iv_function ) }" |.
     ENDIF.
     IF control_id IS INITIAL.
@@ -3999,7 +4058,7 @@ CLASS cl_gui_alv_grid IMPLEMENTATION.
 * Functions of the ALV status this list does not have.
     CASE iv_ucomm.
       WHEN 'P++' OR 'P--' OR 'P+' OR 'P-' OR '&CRB' OR '&CRL' OR '&CRR' OR '&CRE' OR '&IC1' OR '&LFO' OR '&NFO'
-          OR '&CFI' OR '&CDF' OR '&AQW' OR '&ML' OR '&XML' OR '&XINT' OR '&GRAPH' OR '&ABC' OR '&INFO' OR '&LIS'
+          OR '&CFI' OR '&CDF' OR '&AQW' OR '&ML' OR '&XML' OR '&XINT' OR '&GRAPH' OR '&ABC' OR '&LIS'
           OR '&KOM' OR '&KRB' OR '&ELP' OR '&OMP' OR '&XPA' OR '&VEXCEL' OR '&VLOTUS' OR '&VCRYSTAL' OR '&URL'.
         result = abap_true.
       WHEN OTHERS.
@@ -4010,7 +4069,7 @@ CLASS cl_gui_alv_grid IMPLEMENTATION.
   METHOD is_browser_function.
 * The browser writes these files itself.
     result = xsdbool( iv_function = mc_fc_print OR iv_function = mc_fc_pc_file
-      OR iv_function = mc_fc_call_xxl OR iv_function = mc_fc_html ).
+      OR iv_function = mc_fc_call_xxl OR iv_function = mc_fc_html OR iv_function = mc_fc_send ).
   ENDMETHOD.
 
   METHOD screen_functions.
@@ -4028,6 +4087,7 @@ CLASS cl_gui_alv_grid IMPLEMENTATION.
       ( menu = `List/Export` text = `Spreadsheet...` ucomm = mc_fc_call_xxl key = `Shift+F9` )
       ( menu = `List/Export` text = `Local File...` ucomm = mc_fc_pc_file key = `Control+Shift+F9` )
       ( menu = `List/Export` text = `HTML Download` ucomm = mc_fc_html )
+      ( menu = `List/Send` text = `Mail Recipient` ucomm = mc_fc_send )
       ( menu = `Edit` text = `Select All` ucomm = mc_fc_select_all key = `F5` )
       ( menu = `Edit` text = `Deselect All` ucomm = mc_fc_deselect_all key = `F6` )
       ( menu = `Edit` ucomm = mc_fc_separator )
@@ -4049,7 +4109,8 @@ CLASS cl_gui_alv_grid IMPLEMENTATION.
       ( menu = `Settings/Layout` text = `Choose...` ucomm = mc_fc_load_variant key = `Control+F9` )
       ( menu = `Settings/Layout` text = `Save...` ucomm = mc_fc_save_variant key = `Control+F12` )
       ( menu = `Settings/Layout` text = `Manage...` ucomm = mc_fc_maintain_variant )
-      ( menu = `Settings` text = `Define Totals Drilldown...` ucomm = mc_fc_auf ) ).
+      ( menu = `Settings` text = `Define Totals Drilldown...` ucomm = mc_fc_auf )
+      ( menu = `Settings` text = `Information` ucomm = mc_fc_info ) ).
     LOOP AT lt_places INTO DATA(ls_place).
       add_screen_function( EXPORTING iv_function  = CONV #( ls_place-ucomm )
                                      iv_place     = ls_place-menu
@@ -4080,10 +4141,13 @@ CLASS cl_gui_alv_grid IMPLEMENTATION.
       ( function = mc_fc_view_grid quickinfo = 'Grid' icon = 'table' )
       ( function = mc_fc_call_xxl quickinfo = 'Spreadsheet' icon = 'file-spreadsheet' )
       ( function = mc_fc_pc_file quickinfo = 'Local File' icon = 'file-export' )
+      ( function = mc_fc_send quickinfo = 'Mail Recipient' icon = 'mail' )
       ( butn_type = cntb_btype_sep )
       ( function = mc_fc_current_variant quickinfo = 'Change Layout' icon = 'table' )
-      ( function = mc_fc_load_variant quickinfo = 'Choose Layout' icon = 'table-import' )
-      ( function = mc_fc_save_variant quickinfo = 'Save Layout' icon = 'table-export' ) ).
+      ( function = mc_fc_load_variant quickinfo = 'Choose Layout' icon = 'folder-open' )
+      ( function = mc_fc_save_variant quickinfo = 'Save Layout' icon = 'device-floppy' )
+      ( butn_type = cntb_btype_sep )
+      ( function = mc_fc_info quickinfo = 'Information' icon = 'info-circle' ) ).
     LOOP AT lt_buttons INTO DATA(ls_button).
 * Of the two views only the other one is a button, and subtotals need totals.
       IF ( ls_button-function = mc_fc_subtot AND has_totals( ) = abap_false )
@@ -4620,6 +4684,8 @@ CLASS cl_gui_alv_grid IMPLEMENTATION.
       WHEN '&RNT' THEN mc_fc_print
       WHEN '&XXL' THEN mc_fc_call_xxl
       WHEN '%PC' THEN mc_fc_pc_file
+      WHEN '%SL' THEN mc_fc_send
+      WHEN '&INFO' THEN mc_fc_info
       WHEN '&VGRID' THEN mc_fc_view_grid
       WHEN '&ALL' THEN mc_fc_select_all
       WHEN '&SAL' THEN mc_fc_deselect_all
@@ -4668,7 +4734,7 @@ CLASS cl_gui_alv_grid IMPLEMENTATION.
              && | name="{ frontend_field_name( 'scroll' ) }" value="{ CONV i( ms_scroll_row-index ) }:{ ms_scroll_col-fieldname }">| ) }|
              && |{ COND string( WHEN mv_toolbar_visible = abap_true THEN lv_toolbar ELSE `` ) }|
              && |{ COND string( WHEN lv_title IS NOT INITIAL THEN |<header{ lv_title_class }><h2>{ zcl_gg_gui_runtime=>escape_html( CONV string( lv_title ) ) }</h2></header>| ) }|
-             && |{ render_layout_dialog( ) }{ render_details( ) }|
+             && |{ render_layout_dialog( ) }{ render_details( ) }{ render_information( ) }|
              && |{ lv_popup }{ mv_top_html }<div class="gg-alv-grid-area"{ lv_grid_drop }><table{ table_class( ) } data-sortable="true" |
              && |data-zebra="{ COND string( WHEN ms_layout-zebra = abap_true THEN `true` ELSE `false` ) }" data-field-count="{ lines( mt_fieldcatalog ) }" data-ready-for-input="{ mv_ready_for_input }" |
              && |data-filtered-rows="{ lines( mt_filtered_entries ) }" data-variant="{ zcl_gg_gui_runtime=>escape_html( CONV string( ms_variant-variant ) ) }|

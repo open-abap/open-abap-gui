@@ -5,7 +5,8 @@ const submit = async (page, name) => {
   await page.locator(".gg-dynpro").getByRole("button", {name, exact: true}).click();
   await page.waitForLoadState("load");
 };
-const popup = (page) => page.getByRole("dialog", {name: "SALV list in a popup"});
+// The screen has no title of its own, so its popup shows SAP as well.
+const popup = (page) => page.getByRole("dialog", {name: "SAP", exact: true});
 
 test("ZCL_GG_EX_246 — a double click chooses and closes the popup", async ({page, host}) => {
   await openExample(page, host, 246);

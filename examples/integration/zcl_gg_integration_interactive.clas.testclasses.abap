@@ -83,7 +83,7 @@ CLASS ltcl_gg_integration_int IMPLEMENTATION.
 
     cl_abap_unit_assert=>assert_equals(
       act = ls_result-lines[ 4 ]
-      exp = `Cursor: CARRID=AA line=2` ).
+      exp = `Cursor: CARRID=AA line=4` ).
   ENDMETHOD.
 
   METHOD reports_hidden_values.

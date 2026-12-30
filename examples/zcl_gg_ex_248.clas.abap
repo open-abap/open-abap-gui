@@ -122,7 +122,7 @@ CLASS zcl_gg_ex_248 IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD zif_gg_screen_provider_v1~build_screens.
-    io_builder->begin_screen( VALUE #( number = '0100' title = 'SALV sorts, filters, totals and settings as objects' next_screen = '0100' ok_code = 'GV_OK_CODE' width = 800 height = 644 ) ).
+    io_builder->begin_screen( VALUE #( number = '0100' next_screen = '0100' ok_code = 'GV_OK_CODE' width = 800 height = 644 ) ).
     io_builder->add_pushbutton( VALUE #( control = VALUE #( name = 'BTN_SORT' position = VALUE #( row = 10 column = 5 width = 150 height = 26 ) ) text = 'Closed groups' ucomm = 'SORT' ) ).
     io_builder->add_pushbutton( VALUE #( control = VALUE #( name = 'BTN_TURN' position = VALUE #( row = 10 column = 165 width = 110 height = 26 ) ) text = 'Turn sort' ucomm = 'TURN' ) ).
     io_builder->add_pushbutton( VALUE #( control = VALUE #( name = 'BTN_SOFF' position = VALUE #( row = 10 column = 285 width = 130 height = 26 ) ) text = 'Remove sort' ucomm = 'SOFF' ) ).

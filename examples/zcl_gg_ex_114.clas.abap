@@ -119,7 +119,7 @@ CLASS zcl_gg_ex_114 IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD zif_gg_screen_provider_v1~build_screens.
-    io_builder->begin_screen( VALUE #( number = '0100' title = 'Messages' next_screen = '0100' ok_code = 'GV_OK_CODE' width = 800 height = 644 ) ).
+    io_builder->begin_screen( VALUE #( number = '0100' next_screen = '0100' ok_code = 'GV_OK_CODE' width = 800 height = 644 ) ).
     io_builder->add_pushbutton( VALUE #( control = VALUE #( name = 'BTN_S' position = VALUE #( row = 10 column = 5 width = 200 height = 26 ) ) text = 'Status message' ucomm = 'SUCCESS' ) ).
     io_builder->add_pushbutton( VALUE #( control = VALUE #( name = 'BTN_I' position = VALUE #( row = 10 column = 215 width = 200 height = 26 ) ) text = 'Information' ucomm = 'INFO' ) ).
     io_builder->add_pushbutton( VALUE #( control = VALUE #( name = 'BTN_W' position = VALUE #( row = 36 column = 5 width = 200 height = 26 ) ) text = 'Warning' ucomm = 'WARNING' ) ).

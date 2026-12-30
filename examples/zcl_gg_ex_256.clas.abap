@@ -122,7 +122,7 @@ CLASS zcl_gg_ex_256 IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD zif_gg_screen_provider_v1~build_screens.
-    io_builder->begin_screen( VALUE #( number = '0100' title = 'Tree models that answer about themselves' next_screen = '0100' ok_code = 'GV_OK_CODE' width = 800 height = 644 ) ).
+    io_builder->begin_screen( VALUE #( number = '0100' next_screen = '0100' ok_code = 'GV_OK_CODE' width = 800 height = 644 ) ).
     io_builder->add_pushbutton( VALUE #( control = VALUE #( name = 'BTN_COLUMNS' position = VALUE #( row = 10 column = 5 width = 90 height = 26 ) ) text = 'Columns' ucomm = 'COLUMNS' ) ).
     io_builder->add_pushbutton( VALUE #( control = VALUE #( name = 'BTN_HEADER' position = VALUE #( row = 10 column = 105 width = 80 height = 26 ) ) text = 'Header' ucomm = 'HEADER' ) ).
     io_builder->add_pushbutton( VALUE #( control = VALUE #( name = 'BTN_ITEM' position = VALUE #( row = 10 column = 195 width = 80 height = 26 ) ) text = 'Item' ucomm = 'ITEM' ) ).

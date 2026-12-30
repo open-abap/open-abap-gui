@@ -40,6 +40,7 @@ const ADAPTERS = new Map([
   ["SCMS_XSTRING_TO_BINARY", { family: "frontend", method: "xstring_to_binary" }],
   ["DP_CREATE_URL", { family: "frontend", method: "create_url" }],
   ["DP_PUBLISH_WWW_URL", { family: "frontend", method: "publish_url" }],
+  ["RPY_TRANSACTION_READ", { family: "repository", method: "transaction_read" }],
 ]);
 
 export const COMPATIBILITY_FUNCTION_MODULES = Object.freeze(
@@ -272,5 +273,15 @@ export function lowerCompatibilityFunction(raw: string, callbackOwner?: string):
     ])
     : lowerDynamicSelection(raw, name);
   if (adapter.family === "variant") return lowerVariants(raw, name);
+  if (adapter.family === "repository") {
+    const notFound = functionParameter(raw, "not_found");
+    const tcodes = functionParameter(raw, "tcodes");
+    return call("transaction_read", [
+      tcodes ? "EXPORTING" : "",
+      `iv_transaction = ${stringArgument(functionParameter(raw, "transaction"))}`,
+      notFound ? `iv_not_found = ${notFound}` : "",
+      tcodes ? `CHANGING ct_tcodes = ${tcodes}` : "",
+    ].filter(Boolean).join(" "));
+  }
   return lowerFrontend(raw, name);
 }
