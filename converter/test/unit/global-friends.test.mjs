@@ -1,10 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import fs from "node:fs/promises";
-import path from "node:path";
-import { Config, MemoryFile, Registry } from "@abaplint/core";
 import { convertProgram } from "../../build/src/api.js";
-import { readAbaplintConfig, repositoryRoot } from "../repository.mjs";
+import { syntaxErrors } from "../generated-syntax.mjs";
 
 // The generated main class and its helper classes are global, PUBLIC classes.
 // A PUBLIC class takes only the addition GLOBAL FRIENDS; FRIENDS alone fails
@@ -69,22 +66,6 @@ const convert = (name, lines) => convertProgram({ source: lines.join("\n"), file
 
 const header = (source) => source.split("\n").find((line) => /^CLASS \S+ DEFINITION\b/i.test(line)) ?? "";
 
-// The scaffold and the API stubs the generated classes use, with the
-// repository's abaplint configuration.
-async function scaffoldRegistry() {
-  const config = await readAbaplintConfig();
-  config.global.files = ["/src/**/*.*", "/framework/**/*.*"];
-  const registry = new Registry(new Config(JSON.stringify(config)));
-  for (const folder of ["src", "framework"]) {
-    const root = path.join(repositoryRoot, folder);
-    for (const file of await fs.readdir(root, { recursive: true })) {
-      if (!/\.(abap|xml)$/.test(file)) continue;
-      registry.addFile(new MemoryFile(path.basename(file), await fs.readFile(path.join(root, file), "utf8")));
-    }
-  }
-  return registry;
-}
-
 function generatedClasses(result) {
   return [
     { name: result.reportIR.targetClassName.toLowerCase(), source: result.classSource },
@@ -116,13 +97,5 @@ test("a helper keeps its local FRIENDS as GLOBAL FRIENDS of the renamed helpers"
 
 test("generated main and helper classes pass the abaplint syntax check", async () => {
   const results = [await convert("zgf_alv", ALV_HANDLER), await convert("zgf_friends", LOCAL_FRIENDS)];
-  const registry = await scaffoldRegistry();
-  const generated = results.flatMap(generatedClasses);
-  for (const item of generated) registry.addFile(new MemoryFile(`${item.name}.clas.abap`, item.source));
-  registry.parse();
-  const files = new Set(generated.map((item) => `${item.name}.clas.abap`));
-  const errors = registry.findIssues()
-    .filter((issue) => issue.getKey() === "check_syntax" && files.has(issue.getFilename()))
-    .map((issue) => `${issue.getFilename()}:${issue.getStart().getRow()} ${issue.getMessage()}`);
-  assert.deepEqual(errors, []);
+  assert.deepEqual(await syntaxErrors(results.flatMap(generatedClasses)), []);
 });

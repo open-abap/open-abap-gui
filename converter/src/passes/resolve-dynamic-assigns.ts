@@ -1,9 +1,10 @@
-import { BasicTypes, Position, Expressions, Nodes } from "@abaplint/core";
-import type { AbstractType, ISpaghettiScopeNode } from "@abaplint/core";
+import { BasicTypes, IdentifierMeta, Position, Expressions, Nodes } from "@abaplint/core";
+import type { AbstractType, ISpaghettiScopeNode, TypedIdentifier } from "@abaplint/core";
 import { assignTarget, dynamicAssignOperand, dynamicPerformOperand, hasDynamicPerform, inlineFieldSymbolsIn, performArguments, performedForm } from "../abap/statements.js";
 import { statementAst } from "../abap/ast.js";
 import type { Declaration, ReportIR, Routine, Statement } from "../types.js";
 import { BLOCK_BRANCHES, BLOCK_CLOSERS, BLOCK_ENDS } from "./blocks.js";
+import { fitsFieldSymbol } from "./field-symbol-typing.js";
 import type { ProgramScopeGetter } from "./program-scope.js";
 
 const DATA_KINDS = new Set(["data", "static", "constant", "tables", "ranges", "parameter", "select-option"]);
@@ -68,14 +69,24 @@ function isSelectionTable(ir: ReportIR | undefined, name: string): boolean {
     && item.statement?.scope !== "local" && declares(item, name));
 }
 
-function variableType(scope: ISpaghettiScopeNode, name: string): AbstractType | undefined {
+function findVariable(scope: ISpaghettiScopeNode, name: string): TypedIdentifier | undefined {
   const upper = name.toUpperCase();
   const candidates = upper.startsWith("<") ? [upper, upper.slice(1, -1)] : [upper];
   for (const candidate of candidates) {
-    const type = scope.findVariable(candidate)?.getType();
-    if (type) return type;
+    const variable = scope.findVariable(candidate);
+    if (variable?.getType()) return variable;
   }
   return undefined;
+}
+
+function variableType(scope: ISpaghettiScopeNode, name: string): AbstractType | undefined {
+  return findVariable(scope, name)?.getType();
+}
+
+// TYPE c, n, x or p without a length: the type has a default length, only the
+// variable tells that it is generic.
+function hasGenericLength(variable: TypedIdentifier | undefined): boolean {
+  return variable?.getMeta().includes(IdentifierMeta.GenericLength) ?? false;
 }
 
 function targetType(scope: ISpaghettiScopeNode, text: string, ir?: ReportIR): { type?: AbstractType; table: boolean } | undefined {
@@ -164,10 +175,11 @@ function genericTableAccess(ir: ReportIR, statement: Statement, name: string): s
   return /\bTYPE\s+(ANY|STANDARD|SORTED|HASHED|INDEX)\s+TABLE\b/i.exec(declaration.raw)?.[1].toUpperCase();
 }
 
-// Which targets the ASSIGN's field symbol accepts. A table-typed field symbol
-// cannot statically accept scalar branches. Keep those names out of the
-// generated ASSIGN statements; they take WHEN OTHERS and therefore retain
-// ABAP's failed-ASSIGN behavior.
+// Which targets the ASSIGN's field symbol accepts. A static ASSIGN of a data
+// object that does not fit the field symbol's type is a syntax error, so those
+// names are kept out of the generated ASSIGN statements and take the failure
+// path, sy-subrc 4. That is a simplification: ABAP finds the data object and
+// raises the uncatchable runtime error ASSIGN_TYPE_CONFLICT.
 function fieldSymbolAccepts(
   scope: ISpaghettiScopeNode,
   statement: Statement,
@@ -175,9 +187,21 @@ function fieldSymbolAccepts(
 ): (target: { name: string; source: string }) => boolean {
   const fieldSymbol = assignTarget(statement.text);
   if (fieldSymbol && inlineFieldSymbolsIn(statement.text).includes(fieldSymbol)) return () => false;
-  const type = fieldSymbol ? variableType(scope, `<${fieldSymbol}>`) : undefined;
-  if (!fieldSymbol || !type) return () => false;
-  if (!(type instanceof BasicTypes.TableType)) return () => true;
+  const variable = fieldSymbol ? findVariable(scope, `<${fieldSymbol}>`) : undefined;
+  if (!fieldSymbol || !variable) return () => false;
+  const type = variable.getType();
+  if (!(type instanceof BasicTypes.TableType)) {
+    // CASTING gives the memory the field symbol's type, whatever it had.
+    if (statementAst(statement.text)?.hasPhrase("CASTING")) return () => true;
+    const typing = { type, genericLength: hasGenericLength(variable) };
+    return (target) => {
+      let source = targetType(scope, target.source, ir)?.type;
+      if (!source) return true;
+      // Without [], the name of a table with a header line is the header line.
+      if (source instanceof BasicTypes.TableType && source.isWithHeader() && !target.source.endsWith("[]")) source = source.getRowType();
+      return fitsFieldSymbol(source, typing, hasGenericLength(findVariable(scope, target.source)));
+    };
+  }
   const genericAccess = genericTableAccess(ir, statement, fieldSymbol);
   return (target) => {
     const selectionBody = new RegExp(`^(${SIMPLE_NAME})\\[\\]$`).exec(target.source.toUpperCase());
@@ -193,6 +217,16 @@ function fieldSymbolAccepts(
     }
     return candidate.type instanceof BasicTypes.TableType && candidate.type.toABAP() === type.toABAP();
   };
+}
+
+// Whether no fitting target means that the ASSIGN fails: the field symbol is
+// declared and not typed as a table, so fieldSymbolAccepts() rejects only what
+// is known not to fit.
+function rejectsOnlyMismatches(scope: ISpaghettiScopeNode, statement: Statement): boolean {
+  const fieldSymbol = assignTarget(statement.text);
+  if (!fieldSymbol || inlineFieldSymbolsIn(statement.text).includes(fieldSymbol)) return false;
+  const type = variableType(scope, `<${fieldSymbol}>`);
+  return type !== undefined && !(type instanceof BasicTypes.TableType);
 }
 
 function targetsForFieldSymbol(
@@ -460,6 +494,12 @@ export function resolveDynamicAssigns(ir: ReportIR, programScope: ProgramScopeGe
       statement.resolvedAssignSource = target;
       continue;
     }
+    const mismatchFails = rejectsOnlyMismatches(scope, statement);
+    // The name is known and declared, but its type does not fit.
+    if (target && mismatchFails) {
+      statement.dynamicAssignTargets = [];
+      continue;
+    }
     const holder = operand.trim().toUpperCase();
     let staticallyBound = resolved !== undefined;
     if (resolved === undefined && new RegExp(`^${SIMPLE_NAME}$`).test(holder)) {
@@ -467,7 +507,7 @@ export function resolveDynamicAssigns(ir: ReportIR, programScope: ProgramScopeGe
       if (constructed?.targets.length) {
         staticallyBound = true;
         const targets = targetsForFieldSymbol(scope, statement, ir, constructed.targets);
-        if (targets.length) {
+        if (targets.length || mismatchFails) {
           statement.dynamicAssignTargets = targets;
           continue;
         }
@@ -485,7 +525,7 @@ export function resolveDynamicAssigns(ir: ReportIR, programScope: ProgramScopeGe
           if (targets.every((item): item is string => Boolean(item))) {
             const bounded = [...new Set(targets)].map((source) => ({ name: source.toUpperCase(), source }));
             const compatible = targetsForFieldSymbol(scope, statement, ir, bounded);
-            if (compatible.length) statement.dynamicAssignTargets = compatible;
+            if (compatible.length || mismatchFails) statement.dynamicAssignTargets = compatible;
           }
         }
       }
@@ -494,7 +534,8 @@ export function resolveDynamicAssigns(ir: ReportIR, programScope: ProgramScopeGe
     // when the ABAP scope provides a complete, manageable target set.
     if (!staticallyBound && !statement.dynamicAssignTargets) {
       const targets = visibleTargets(scope, ir, fieldSymbolAccepts(scope, statement, ir));
-      if (targets?.length) statement.dynamicAssignTargets = targets;
+      // Where the check stopped early, a fitting object may just be missing.
+      if (targets?.length || (targets && mismatchFails && !issue)) statement.dynamicAssignTargets = targets;
     }
     // A statically known name of no data object visible here, such as a
     // selection field of another report or a local of another FORM: ABAP's

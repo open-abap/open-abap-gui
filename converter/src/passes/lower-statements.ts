@@ -777,19 +777,21 @@ function lowerDynamicAssign(statement: Statement, context: LoweringContext): str
   counter.count++;
   const name = `lv_ggconv_asgn_${counter.count}`;
   const expression = replaceOutsideStrings(operand, context.replacements);
+  const casting = /\sCASTING\b[\s\S]*?(?=\s+ELSE\s+UNASSIGN\b|\s*\.\s*$)/i.exec(statement.text)?.[0] ?? "";
+  const target = `<${fieldSymbol.toLowerCase()}>${replaceOutsideStrings(casting, context.replacements)}`;
   const lines = [
     `DATA(${name}) = to_upper( ${expression} ).`,
     `CASE ${name}.`,
   ];
-  for (const target of targets) {
-    const source = replaceOutsideStrings(target.source, context.replacements);
+  for (const item of targets) {
+    const source = replaceOutsideStrings(item.source, context.replacements);
     const root = /^\s*(<[A-Z][A-Z0-9_]*>)(?:-|$)/i.exec(source)?.[1].toLowerCase();
-    lines.push(`  WHEN '${target.name}'.`);
+    lines.push(`  WHEN '${item.name}'.`);
     if (root) {
-      lines.push(`    IF ${root} IS ASSIGNED.`, `      ASSIGN ${source} TO <${fieldSymbol.toLowerCase()}>.`, "      sy-subrc = 0.", "    ELSE.",
+      lines.push(`    IF ${root} IS ASSIGNED.`, `      ASSIGN ${source} TO ${target}.`, "      sy-subrc = 0.", "    ELSE.",
         ...(elseUnassign ? [`      UNASSIGN <${fieldSymbol.toLowerCase()}>.`] : []), "      sy-subrc = 4.", "    ENDIF.");
     } else {
-      lines.push(`    ASSIGN ${source} TO <${fieldSymbol.toLowerCase()}>.`, "    sy-subrc = 0.");
+      lines.push(`    ASSIGN ${source} TO ${target}.`, "    sy-subrc = 0.");
     }
   }
   lines.push("  WHEN OTHERS.", ...failed.map((line) => `    ${line}`), "ENDCASE.");
