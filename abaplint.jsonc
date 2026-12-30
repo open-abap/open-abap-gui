@@ -22,6 +22,7 @@
       { "type": "CLAS", "oldName": "^cl_salv_form_uie_layout_grid$", "newName": "zcl_gg_salv_form_uie_lay_grid" },
       { "type": "CLAS", "oldName": "^cl_alv_changed_data_protocol$", "newName": "zcl_gg_alv_changed_data_prot" },
       { "type": "CLAS", "oldName": "^cl_salv_functional_settings$", "newName": "zcl_gg_salv_func_settings" },
+      { "type": "CLAS", "oldName": "^cl_salv_controller_metadata$", "newName": "zcl_gg_salv_controller_meta" },
       { "type": "CLAS", "oldName": "^cl_gui_ilidragndrop_control$", "newName": "zcl_gg_gui_ilidragndrop_ctrl" },
       { "type": "CLAS", "oldName": "^cx_salv_method_not_supported$", "newName": "zcx_gg_salv_meth_not_supported" },
       { "type": "CLAS", "oldName": "^cx_salv_no_new_data_allowed$", "newName": "zcx_gg_salv_no_new_data_allow" },

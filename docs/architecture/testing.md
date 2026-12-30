@@ -25,7 +25,7 @@ give the SAP-named objects customer names, together with every reference:
 | DDIC such as `lvc_s_fcat` | `zgg_lvc_s_fcat` |
 
 DDIC gets `zgg_` rather than `z_gg_`: SAP allows no underscore in the second or
-third character of a table or structure name. Nine class and interface names
+third character of a table or structure name. Some class and interface names
 would pass SAP's 30 characters with the `_gg_` prefix; the patterns give them
 shortened names of their own, such as `zcl_gg_gui_easy_splitter_cont`.
 The type pools, the function group and the tables `sscrfields`, `varid` and
@@ -34,7 +34,8 @@ because examples declare `TABLES` work areas for them, which are named after the
 table. `examples/integration/` and the SE16 unit test, which uses
 `zcl_gg_db_helper` from it, are left out as well. The example programs are renamed too, so they use the copied controls,
 not SAP's. The build fails if the renamed copy does not compile, or if a name
-breaks SAP's naming rules (`allowed_object_naming`).
+breaks SAP's naming rules (`allowed_object_naming`). CI runs it on every pull request, and on `main` it
+also pushes the result to the builds repository.
 
 `sap-build/` is an abapGit repository with everything under `src/`: `src/`
 becomes `src/standard/`, `framework/` becomes `src/framework/`, `examples/`
