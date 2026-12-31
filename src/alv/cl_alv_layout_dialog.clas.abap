@@ -639,7 +639,7 @@ CLASS cl_alv_layout_dialog IMPLEMENTATION.
   METHOD layouts_table.
     DATA lv_cells TYPE string.
 
-    LOOP AT cl_alv_variant=>get_layouts( ms_settings-variant ) INTO DATA(ls_layout).
+    LOOP AT zcl_gg_alv_layouts=>get_layouts( ms_settings-variant ) INTO DATA(ls_layout).
       IF ( mv_scope = 'U' AND ls_layout-username IS INITIAL ) OR ( mv_scope = 'X' AND ls_layout-username IS NOT INITIAL ).
         CONTINUE.
       ENDIF.
@@ -851,7 +851,7 @@ CLASS cl_alv_layout_dialog IMPLEMENTATION.
     IF mv_tab = c_tab-sort.
       result = VALUE #( FOR ls_sort IN ms_settings-sort ( ls_sort-fieldname ) ).
     ELSE.
-      result = cl_alv_variant=>shown_fields( ms_settings-fieldcat ).
+      result = zcl_gg_alv_layouts=>shown_fields( ms_settings-fieldcat ).
     ENDIF.
   ENDMETHOD.
 
@@ -859,7 +859,7 @@ CLASS cl_alv_layout_dialog IMPLEMENTATION.
     DATA lt_sort TYPE lvc_t_sort.
 
     IF mv_tab = c_tab-columns.
-      cl_alv_variant=>show_fields(
+      zcl_gg_alv_layouts=>show_fields(
         EXPORTING
           it_fields   = CONV #( it_fields )
         CHANGING
@@ -968,10 +968,10 @@ CLASS cl_alv_layout_dialog IMPLEMENTATION.
       mv_tab = c_tab-name.
       RETURN.
     ENDIF.
-    DATA(ls_layout) = cl_alv_variant=>layout_of( it_fieldcat = ms_settings-fieldcat
-                                                 it_sort     = COND #( WHEN mv_with_sort = abap_true THEN ms_settings-sort )
-                                                 it_filter   = COND #( WHEN mv_with_filter = abap_true THEN ms_settings-filter )
-                                                 is_layout   = ms_settings-layout ).
+    DATA(ls_layout) = zcl_gg_alv_layouts=>layout_of( it_fieldcat = ms_settings-fieldcat
+                                                     it_sort     = COND #( WHEN mv_with_sort = abap_true THEN ms_settings-sort )
+                                                     it_filter   = COND #( WHEN mv_with_filter = abap_true THEN ms_settings-filter )
+                                                     is_layout   = ms_settings-layout ).
     ls_layout-variant = mv_name.
     IF mv_specific = abap_true.
       ls_layout-username = sy-uname.
@@ -980,17 +980,17 @@ CLASS cl_alv_layout_dialog IMPLEMENTATION.
     ls_layout-handle = ms_settings-variant-handle.
     ls_layout-text = mv_text.
     ls_layout-default = mv_default.
-    cl_alv_variant=>save_layout( ls_layout ).
+    zcl_gg_alv_layouts=>save_layout( ls_layout ).
     ms_settings-variant-variant = ls_layout-variant.
     ms_settings-variant-text = ls_layout-text.
   ENDMETHOD.
 
   METHOD load_layout.
-    DATA(ls_layout) = cl_alv_variant=>read_layout( VALUE #( BASE ms_settings-variant variant = iv_name ) ).
+    DATA(ls_layout) = zcl_gg_alv_layouts=>read_layout( VALUE #( BASE ms_settings-variant variant = iv_name ) ).
     IF ls_layout-variant IS INITIAL.
       RETURN.
     ENDIF.
-    cl_alv_variant=>apply_layout(
+    zcl_gg_alv_layouts=>apply_layout(
       EXPORTING
         is_layout   = ls_layout
       CHANGING
@@ -1007,8 +1007,8 @@ CLASS cl_alv_layout_dialog IMPLEMENTATION.
       IF ls_input-name NP 'layout_pick:*'.
         CONTINUE.
       ENDIF.
-      DATA(ls_layout) = cl_alv_variant=>read_layout( VALUE #( BASE ms_settings-variant variant = substring_after( val = ls_input-name
-                                                                                                                  sub = ':' ) ) ).
+      DATA(ls_layout) = zcl_gg_alv_layouts=>read_layout( VALUE #( BASE ms_settings-variant variant = substring_after( val = ls_input-name
+                                                                                                                      sub = ':' ) ) ).
       IF ls_layout-variant IS INITIAL.
         CONTINUE.
       ENDIF.
@@ -1017,10 +1017,10 @@ CLASS cl_alv_layout_dialog IMPLEMENTATION.
         CONTINUE.
       ENDIF.
       IF iv_action = 'DELETE'.
-        cl_alv_variant=>delete_layout( VALUE #( BASE ms_settings-variant variant = ls_layout-variant ) ).
+        zcl_gg_alv_layouts=>delete_layout( VALUE #( BASE ms_settings-variant variant = ls_layout-variant ) ).
       ELSE.
         ls_layout-default = xsdbool( ls_layout-default = abap_false ).
-        cl_alv_variant=>save_layout( ls_layout ).
+        zcl_gg_alv_layouts=>save_layout( ls_layout ).
       ENDIF.
     ENDLOOP.
   ENDMETHOD.

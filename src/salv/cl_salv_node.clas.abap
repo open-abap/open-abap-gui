@@ -157,7 +157,7 @@ CLASS cl_salv_node IMPLEMENTATION.
       CATCH cx_salv_msg.
         RETURN.
     ENDTRY.
-    IF value->get_value( ) IS INITIAL.
+    IF value->mv_text IS INITIAL.
       value->set_value( mv_text ).
     ENDIF.
   ENDMETHOD.
@@ -173,8 +173,8 @@ CLASS cl_salv_node IMPLEMENTATION.
   METHOD get_text.
     value = mv_text.
     READ TABLE mt_items INTO DATA(ls_item) WITH KEY columnname = '&Hierarchy'.
-    IF sy-subrc = 0 AND ls_item-item->get_value( ) IS NOT INITIAL.
-      value = ls_item-item->get_value( ).
+    IF sy-subrc = 0 AND ls_item-item->mv_text IS NOT INITIAL.
+      value = ls_item-item->mv_text.
     ENDIF.
   ENDMETHOD.
 

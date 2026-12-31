@@ -26,8 +26,11 @@ CLASS cl_gui_easy_splitter_container DEFINITION PUBLIC INHERITING FROM cl_gui_co
         sash_position TYPE i.
 
     METHODS get_sash_position
-      RETURNING
-        VALUE(sash_position) TYPE i.
+      EXPORTING
+        sash_position TYPE i
+      EXCEPTIONS
+        cntl_error
+        cntl_system_error.
 
 
   PROTECTED SECTION.

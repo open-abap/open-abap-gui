@@ -171,6 +171,8 @@ CLASS lcl_model IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD read_form.
+    DATA lo_align TYPE REF TO cl_salv_form_layout_data_grid.
+
     DATA(lo_grid) = NEW cl_salv_form_layout_grid( ).
     DATA(lo_label) = lo_grid->create_label( row    = 1
                                             column = 1
@@ -180,11 +182,9 @@ CLASS lcl_model IMPLEMENTATION.
                           column    = 2
                           r_element = lo_text ).
     lo_label->set_label_for( lo_text ).
-    DATA(lo_align) = NEW cl_salv_form_layout_data_grid( ).
+    lo_align ?= lo_text->get_layout_data( ).
     lo_align->set_h_align( if_salv_form_c_h_align=>right ).
-    lo_text->set_layout_data( lo_align ).
-    DATA(lv_same) = xsdbool( lo_text->get_layout_data( ) = lo_align ).
-    gv_state = |{ lo_label->get_text( ) } names { lo_label->get_label_for( )->get_text( ) }, align { lo_align->get_h_align( ) }, { lv_same }|.
+    gv_state = |{ lo_label->get_text( ) } names { lo_label->get_label_for( )->get_text( ) }, align { lo_align->get_h_align( ) }|.
   ENDMETHOD.
 
   METHOD read_frames.
@@ -197,7 +197,6 @@ CLASS lcl_model IMPLEMENTATION.
         cl_salv_hierseq_table=>factory(
           EXPORTING
             t_binding_level1_level2 = VALUE #( ( master = 'NAME' slave = 'NAME' ) )
-            r_container             = NEW cl_gui_custom_container( container_name = 'CC_NONE' )
           IMPORTING
             r_hierseq               = lo_hierarchy
           CHANGING
@@ -221,17 +220,13 @@ CLASS lcl_model IMPLEMENTATION.
     lo_hierarchy->set_top_of_list_print( lo_form ).
     lo_hierarchy->set_end_of_list_print( lo_form ).
     lo_tree->set_top_of_list( lo_form ).
-    lo_tree->set_top_of_list_print( lo_form ).
-    lo_tree->set_end_of_list_print( lo_form ).
     lv_count = COND i( WHEN mo_alv->get_top_of_list( ) = lo_form THEN 1 )
       + COND i( WHEN mo_alv->get_top_of_list_print( ) = lo_form THEN 1 )
       + COND i( WHEN mo_alv->get_end_of_list_print( ) = lo_form THEN 1 )
       + COND i( WHEN lo_hierarchy->get_top_of_list( ) = lo_form THEN 1 )
       + COND i( WHEN lo_hierarchy->get_top_of_list_print( ) = lo_form THEN 1 )
       + COND i( WHEN lo_hierarchy->get_end_of_list_print( ) = lo_form THEN 1 )
-      + COND i( WHEN lo_tree->get_top_of_list( ) = lo_form THEN 1 )
-      + COND i( WHEN lo_tree->get_top_of_list_print( ) = lo_form THEN 1 )
-      + COND i( WHEN lo_tree->get_end_of_list_print( ) = lo_form THEN 1 ).
+      + COND i( WHEN lo_tree->get_top_of_list( ) = lo_form THEN 1 ).
     gv_state = |{ lv_count } headers and footers|.
   ENDMETHOD.
 

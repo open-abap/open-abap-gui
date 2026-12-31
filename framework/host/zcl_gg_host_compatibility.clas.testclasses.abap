@@ -164,10 +164,10 @@ CLASS ltcl_gg_compatibility_popup IMPLEMENTATION.
     cl_abap_unit_assert=>assert_equals(
       act = sy-subrc
       exp = 7 ).
-    cl_alv_variant=>save_layout( VALUE #( report  = 'ZCLASSIC'
-                                          variant = '/WIDE'
-                                          text    = 'All columns'
-                                          default = abap_true ) ).
+    zcl_gg_alv_layouts=>save_layout( VALUE #( report  = 'ZCLASSIC'
+                                              variant = '/WIDE'
+                                              text    = 'All columns'
+                                              default = abap_true ) ).
     lo_compatibility->alv_variant_f4(
       EXPORTING
         is_variant = VALUE #( report = 'ZCLASSIC' )
@@ -189,8 +189,8 @@ CLASS ltcl_gg_compatibility_popup IMPLEMENTATION.
     cl_abap_unit_assert=>assert_equals(
       act = sy-subrc
       exp = 1 ).
-    cl_alv_variant=>delete_layout( VALUE #( report  = 'ZCLASSIC'
-                                            variant = '/WIDE' ) ).
+    zcl_gg_alv_layouts=>delete_layout( VALUE #( report  = 'ZCLASSIC'
+                                                variant = '/WIDE' ) ).
     lt_commentary = VALUE #( ( typ = 'H' info = 'Stock' ) ( typ = 'S' key = 'Plant' info = '1000' ) ).
     lo_compatibility->alv_commentary_write( it_list_commentary = lt_commentary ).
     DATA(lt_written) = CAST zcl_gg_host_compatibility( lo_compatibility )->take_commentary( ).

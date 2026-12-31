@@ -78,12 +78,14 @@ CLASS lcl_model IMPLEMENTATION.
 
     mo_service->set_object(
       EXPORTING
+        is_lporb  = VALUE #( typeid = 'BUS2032' catid = 'BO' )
         is_object = VALUE #( objtype = 'BUS2032' )
       IMPORTING
         ep_status = lv_status ).
     gv_state = |Without a key: { CONV i( lv_status ) }|.
     mo_service->set_object(
       EXPORTING
+        is_lporb  = VALUE #( instid = '4711' typeid = 'BUS2032' catid = 'BO' )
         is_object = VALUE #( objtype = 'BUS2032' objkey = '4711' )
       IMPORTING
         ep_status = lv_status ).
@@ -91,7 +93,8 @@ CLASS lcl_model IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD lock.
-    mo_service->update_service( ip_icon   = CONV #( icon_locked )
+    mo_service->update_service( ip_event  = 1
+                                ip_icon   = CONV #( icon_locked )
                                 ip_status = cl_gos_service=>mp_status_inactive ).
     gv_state = mv_changed.
   ENDMETHOD.
@@ -111,7 +114,7 @@ CLASS lcl_model IMPLEMENTATION.
     DATA lv_command TYPE c LENGTH 20.
     DATA lv_handle TYPE cntl_handle.
 
-    DATA(lo_chart) = NEW cl_gui_barchart( ).
+    DATA(lo_chart) = NEW cl_gui_barchart( parent = NEW cl_gui_custom_container( container_name = 'CC_CHART' ) ).
     lo_chart->graphic_pbo( status_text = 'Plan' ).
     lo_chart->graphic_pai( IMPORTING graph_cmd = lv_command ).
     lo_chart->get_control_handle( IMPORTING control_handle = lv_handle ).

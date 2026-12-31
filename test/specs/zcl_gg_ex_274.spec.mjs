@@ -8,7 +8,7 @@ test("ZCL_GG_EX_274 — pictures and HTML of a document", async ({page, host}) =
   const logo = document(page).getByRole("img", {name: "Company logo"});
   await expect(logo).toBeVisible();
   await expect(logo).not.toHaveAttribute("src");
-  await expect(document(page).getByRole("img", {name: "Dot"})).toHaveJSProperty("naturalWidth", 1);
+  await expect(document(page).getByRole("img", {name: "Background"})).toHaveAttribute("width", "24");
   await submit(page, "Own HTML");
   await expect(document(page).getByRole("listitem")).toHaveText(["First", "Second"]);
   await expect(state(page)).toHaveText("HTML inserted");

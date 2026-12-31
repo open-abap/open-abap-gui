@@ -468,6 +468,7 @@ CLASS ltcl_test IMPLEMENTATION.
     DATA lo_salv TYPE REF TO cl_salv_table.
     DATA(lo_container) = NEW cl_gui_custom_container( container_name = 'REGISTRY' ).
     DATA(lo_calendar) = NEW cl_gui_calendar( parent     = lo_container
+                                             view_style = cnca_style_h_navigator
                                              focus_date = '20260828' ).
     lo_calendar->set_selection( date_begin = '20260828'
                                 date_end   = '20260829' ).

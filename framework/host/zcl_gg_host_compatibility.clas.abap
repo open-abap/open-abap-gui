@@ -133,7 +133,7 @@ CLASS zcl_gg_host_compatibility DEFINITION PUBLIC FINAL CREATE PUBLIC.
 
     CLASS-METHODS variant_of_layout
       IMPORTING
-        is_layout    TYPE cl_alv_variant=>ty_layout
+        is_layout    TYPE zcl_gg_alv_layouts=>ty_layout
         iv_not_found TYPE i
       CHANGING
         cs_variant   TYPE disvariant.
@@ -817,7 +817,7 @@ CLASS zcl_gg_host_compatibility IMPLEMENTATION.
   METHOD zif_gg_compatibility_v1~alv_variant_f4.
 * The page offers the layouts when the event is through; the program goes on as
 * if the user had left the list.
-    IF cl_alv_variant=>get_layouts( is_variant ) IS INITIAL.
+    IF zcl_gg_alv_layouts=>get_layouts( is_variant ) IS INITIAL.
       IF cv_exit IS SUPPLIED.
         CLEAR cv_exit.
       ENDIF.
@@ -834,14 +834,14 @@ CLASS zcl_gg_host_compatibility IMPLEMENTATION.
     IF cv_exit IS SUPPLIED.
       cv_exit = abap_true.
     ENDIF.
-    cl_alv_variant=>offer_layouts( is_variant = is_variant ).
+    zcl_gg_alv_layouts=>offer_layouts( is_variant = is_variant ).
     sy-subrc = 0.
   ENDMETHOD.
 
   METHOD zif_gg_compatibility_v1~alv_variant_default_get.
     variant_of_layout(
       EXPORTING
-        is_layout    = cl_alv_variant=>read_default_layout( cs_variant )
+        is_layout    = zcl_gg_alv_layouts=>read_default_layout( cs_variant )
         iv_not_found = iv_not_found
       CHANGING
         cs_variant   = cs_variant ).
@@ -850,7 +850,7 @@ CLASS zcl_gg_host_compatibility IMPLEMENTATION.
   METHOD zif_gg_compatibility_v1~alv_variant_existence.
     variant_of_layout(
       EXPORTING
-        is_layout    = cl_alv_variant=>read_layout( cs_variant )
+        is_layout    = zcl_gg_alv_layouts=>read_layout( cs_variant )
         iv_not_found = iv_not_found
       CHANGING
         cs_variant   = cs_variant ).

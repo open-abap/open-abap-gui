@@ -94,6 +94,7 @@ CLASS ltcl_salv_table_support IMPLEMENTATION.
 
 
   METHOD form_layout_features.
+    DATA lo_layout TYPE REF TO cl_salv_form_layout_data_grid.
     DATA lt_rows TYPE STANDARD TABLE OF i WITH DEFAULT KEY.
     DATA lo_salv TYPE REF TO cl_salv_table.
     cl_salv_table=>factory( IMPORTING r_salv_table = lo_salv CHANGING t_table = lt_rows ).
@@ -107,9 +108,8 @@ CLASS ltcl_salv_table_support IMPLEMENTATION.
                                           text   = '42' ).
     lo_form->set_column_label_for( label_column = 1
                                    text_column  = 2 ).
-    DATA(lo_layout) = NEW cl_salv_form_layout_data_grid( ).
-    lo_layout->set_h_align( 3 ).
-    lo_text->set_layout_data( lo_layout ).
+    lo_layout ?= lo_text->get_layout_data( ).
+    lo_layout->set_h_align( if_salv_form_c_h_align=>right ).
     lo_salv->set_top_of_list( lo_form ).
     DATA(lv_html) = lo_salv->get_html( ).
     cl_abap_unit_assert=>assert_true( xsdbool( lv_html CS 'rowspan="2"' ) ).
@@ -609,7 +609,7 @@ CLASS ltcl_salv_table_support IMPLEMENTATION.
     ls_pctl-pri_params-pdest = 'LP01'.
     ls_pctl-arc_params-archiv_id = 'A1'.
     lo_print->set_print_control( ls_pctl ).
-    lo_print->set_print_only( ).
+    lo_print->set_print_only( abap_true ).
     cl_abap_unit_assert=>assert_equals( act = lo_print->get_print_control( )
                                         exp = ls_pctl ).
     cl_abap_unit_assert=>assert_equals( act = lo_print->is_print_only( )

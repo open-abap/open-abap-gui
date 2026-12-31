@@ -28,7 +28,7 @@ CLASS cl_gos_service DEFINITION PUBLIC.
         ip_cmode             TYPE sgs_cmode OPTIONAL
         ip_default_attribute TYPE swc_value OPTIONAL
         ip_mode              TYPE sgs_rwmod DEFAULT mp_mode_write
-        is_lporb             TYPE sibflporb OPTIONAL
+        is_lporb             TYPE sibflporb
         is_object            TYPE borident OPTIONAL
       EXPORTING
         ep_icon              TYPE sgs_icon
@@ -49,7 +49,7 @@ CLASS cl_gos_service DEFINITION PUBLIC.
 
     METHODS update_service
       IMPORTING
-        ip_event  TYPE i OPTIONAL
+        ip_event  TYPE i
         ip_icon   TYPE sgs_icon OPTIONAL
         ip_status TYPE sgs_status OPTIONAL.
 

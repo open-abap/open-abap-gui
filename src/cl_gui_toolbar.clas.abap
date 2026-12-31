@@ -49,7 +49,7 @@ CLASS cl_gui_toolbar DEFINITION PUBLIC INHERITING FROM cl_gui_control GLOBAL FRI
     METHODS set_button_info
       IMPORTING
         fcode     TYPE ui_func
-        icon      TYPE any OPTIONAL
+        icon      TYPE iconname OPTIONAL
         text      TYPE char40 OPTIONAL
         quickinfo TYPE char30 OPTIONAL.
 

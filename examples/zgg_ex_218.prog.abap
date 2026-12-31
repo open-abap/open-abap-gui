@@ -159,10 +159,10 @@ CLASS lcl_tree IMPLEMENTATION.
       WHEN 'DELETE'.
         go_tree->delete_subtree(
           EXPORTING
-            i_node_key     = gv_north
+            i_node_key            = gv_north
           EXCEPTIONS
-            node_not_found = 1
-            OTHERS         = 2 ).
+            node_key_not_in_model = 1
+            OTHERS                = 2 ).
         IF sy-subrc = 0.
           gv_state = 'North deleted'.
         ELSE.

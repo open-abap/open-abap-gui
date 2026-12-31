@@ -107,7 +107,8 @@ CLASS lcl_model IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD sash.
-    gv_state = |The sash is at { mo_halves->get_sash_position( ) }|.
+    mo_halves->get_sash_position( IMPORTING sash_position = DATA(lv_position) ).
+    gv_state = |The sash is at { lv_position }|.
   ENDMETHOD.
 
   METHOD focus.
