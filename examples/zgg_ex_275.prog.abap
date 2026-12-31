@@ -3,6 +3,9 @@ REPORT zgg_ex_275.
 * A service of the generic object services tells its toolbox when its state
 * changes. The graphic controls of the older GUI report that they do not run.
 CLASS lcl_service DEFINITION INHERITING FROM cl_gos_service.
+  PUBLIC SECTION.
+    METHODS execute REDEFINITION.
+
   PROTECTED SECTION.
     METHODS check_status REDEFINITION.
 ENDCLASS.
@@ -59,6 +62,11 @@ MODULE user_command_0100 INPUT.
 ENDMODULE.
 
 CLASS lcl_service IMPLEMENTATION.
+  METHOD execute.
+* The program only shows the state of the service, it never runs it.
+    RETURN.
+  ENDMETHOD.
+
   METHOD check_status.
 * Only an object with a key has the service.
     ep_icon = icon_attachment.
