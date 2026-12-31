@@ -13,6 +13,11 @@ test("ZCL_GG_EX_108 — CALL SUBSCREEN shows one of two screens in the area", as
   await page.locator('[name="GV_PHONE"]').fill("555-1234");
   await submit(page, "Address");
   // The contact subscreen's field went through PAI and kept its value.
-  await expect(out(page, "GV_SUMMARY")).toHaveText("Ada Lovelace, London, 555-1234");
-  await expect(page.locator('[name="GV_CITY"]')).toHaveValue("London");
+  await expect(out(page, "GV_SUMMARY")).toHaveText("ADA LOVELACE, LONDON, 555-1234");
+  await expect(page.locator('[name="GV_CITY"]')).toHaveValue("LONDON");
+});
+
+test("ZCL_GG_EX_108 — the cursor starts in the first field ready for input", async ({page, host}) => {
+  await openExample(page, host, 108);
+  await expect(page.locator('[name="GV_NAME"]')).toBeFocused();
 });

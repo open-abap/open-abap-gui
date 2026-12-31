@@ -309,12 +309,50 @@ CLASS zcl_gg_host_renderer DEFINITION PUBLIC FINAL CREATE PUBLIC.
       RETURNING
         VALUE(rv_html) TYPE string.
 
+* The standard page heading, or its two lines as MODIFY LINE left them.
+    CLASS-METHODS list_heading
+      IMPORTING
+        is_line        TYPE zcl_gg_host_list=>ty_render_line
+        iv_title       TYPE string
+      RETURNING
+        VALUE(rv_html) TYPE string.
+
+* Without SET CURSOR the cursor starts in the first field ready for input; in a
+* table control that is the first line shown.
+    CLASS-METHODS first_input
+      IMPORTING
+        is_control       TYPE zcl_gg_host_dynpro_builder=>ty_control_record
+        is_state         TYPE zif_gg_dynpro_types_v1=>ty_state
+        it_controls      TYPE zcl_gg_host_dynpro_builder=>ty_controls
+        it_values        TYPE zif_gg_dynpro_types_v1=>ty_values
+        it_states        TYPE zif_gg_dynpro_types_v1=>ty_states
+      RETURNING
+        VALUE(rs_cursor) TYPE zif_gg_session_types_v1=>ty_dialog_cursor.
+
+* A cell without a state of its own is open in the lines the table has.
+    CLASS-METHODS table_cell_state
+      IMPORTING
+        is_column       TYPE zcl_gg_host_dynpro_builder=>ty_control_record
+        iv_row          TYPE i
+        iv_lines        TYPE i
+        it_states       TYPE zif_gg_dynpro_types_v1=>ty_states
+      RETURNING
+        VALUE(rs_state) TYPE zif_gg_dynpro_types_v1=>ty_state.
+
+* The field of a message has the cursor already, see field_message_attrs.
+    CLASS-METHODS has_field_message
+      IMPORTING
+        it_messages     TYPE zcl_gg_host_session=>ty_messages
+      RETURNING
+        VALUE(rv_found) TYPE abap_bool.
+
     CLASS-METHODS render_dynpro_controls
       IMPORTING
         is_screen        TYPE zif_gg_dynpro_types_v1=>ty_screen
         iv_header_height TYPE i
         iv_active_tab    TYPE string
         is_cursor        TYPE zif_gg_session_types_v1=>ty_dialog_cursor
+        iv_place_cursor  TYPE abap_bool DEFAULT abap_false
         is_context       TYPE zif_gg_host_html_v1=>ty_renderer_context
         it_controls      TYPE zcl_gg_host_dynpro_builder=>ty_controls
         it_values        TYPE zif_gg_dynpro_types_v1=>ty_values
@@ -507,6 +545,7 @@ CLASS zcl_gg_host_renderer DEFINITION PUBLIC FINAL CREATE PUBLIC.
     CLASS-METHODS dynpro_frame
       IMPORTING
         is_screen         TYPE zif_gg_dynpro_types_v1=>ty_screen
+        iv_modal          TYPE abap_bool
         is_modal_position TYPE zif_gg_session_types_v1=>ty_modal_position
         iv_render_height  TYPE i
         iv_controls_html  TYPE string
@@ -516,6 +555,15 @@ CLASS zcl_gg_host_renderer DEFINITION PUBLIC FINAL CREATE PUBLIC.
         ev_page_class     TYPE string.
 * The width the controls of a screen take, to the right edge of the rightmost
 * one. No margin is added: a screen whose controls fit shows no scroll bar.
+* The frame and title of the window a screen called with STARTING AT, or a
+* modal dialog box, opens in; the caller closes it after the screen.
+    CLASS-METHODS dynpro_window
+      IMPORTING
+        iv_title          TYPE string
+        is_modal_position TYPE zif_gg_session_types_v1=>ty_modal_position
+      RETURNING
+        VALUE(rv_html)    TYPE string.
+
     CLASS-METHODS dynpro_content_width
       IMPORTING
         is_screen       TYPE zif_gg_dynpro_types_v1=>ty_screen
@@ -633,6 +681,18 @@ CLASS zcl_gg_host_renderer IMPLEMENTATION.
         ( name = 'page_id'    value = iv_page_id ) ) ).
   ENDMETHOD.
 
+  METHOD list_heading.
+    IF is_line-heading_lines IS NOT INITIAL.
+      LOOP AT is_line-heading_lines INTO DATA(ls_heading).
+        rv_html = rv_html && |<div class="gg-list-heading-line { zcl_gg_host_html=>css_class( ls_heading-format ) }">{ zcl_gg_host_html=>escape_text( ls_heading-text ) }</div>|.
+      ENDLOOP.
+    ELSEIF is_line-heading = abap_true.
+      rv_html = |<h2 class="gg-list-page-header" aria-label="List page { is_line-page }"><span class="gg-list-page-title">|
+                && |{ zcl_gg_host_html=>escape_text( COND string( WHEN is_line-title IS INITIAL THEN iv_title ELSE is_line-title ) ) }</span>|
+                && |<span class="gg-list-page-number" aria-label="Page { is_line-page }">{ is_line-page }</span></h2>|.
+    ENDIF.
+  ENDMETHOD.
+
   METHOD render_list.
     DATA lv_body TYPE string.
     DATA lv_page TYPE i.
@@ -658,12 +718,8 @@ CLASS zcl_gg_host_renderer IMPLEMENTATION.
         ENDIF.
         lv_page = ls_line-page.
         lv_body = lv_body && |<section class="gg-list-page" data-page="{ ls_line-page }">|.
-        IF ls_line-heading = abap_true.
-          lv_body = lv_body
-                    && |<h2 class="gg-list-page-header" aria-label="List page { ls_line-page }"><span class="gg-list-page-title">|
-                    && |{ zcl_gg_host_html=>escape_text( COND string( WHEN ls_line-title IS INITIAL THEN iv_title ELSE ls_line-title ) ) }</span>|
-                    && |<span class="gg-list-page-number" aria-label="Page { ls_line-page }">{ ls_line-page }</span></h2>|.
-        ENDIF.
+        lv_body = lv_body && list_heading( is_line  = ls_line
+                                           iv_title = iv_title ).
         lv_body = lv_body && |<div>|.
       ENDIF.
 
@@ -1405,17 +1461,10 @@ CLASS zcl_gg_host_renderer IMPLEMENTATION.
         IF sy-subrc = 0.
           lv_cell_value = ls_value-value.
         ENDIF.
-        READ TABLE it_states INTO ls_state
-          WITH KEY container = is_control-name
-                   name = COND #( WHEN ls_column-state_name IS INITIAL
-                                  THEN ls_column-name
-                                  ELSE ls_column-state_name )
-                   row = lv_row.
-        IF sy-subrc <> 0.
-          ls_state-enabled = abap_true.
-          ls_state-visible = abap_true.
-          ls_state-input = xsdbool( ls_column-input = abap_true AND lv_row <= lv_lines ).
-        ENDIF.
+        ls_state = table_cell_state( is_column = ls_column
+                                     iv_row    = lv_row
+                                     iv_lines  = lv_lines
+                                     it_states = it_states ).
         lv_cell_name = |gg-cell-{ is_control-name }-{ ls_column-name }-{ lv_row }|.
         lv_state_class = zcl_gg_host_html=>state_class(
           iv_disabled = xsdbool( ls_state-enabled = abap_false
@@ -1504,7 +1553,6 @@ CLASS zcl_gg_host_renderer IMPLEMENTATION.
     DATA lv_top TYPE i.
     DATA lv_help_html TYPE string.
     DATA lv_tab_index TYPE i.
-    DATA lv_button_icon TYPE string.
     DATA lv_state_class TYPE string.
     DATA lv_type_attrs TYPE string.
     DATA lv_external_attrs TYPE string.
@@ -1531,7 +1579,11 @@ CLASS zcl_gg_host_renderer IMPLEMENTATION.
       lv_title = iv_title.
     ENDIF.
 
-    lv_height = is_screen-height.
+    DATA(lv_modal) = xsdbool( is_screen-modal = abap_true OR is_modal_position IS NOT INITIAL ).
+* ENDING AT sets the size of the window; without it the screen does.
+    lv_height = COND #( WHEN is_modal_position-end_row > 0
+                        THEN ( is_modal_position-end_row - is_modal_position-start_row + 1 ) * 26
+                        ELSE is_screen-height ).
     IF lv_height <= 0.
       lv_height = 240.
     ENDIF.
@@ -1548,6 +1600,7 @@ CLASS zcl_gg_host_renderer IMPLEMENTATION.
     dynpro_frame(
       EXPORTING
         is_screen         = is_screen
+        iv_modal          = lv_modal
         is_modal_position = is_modal_position
         iv_render_height  = lv_render_height
         iv_controls_html  = iv_controls_html
@@ -1560,8 +1613,11 @@ CLASS zcl_gg_host_renderer IMPLEMENTATION.
       lv_body = lv_body && |<section class="gg-instruction-region" aria-label="Instructions"><aside class="gg-message gg-info" role="status">{ zcl_gg_host_html=>escape_text( iv_help_text ) }</aside></section>|.
     ENDIF.
     lv_body = lv_body
-              && |<section class="gg-work-area" aria-label="Dynpro work area"><section class="gg-dynpro" aria-label="Dynpro { zcl_gg_host_html=>escape_text( lv_title ) }" |
-              && |data-screen="{ is_screen-number }" data-modal="{ COND string( WHEN is_screen-modal = abap_true THEN `true` ELSE `false` ) }" |
+              && |<section class="gg-work-area" aria-label="Dynpro work area">|
+              && |{ COND string( WHEN lv_modal = abap_true THEN dynpro_window( iv_title          = lv_title
+                                                                               is_modal_position = is_modal_position ) ) }|
+              && |<section class="gg-dynpro" aria-label="Dynpro { zcl_gg_host_html=>escape_text( lv_title ) }" |
+              && |data-screen="{ is_screen-number }" data-modal="{ COND string( WHEN lv_modal = abap_true THEN `true` ELSE `false` ) }" |
               && |data-cursor-field="{ zcl_gg_host_html=>escape_attribute( CONV string( is_cursor-field ) ) }" data-cursor-row="{ is_cursor-row }" style="{ lv_modal_style }">|.
     IF it_help_values IS NOT INITIAL.
       lv_body = lv_body && render_value_help(
@@ -1621,6 +1677,9 @@ CLASS zcl_gg_host_renderer IMPLEMENTATION.
       iv_header_height = lv_header_height
       iv_active_tab    = lv_active_tab
       is_cursor        = is_cursor
+      iv_place_cursor  = xsdbool( is_popup-kind IS INITIAL AND iv_dialogs_html IS INITIAL
+                                  AND NOT line_exists( it_messages[ dialog = abap_true ] )
+                                  AND has_field_message( it_messages ) = abap_false )
       is_context       = is_context
       it_controls      = it_controls
       it_values        = it_values
@@ -1652,7 +1711,7 @@ CLASS zcl_gg_host_renderer IMPLEMENTATION.
                 && 'menu.style.top=event.clientY+"px";var first=menu.querySelector("button:not(:disabled)");if(first){first.focus();}});document.addEventListener("click",function(event){if(!menu.contains(event.target)){'
                 && 'close();}});document.addEventListener("keydown",function(event){if(event.key==="Escape"&&!menu.hidden){event.preventDefault();close();}});}());</script>'.
     ENDIF.
-    lv_body = lv_body && |</form></section></section></section>|.
+    lv_body = lv_body && |</form></section>{ COND string( WHEN lv_modal = abap_true THEN `</div>` ) }</section></section>|.
     rv_html = zcl_gg_host_html=>document(
       iv_session_id = iv_session_id
       iv_page_id    = iv_page_id
@@ -1696,6 +1755,61 @@ CLASS zcl_gg_host_renderer IMPLEMENTATION.
     ENDLOOP.
   ENDMETHOD.
 
+  METHOD table_cell_state.
+    READ TABLE it_states INTO rs_state
+      WITH KEY container = is_column-parent
+               name = COND #( WHEN is_column-state_name IS INITIAL
+                              THEN is_column-name
+                              ELSE is_column-state_name )
+               row = iv_row.
+    IF sy-subrc <> 0.
+      rs_state-enabled = abap_true.
+      rs_state-visible = abap_true.
+      rs_state-input = xsdbool( is_column-input = abap_true AND iv_row <= iv_lines ).
+    ENDIF.
+  ENDMETHOD.
+
+  METHOD first_input.
+    IF is_state-visible = abap_false OR is_state-no_display = abap_true OR is_state-enabled = abap_false.
+      RETURN.
+    ENDIF.
+    CASE is_control-kind.
+      WHEN 'INPUT' OR 'CHECKBOX' OR 'RADIOBUTTON' OR 'LISTBOX'.
+        IF is_control-enabled = abap_true AND ( is_control-kind <> 'INPUT'
+            OR is_control-input = abap_true AND is_state-input = abap_true ).
+          rs_cursor-field = is_control-name.
+        ENDIF.
+      WHEN 'TABLE_CONTROL'.
+        DATA(lv_row) = nmax( val1 = 1
+                             val2 = table_view_value( it_values = it_values
+                                                      iv_table  = is_control-name
+                                                      iv_field  = 'TOP_LINE' ) ).
+        LOOP AT it_controls INTO DATA(ls_column)
+            WHERE screen = is_control-screen AND kind = 'TABLE_COLUMN'
+              AND parent = is_control-name AND input = abap_true.
+          DATA(ls_cell) = table_cell_state( is_column = ls_column
+                                            iv_row    = lv_row
+                                            iv_lines  = table_view_value( it_values = it_values
+                                                                          iv_table  = is_control-name
+                                                                          iv_field  = 'LINES' )
+                                            it_states = it_states ).
+          IF ls_cell-visible = abap_true AND ls_cell-no_display = abap_false
+              AND ls_cell-enabled = abap_true AND ls_cell-input = abap_true.
+            rs_cursor = VALUE #( field = ls_column-name
+                                 row   = lv_row ).
+            RETURN.
+          ENDIF.
+        ENDLOOP.
+    ENDCASE.
+  ENDMETHOD.
+
+  METHOD has_field_message.
+    LOOP AT it_messages TRANSPORTING NO FIELDS WHERE field IS NOT INITIAL.
+      rv_found = abap_true.
+      RETURN.
+    ENDLOOP.
+  ENDMETHOD.
+
   METHOD render_dynpro_controls.
     DATA lv_top TYPE i.
     DATA lv_left TYPE i.
@@ -1712,6 +1826,8 @@ CLASS zcl_gg_host_renderer IMPLEMENTATION.
     DATA lv_state_class TYPE string.
     DATA lv_label_column TYPE i.
     DATA lv_design_width TYPE i.
+
+    DATA(ls_cursor) = is_cursor.
 
     lv_design_width = dynpro_design_width(
       is_screen   = is_screen
@@ -1788,8 +1904,15 @@ CLASS zcl_gg_host_renderer IMPLEMENTATION.
         iv_readonly = xsdbool( ls_control-kind = 'INPUT'
                                 AND ( ls_control-input = abap_false
                                       OR ls_state-input = abap_false ) ) ).
+      IF ls_cursor IS INITIAL AND iv_place_cursor = abap_true.
+        ls_cursor = first_input( is_control  = ls_control
+                                 is_state    = ls_state
+                                 it_controls = it_controls
+                                 it_values   = it_values
+                                 it_states   = it_states ).
+      ENDIF.
       lv_state_class = zcl_gg_host_html=>state_class(
-        iv_focused  = xsdbool( is_cursor-field = ls_control-name )
+        iv_focused  = xsdbool( ls_cursor-field = ls_control-name )
         iv_disabled = xsdbool( ls_control-enabled = abap_false
                                OR ls_state-enabled = abap_false )
         iv_required = xsdbool( ls_control-required = abap_true
@@ -1798,7 +1921,7 @@ CLASS zcl_gg_host_renderer IMPLEMENTATION.
                                  OR ls_control-kind = 'TABLE_COLUMN' )
                                AND ( ls_control-input = abap_false
                                      OR ls_state-input = abap_false ) ) ).
-      IF is_cursor-field = ls_control-name.
+      IF ls_cursor-field = ls_control-name.
         lv_attrs = lv_attrs && ` autofocus`.
       ENDIF.
       IF ls_control-kind = 'INPUT' AND ls_control-text IS INITIAL.
@@ -1823,7 +1946,7 @@ CLASS zcl_gg_host_renderer IMPLEMENTATION.
         iv_attrs         = lv_attrs
         iv_state_class   = lv_state_class
         iv_active_tab    = iv_active_tab
-        is_cursor        = is_cursor
+        is_cursor        = ls_cursor
         it_controls      = it_controls
         it_values        = it_values
         it_states        = it_states
@@ -1840,7 +1963,6 @@ CLASS zcl_gg_host_renderer IMPLEMENTATION.
     DATA lv_output_class TYPE string.
     DATA lv_output_icon TYPE string.
     DATA lv_output_text TYPE string.
-    DATA lv_button_icon TYPE string.
     DATA lv_tab_index TYPE i.
     DATA lv_tab_text TYPE string.
     DATA lv_tab_selected TYPE abap_bool.
@@ -1905,22 +2027,8 @@ CLASS zcl_gg_host_renderer IMPLEMENTATION.
                                THEN ``
                                ELSE |<span class="gg-dynpro-control { iv_state_class }" style="{ iv_style }">{ zcl_gg_host_html=>escape_text( is_control-text ) }</span>| ).
       WHEN 'PUSHBUTTON'.
-        CASE is_control-ucomm.
-          WHEN 'DISPLAY'.
-            lv_button_icon = zcl_gg_host_icons=>icon( iv_name = 'device-desktop' ).
-          WHEN 'LOGS'.
-            lv_button_icon = zcl_gg_host_icons=>icon( iv_name = 'search' ).
-          WHEN 'ACTION_LOG'.
-            lv_button_icon = zcl_gg_host_icons=>icon( iv_name = 'edit' ).
-          WHEN 'APPLY'.
-            lv_button_icon = zcl_gg_host_icons=>icon( iv_name = 'circle-check' ).
-          WHEN 'RESET'.
-            lv_button_icon = zcl_gg_host_icons=>icon( iv_name = 'refresh' ).
-          WHEN 'BACK'.
-            lv_button_icon = zcl_gg_host_icons=>icon( iv_name = 'arrow-left' ).
-        ENDCASE.
         rv_html = |<button class="gg-dynpro-control { iv_state_class }" style="{ iv_style }" type="submit" name="gg_ucomm" value="{ zcl_gg_host_html=>escape_attribute( CONV string( is_control-ucomm ) ) }|
-                  && |"{ COND string( WHEN is_control-ucomm = 'EXECUTE' THEN ` data-key="F8" aria-keyshortcuts="F8"` ELSE `` ) }{ iv_attrs }>{ lv_button_icon }<span>{ zcl_gg_host_html=>escape_text( is_control-text ) }|
+                  && |"{ COND string( WHEN is_control-ucomm = 'EXECUTE' THEN ` data-key="F8" aria-keyshortcuts="F8"` ELSE `` ) }{ iv_attrs }><span>{ zcl_gg_host_html=>escape_text( is_control-text ) }|
                   && |</span></button>|.
       WHEN 'CHECKBOX'.
         rv_html = |<label class="gg-dynpro-control { iv_state_class }" style="{ iv_style }"><input type="hidden" name="gg-unchecked-{ zcl_gg_host_html=>escape_attribute( CONV string( is_control-name ) ) }" value="">|
@@ -2088,7 +2196,8 @@ CLASS zcl_gg_host_renderer IMPLEMENTATION.
 * of the window. A control without a minimum size never shrinks below its
 * design size.
 * Resizable controls stacked on the same axis share the extra space, and a
-* control below or to the right of one moves by the growth of those before it.
+* control below one moves by the growth of those before it. To the right only
+* the controls next to one move: a row above or below keeps its place.
 * The height is that of the controls, down to the lowest one, not the lines
 * the screen was painted with: the window's height below the last control
 * goes to the controls that resize vertically, not to empty painted lines.
@@ -2100,13 +2209,14 @@ CLASS zcl_gg_host_renderer IMPLEMENTATION.
       `return {el:el,css:el.style.cssText,top:px(el.style.top),left:px(el.style.left),` &&
       `width:px(el.getAttribute("data-design-width"))||px(el.style.width)||el.offsetWidth,height:px(el.style.height)||el.offsetHeight};});` &&
       `boxes.forEach(function(b){designWidth=Math.max(designWidth,b.left+b.width+5);designHeight=Math.max(designHeight,b.top+b.height+8);});` &&
-      `var axis=function(flag,start,size,cross,crossSize,min,extra){var shift=boxes.map(function(){return 0;}),grow=shift.slice(),below=[],resizers=[];` &&
+      `var axis=function(flag,start,size,cross,crossSize,min,extra,beside){var shift=boxes.map(function(){return 0;}),grow=shift.slice(),below=[],resizers=[];` &&
       `boxes.forEach(function(b,i){if(b.el.hasAttribute(flag)){resizers.push(i);}});` &&
       `resizers.forEach(function(i){var r=boxes[i];var share=resizers.filter(function(j){var o=boxes[j];` &&
       `return o[cross]<r[cross]+r[crossSize]&&r[cross]<o[cross]+o[crossSize];}).length;` &&
       `var least=px(r.el.getAttribute(min))||r[size];grow[i]=Math.max(least,Math.round(r[size]+extra/share))-r[size];});` &&
       `boxes.map(function(b,i){return i;}).sort(function(a,b){return boxes[a][start]-boxes[b][start];}).forEach(function(i){` &&
-      `resizers.forEach(function(j){var r=boxes[j];if(j!==i&&boxes[i][start]>=r[start]+r[size]){var moved=shift[j]+grow[j];` &&
+      `resizers.forEach(function(j){var r=boxes[j];if(j!==i&&boxes[i][start]>=r[start]+r[size]&&` &&
+      `(!beside||boxes[i][cross]<r[cross]+r[crossSize]&&r[cross]<boxes[i][cross]+boxes[i][crossSize])){var moved=shift[j]+grow[j];` &&
       `shift[i]=below[i]?Math.max(shift[i],moved):moved;below[i]=true;}});});` &&
       `return {shift:shift,grow:grow};};` &&
       `var place=function(y,x){var bottom=0;boxes.forEach(function(b,i){var s=b.el.style;s.top=b.top+y.shift[i]+"px";s.left=b.left+x.shift[i]+"px";` &&
@@ -2120,8 +2230,8 @@ CLASS zcl_gg_host_renderer IMPLEMENTATION.
       `return bottom+px(getComputedStyle(main).paddingBottom);};` &&
       `var layout=function(){reset();if(!dynpro.clientWidth||!main.clientHeight){return;}var docked=dynpro.closest(".gg-page--docked");` &&
       `var extraY=docked?form.clientHeight-designHeight:main.clientHeight-used(),extraX=(docked?form:dynpro).clientWidth-designWidth;` &&
-      `var y=axis("data-resize-vertical","top","height","left","width","data-min-height",extraY);y.extra=extraY;` &&
-      `var x=axis("data-resize-horizontal","left","width","top","height","data-min-width",extraX);place(y,x);};` &&
+      `var y=axis("data-resize-vertical","top","height","left","width","data-min-height",extraY,false);y.extra=extraY;` &&
+      `var x=axis("data-resize-horizontal","left","width","top","height","data-min-width",extraX,true);place(y,x);};` &&
       `if(window.ResizeObserver){new ResizeObserver(function(){layout();}).observe(main);}else{window.addEventListener("resize",layout);}` &&
       `if(document.readyState==="loading"){document.addEventListener("DOMContentLoaded",layout);}else{layout();}}());</script>`.
   ENDMETHOD.
@@ -2130,16 +2240,17 @@ CLASS zcl_gg_host_renderer IMPLEMENTATION.
     DATA lv_width TYPE i.
 
     CLEAR: ev_style, ev_page_class.
-    IF is_screen-modal = abap_true.
-      ev_style = |min-height:{ iv_render_height }px;width:{ is_screen-width }px;|.
-      IF is_modal_position-start_column > 0.
-        ev_style = ev_style && |margin-left:{ is_modal_position-start_column * 10 }px;|.
-      ENDIF.
-      IF is_modal_position-start_row > 0.
-        ev_style = ev_style && |margin-top:{ is_modal_position-start_row * 26 }px;|.
-      ENDIF.
-      IF is_screen-width <= 0.
-        ev_style = ev_style && |width:640px;|.
+    IF iv_modal = abap_true.
+      lv_width = COND #(
+        WHEN is_modal_position-end_column > 0
+        THEN ( is_modal_position-end_column - is_modal_position-start_column + 1 ) * 10
+        WHEN is_screen-width > 0 THEN is_screen-width
+        ELSE 640 ).
+* ENDING AT sets the size of the window; what does not fit is scrolled to.
+      IF is_modal_position-end_row > 0.
+        ev_style = |height:{ ( is_modal_position-end_row - is_modal_position-start_row + 1 ) * 26 }px;min-height:0;overflow:auto;width:{ lv_width }px;|.
+      ELSE.
+        ev_style = |min-height:{ iv_render_height }px;width:{ lv_width }px;|.
       ENDIF.
     ELSEIF iv_controls_html CS `gg-controls-screen`.
 * A control on the default screen takes the space the window leaves, not the
@@ -2158,6 +2269,12 @@ CLASS zcl_gg_host_renderer IMPLEMENTATION.
         ev_style = ev_style && |--gg-dynpro-width:{ lv_width }px;|.
       ENDIF.
     ENDIF.
+  ENDMETHOD.
+
+  METHOD dynpro_window.
+    rv_html = |<div class="gg-dynpro-window" role="dialog" aria-label="{ zcl_gg_host_html=>escape_attribute( iv_title ) }" |
+              && |style="margin-left:{ is_modal_position-start_column * 10 }px;margin-top:{ is_modal_position-start_row * 26 }px;">|
+              && |<header class="gg-dialog-title"><span>{ zcl_gg_host_html=>escape_text( iv_title ) }</span></header>|.
   ENDMETHOD.
 
   METHOD dynpro_content_width.

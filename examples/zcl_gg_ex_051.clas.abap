@@ -109,7 +109,7 @@ CLASS zcl_gg_ex_051 IMPLEMENTATION.
     io_session->get_list( )->set_title( 'CALL SELECTION-SCREEN' ).
     mv_p_b = it_values[ name = 'P_B' ]-value.
     io_session->get_dialog( )->call_selection_screen(
-      is_call         = VALUE #( screen = '0500' modal = VALUE #( start_row = 10 start_column = 5 ) )
+      is_call         = VALUE #( screen = '0500' modal = VALUE #( start_row = 5 start_column = 10 ) )
       is_continuation = VALUE #( id = 'AFTER_0500' ) ).
   ENDMETHOD.
 

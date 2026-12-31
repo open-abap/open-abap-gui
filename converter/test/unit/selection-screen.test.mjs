@@ -242,3 +242,17 @@ test("passes an escaped select-option to Open SQL as its table", async () => {
   assert.match(result.classSource, /WHERE arbgb IN @mv_s_arbgb\./);
   assert.doesNotMatch(result.classSource, /s_arbgb_header/);
 });
+
+test("puts pushbuttons without a slash on the line of the button before them", async () => {
+  const result = await convertProgram({
+    source: [
+      "REPORT zbuttons.",
+      "SELECTION-SCREEN PUSHBUTTON 1(10) TEXT-001 USER-COMMAND one.",
+      "SELECTION-SCREEN PUSHBUTTON 15(10) TEXT-002 USER-COMMAND two.",
+      "SELECTION-SCREEN PUSHBUTTON /30(10) TEXT-003 USER-COMMAND three.",
+    ].join("\n"),
+    filename: "zbuttons.prog.abap",
+  });
+  const calls = [...result.classSource.matchAll(/io_builder->(begin_line|end_line|add_pushbutton)\b/g)].map((match) => match[1]);
+  assert.deepEqual(calls, ["begin_line", "add_pushbutton", "add_pushbutton", "end_line", "add_pushbutton"]);
+});

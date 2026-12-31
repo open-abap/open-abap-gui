@@ -261,6 +261,7 @@ CLASS zcl_gg_host_dynpro_builder IMPLEMENTATION.
                     column_width = is_table_column-width
                     required     = is_table_column-required
                     checkbox     = is_table_column-checkbox
+                    uppercase    = is_table_column-uppercase
                     input        = is_table_column-input
                     enabled      = abap_true
                     visible      = abap_true ) TO mt_controls.

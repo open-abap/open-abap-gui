@@ -142,7 +142,10 @@ CLASS zcl_gg_ex_116 IMPLEMENTATION.
   METHOD zif_gg_screen_provider_v1~build_screens.
     io_builder->begin_screen( VALUE #( number = '0100' next_screen = '0100' ok_code = 'GV_OK_CODE' width = 800 height = 644 ) ).
     io_builder->add_text( VALUE #( control = VALUE #( name = 'LBL_CARRID' position = VALUE #( row = 10 column = 5 width = 100 height = 26 ) ) text = 'Airline' ) ).
-    io_builder->add_input_field( VALUE #( control = VALUE #( name = 'GV_CARRID' position = VALUE #( row = 10 column = 115 width = 30 height = 26 ) ) data_type = VALUE #( typ = 'C' length = 3 ) value_help = abap_true ) ).
+    io_builder->add_input_field( VALUE #( control    = VALUE #( name = 'GV_CARRID' position = VALUE #( row = 10 column = 115 width = 30 height = 26 ) )
+                                          data_type  = VALUE #( typ = 'C' length = 3 )
+                                          uppercase  = abap_true
+                                          value_help = abap_true ) ).
     io_builder->end_screen( ).
     io_builder->begin_screen( VALUE #( number = '0200' next_screen = '0200' ok_code = 'GV_OK_CODE' width = 800 height = 644 ) ).
     io_builder->begin_table_control( VALUE #( control        = VALUE #( name = 'TC_FLIGHTS' position = VALUE #( row = 10 column = 5 width = 600 height = 156 ) )
@@ -167,7 +170,8 @@ CLASS zcl_gg_ex_116 IMPLEMENTATION.
                                            width         = 200
                                            input         = abap_true
                                            required      = abap_false
-                                           checkbox      = abap_false ) ).
+                                           checkbox      = abap_false
+                                           uppercase     = abap_true ) ).
     io_builder->add_table_column( VALUE #( table_control = 'TC_FLIGHTS'
                                            name          = 'CITYTO'
                                            state_name    = 'GS_FLIGHT-CITYTO'
@@ -176,7 +180,8 @@ CLASS zcl_gg_ex_116 IMPLEMENTATION.
                                            width         = 200
                                            input         = abap_true
                                            required      = abap_false
-                                           checkbox      = abap_false ) ).
+                                           checkbox      = abap_false
+                                           uppercase     = abap_true ) ).
     io_builder->end_table_control( ).
     io_builder->end_screen( ).
   ENDMETHOD.

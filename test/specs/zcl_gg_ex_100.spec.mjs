@@ -8,6 +8,6 @@ test("ZCL_GG_EX_100 — PBO fills the screen, PAI brings the input back", async 
   await page.locator('[name="GV_INPUT"]').fill("browser input");
   await page.locator(".wb-toolbar").getByRole("button", {name: "Apply"}).click();
   await page.waitForLoadState("load");
-  await expect(out(page, "GV_OUTPUT")).toHaveText("accepted: browser input");
+  await expect(out(page, "GV_OUTPUT")).toHaveText("accepted: BROWSER INPUT");
   await expect(out(page, "GV_UPPER")).toHaveText("BROWSER INPUT");
 });

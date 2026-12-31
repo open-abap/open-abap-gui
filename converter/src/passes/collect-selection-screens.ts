@@ -105,14 +105,16 @@ function defaultScreen(result: SelectionScreen[]): SelectionScreen {
 }
 
 // The position and length of COMMENT, ULINE and PUSHBUTTON: [/]pos(len).
-function placement(ast: StatementAst, keyword: string): { position?: number; length?: number; end: number } {
+function placement(ast: StatementAst, keyword: string): { position?: number; length?: number; newLine: boolean; end: number } {
   const children = ast.node.getChildren();
   let index = children.findIndex((child) => child instanceof Nodes.TokenNode && child.getFirstToken().getUpperStr() === keyword) + 1;
   let position: number | undefined;
+  let newLine = false;
   const first = children[index];
   if (first instanceof Nodes.TokenNodeRegex) {
     const digits = /^\/?(\d+)$/.exec(first.getFirstToken().getStr())?.[1];
     position = digits ? Number(digits) : undefined;
+    newLine = first.getFirstToken().getStr().startsWith("/");
     index++;
   }
   let length: number | undefined;
@@ -120,7 +122,7 @@ function placement(ast: StatementAst, keyword: string): { position?: number; len
     length = Number(ast.source(children[index + 1]));
     index += 3;
   }
-  return { position, length, end: index };
+  return { position, length, newLine, end: index };
 }
 
 // The text a COMMENT, PUSHBUTTON or TAB shows: TEXT-nnn or a field.
@@ -165,8 +167,8 @@ function layoutItem(raw: string, span: Span, tabbedBlocks: Set<string>): Selecti
   if (words.startsWith("PUSHBUTTON")) {
     const ucomm = ast.operand("USER-COMMAND")?.toUpperCase();
     if (!ucomm) return undefined;
-    const { position, length } = placement(ast, "PUSHBUTTON");
-    return { kind: "layout", layout: "pushbutton", name: `PB_${ucomm}`, text: upper(textOperand(ast)), position, length, ucomm, span };
+    const { position, length, newLine } = placement(ast, "PUSHBUTTON");
+    return { kind: "layout", layout: "pushbutton", name: `PB_${ucomm}`, text: upper(textOperand(ast)), position, length, newLine, ucomm, span };
   }
   if (words.startsWith("FUNCTION KEY")) {
     const number = Number(ast.operand("FUNCTION KEY"));

@@ -1826,7 +1826,8 @@ function lowerSingleStatement(statement: Statement, context: LoweringContext): s
     if (!ast || !screen) return undefined;
     const fields = [`screen = '${screen.padStart(4, "0")}'`];
     const modal = ast.operandsAfter("STARTING AT", ast.node).map((node) => digitsOf(ast.source(node)));
-    if (modal[0] && modal[1]) fields.push(`modal = VALUE #( start_row = ${modal[0]} start_column = ${modal[1]} )`);
+    // The column comes first: STARTING AT col lin.
+    if (modal[0] && modal[1]) fields.push(`modal = VALUE #( start_row = ${modal[1]} start_column = ${modal[0]} )`);
     const id = continuationId(statement, context);
     if (!id) return undefined;
     return continuationCall("io_session->get_dialog( )->call_selection_screen", "is_call", `VALUE #( ${fields.join(" ")} )`, id);
@@ -1837,7 +1838,7 @@ function lowerSingleStatement(statement: Statement, context: LoweringContext): s
     const fields = [`screen = '${screen.padStart(4, "0")}'`];
     const start = ast.operandsAfter("STARTING AT", ast.node).map((node) => digitsOf(ast.source(node)));
     const end = ast.operandsAfter("ENDING AT", ast.node).map((node) => digitsOf(ast.source(node)));
-    if (start[0] && start[1]) fields.push(`modal = VALUE #( start_row = ${start[0]} start_column = ${start[1]}${end[0] && end[1] ? ` end_row = ${end[0]} end_column = ${end[1]}` : ""} )`);
+    if (start[0] && start[1]) fields.push(`modal = VALUE #( start_row = ${start[1]} start_column = ${start[0]}${end[0] && end[1] ? ` end_row = ${end[1]} end_column = ${end[0]}` : ""} )`);
     const id = continuationId(statement, context);
     if (!id) return undefined;
     return continuationCall("io_session->get_dialog( )->call_screen", "is_call", `VALUE #( ${fields.join(" ")} )`, id);
@@ -2041,7 +2042,10 @@ function lowerSingleStatement(statement: Statement, context: LoweringContext): s
     const number = /^MODIFY LINE _/.test(ast?.words() ?? "") ? operand("LINE") : undefined;
     const level = operand("INDEX");
     const index = number ? valueExpression(number, context) : "io_session->get_list( )->get_context( )-selected_line";
-    const lines = [`DATA(${line}) = io_session->get_list( )->read_line( ${level ? `iv_level = ${valueExpression(level, context)} ` : ""}iv_index = ${index} ).`];
+    // The line is overwritten with sy-lisel, or LINE VALUE FROM, before the
+    // additions change it.
+    const whole = /\bLINE\s+VALUE\s+FROM\s+(\S+?)[\s.]*$/i.exec(raw)?.[1] ?? /\bLINE\s+VALUE\s+FROM\s+(\S+)/i.exec(raw)?.[1];
+    const lines = [`DATA(${line}) = io_session->get_list( )->read_line( ${level ? `iv_level = ${valueExpression(level, context)} ` : ""}iv_index = ${index} iv_change = abap_true${whole ? ` iv_text = CONV string( ${valueExpression(whole, context)} )` : ""} ).`];
     // The additions after LINE FORMAT, each word in upper case.
     const children = ast?.node.getChildren() ?? [];
     const formatStart = children.findIndex((child, at) => ast!.source(child).toUpperCase() === "LINE" && ast!.source(children[at + 1] ?? child).toUpperCase() === "FORMAT");
@@ -2076,9 +2080,12 @@ function lowerSingleStatement(statement: Statement, context: LoweringContext): s
       });
       if (changes.length) lines.push(`IF line_exists( ${line}-values[ name = '${name}' ] ).`, ...changes, "ENDIF.");
     }
-    const whole = /\bLINE\s+VALUE\s+FROM\s+(\S+?)[\s.]*$/i.exec(raw)?.[1] ?? /\bLINE\s+VALUE\s+FROM\s+(\S+)/i.exec(raw)?.[1];
-    if (whole) lines.push(`${line}-text = ${valueExpression(whole, context)}.`);
     lines.push(`io_session->get_list( )->modify_line( ${line} ).`);
+    // The line gives back what HIDE stored for it.
+    for (const name of context.hiddenGlobals ?? []) {
+      lines.push(`IF line_exists( ${line}-fields[ name = '${name}' ] ).`,
+        `${replaceOutsideStrings(name.toLowerCase(), context.replacements)} = ${line}-fields[ name = '${name}' ]-value.`, "ENDIF.");
+    }
     return lines.join("\n");
   }
   if (statement.kind === "Perform") {

@@ -137,7 +137,9 @@ CLASS zcl_gg_ex_154 IMPLEMENTATION.
     io_builder->add_text( VALUE #( control = VALUE #( name = 'LBL_FIRST_LINE' position = VALUE #( row = 114 column = 5 width = 110 height = 26 ) ) text = 'First line' ) ).
     io_builder->add_output_field( VALUE #( control = VALUE #( name = 'GV_FIRST_LINE' position = VALUE #( row = 114 column = 125 width = 600 height = 26 ) ) data_type = VALUE #( typ = 'C' length = 60 ) ) ).
     io_builder->add_text( VALUE #( control = VALUE #( name = 'LBL_DOCUMENT' position = VALUE #( row = 166 column = 5 width = 110 height = 26 ) ) text = 'Document' ) ).
-    io_builder->add_input_field( VALUE #( control = VALUE #( name = 'GV_DOCUMENT' position = VALUE #( row = 166 column = 125 width = 600 height = 26 ) ) data_type = VALUE #( typ = 'C' length = 132 ) ) ).
+    io_builder->add_input_field( VALUE #( control   = VALUE #( name = 'GV_DOCUMENT' position = VALUE #( row = 166 column = 125 width = 600 height = 26 ) )
+                                          data_type = VALUE #( typ = 'C' length = 132 )
+                                          uppercase = abap_true ) ).
     io_builder->end_screen( ).
   ENDMETHOD.
 

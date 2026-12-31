@@ -369,9 +369,13 @@ CLASS zcl_gg_ex_280 IMPLEMENTATION.
       WHEN 'AFTER_0100'.
         IF gv_code = 'RELEASE'.
           io_session->message( VALUE #( type = zif_gg_session_types_v1=>message_type_success text = |Order { gv_vbeln } released| ) ).
-          DATA(ls_modify_line_1) = io_session->get_list( )->read_line( iv_index = io_session->get_list( )->get_context( )-selected_line ).
+          DATA(ls_modify_line_1) = io_session->get_list( )->read_line( iv_index  = io_session->get_list( )->get_context( )-selected_line
+                                                                       iv_change = abap_true ).
           ls_modify_line_1-format-color = zif_gg_list_proc_types_v1=>color_positive.
           io_session->get_list( )->modify_line( ls_modify_line_1 ).
+          IF line_exists( ls_modify_line_1-fields[ name = 'GV_VBELN' ] ).
+            gv_vbeln = ls_modify_line_1-fields[ name = 'GV_VBELN' ]-value.
+          ENDIF.
         ELSE.
           lo_writer->write_field( VALUE #( text = |Order { gv_vbeln } was only shown| placement = VALUE #( new_line = abap_true ) ) ).
         ENDIF.

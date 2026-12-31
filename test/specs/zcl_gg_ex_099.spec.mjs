@@ -21,6 +21,11 @@ test("ZCL_GG_EX_099 — PAI reads every control back", async ({page, host}) => {
   await page.getByLabel("Beta", {exact: true}).check();
   await page.locator('[name="GV_LIST"]').selectOption("B");
   await submit(page, "Apply");
-  await expect(out(page, "GV_OUTPUT")).toHaveText("typed, unchecked, Beta, B");
+  await expect(out(page, "GV_OUTPUT")).toHaveText("TYPED, unchecked, Beta, B");
   await expect(page.getByLabel("Beta", {exact: true})).toBeChecked();
+});
+
+test("ZCL_GG_EX_099 — the cursor starts in the first field ready for input", async ({page, host}) => {
+  await openExample(page, host, 99);
+  await expect(page.locator('[name="GV_INPUT"]')).toBeFocused();
 });

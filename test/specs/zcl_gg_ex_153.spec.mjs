@@ -36,3 +36,10 @@ test("ZCL_GG_EX_153 — dropping a flight on the grid raises on_drag, then ondro
   await expect(bookings(page).locator("tbody tr")).toHaveCount(2);
   await expect(bookings(page).locator("tbody tr").nth(1)).toContainText("400");
 });
+
+test("ZCL_GG_EX_153 — an easy splitter puts its panes on top of each other by default", async ({page, host}) => {
+  await openExample(page, host, 153);
+  const tree = await page.locator('[data-control-kind="SIMPLE_TREE"]').boundingBox();
+  const grid = await page.locator('[data-control-kind="ALV_GRID"]').boundingBox();
+  expect(grid.y).toBeGreaterThanOrEqual(tree.y + tree.height);
+});

@@ -13,7 +13,7 @@ test("ZCL_GG_EX_113 — Save runs PAI with the field filled", async ({page, host
   await page.locator('[name="GV_CUSTOMER"]').fill("Ada");
   await page.locator(".wb-commandbar").getByRole("button", {name: "Save"}).click();
   await page.waitForLoadState("load");
-  await expect(out(page, "GV_STATE")).toHaveText("Booked for Ada");
+  await expect(out(page, "GV_STATE")).toHaveText("Booked for ADA");
   await submit(page, "Back");
   await expectWorkbench(page);
 });

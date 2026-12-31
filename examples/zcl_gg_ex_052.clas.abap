@@ -95,7 +95,7 @@ CLASS zcl_gg_ex_052 IMPLEMENTATION.
   METHOD zif_gg_report_v1~start_of_selection.
     io_session->get_list( )->set_title( 'CALL SCREEN' ).
     io_session->get_dialog( )->call_screen(
-      is_call         = VALUE #( screen = '0100' modal = VALUE #( start_row = 5 start_column = 5 end_row = 60 end_column = 15 ) )
+      is_call         = VALUE #( screen = '0100' modal = VALUE #( start_row = 5 start_column = 5 end_row = 15 end_column = 60 ) )
       is_continuation = VALUE #( id = 'AFTER_0100' ) ).
   ENDMETHOD.
 

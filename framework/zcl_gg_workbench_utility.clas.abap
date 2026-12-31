@@ -60,6 +60,26 @@ CLASS zcl_gg_workbench_utility DEFINITION PUBLIC FINAL CREATE PUBLIC.
     CONSTANTS status_message_id TYPE string VALUE 'wb-status-message'.
 * The id of the dialog with the technical information of the status bar message.
     CONSTANTS message_details_id TYPE string VALUE 'wb-message-details'.
+* The dialogs of the messages stand between these marks at the end of a page.
+    CONSTANTS c_dialogs_begin TYPE string VALUE '<!--gg-message-dialogs-->'.
+    CONSTANTS c_dialogs_end TYPE string VALUE '<!--/gg-message-dialogs-->'.
+
+* A page that does not show its messages in dialogs again.
+    CLASS-METHODS without_message_dialogs
+      IMPORTING
+        iv_html        TYPE string
+      RETURNING
+        VALUE(rv_html) TYPE string.
+
+* The page the user acted on, with what was entered, below the dialogs of the
+* messages the step sent. Confirming the last one asks for the next page.
+    CLASS-METHODS hold_page
+      IMPORTING
+        iv_html        TYPE string
+        is_request     TYPE zif_gg_host_html_v1=>ty_request
+        it_messages    TYPE zif_gg_host_html_v1=>ty_messages
+      RETURNING
+        VALUE(rv_html) TYPE string.
 
   PRIVATE SECTION.
     CONSTANTS c_statusbar_open TYPE string VALUE '<footer class="wb-statusbar">'.
@@ -122,9 +142,12 @@ CLASS zcl_gg_workbench_utility DEFINITION PUBLIC FINAL CREATE PUBLIC.
       RETURNING
         VALUE(rv_attrs) TYPE string.
 
+* iv_continue is put next to the dialogs: the form the last one submits when
+* it is confirmed, see hold_page.
     CLASS-METHODS render_message_dialogs
       IMPORTING
         it_messages    TYPE zif_gg_host_html_v1=>ty_messages
+        iv_continue    TYPE string OPTIONAL
       RETURNING
         VALUE(rv_html) TYPE string.
 
@@ -319,6 +342,9 @@ CLASS zcl_gg_workbench_utility IMPLEMENTATION.
       && 'cursor:pointer}' &&
       '.wb-dialog-close:hover,.wb-dialog-close:focus{border-color:#86a9cc;background:#d9e8f7;color:#123b64;outline:0}' &&
       '.wb-dialog-close .wb-icon{width:17px;height:17px}' &&
+      '.wb-dialog-text{display:flex;align-items:center;gap:10px;margin:0;padding:16px 14px;overflow-wrap:anywhere}.wb-dialog-text .wb-icon{flex:0 0 auto;width:20px;height:20px}' &&
+      '.wb-dialog-actions{display:flex;justify-content:flex-end;padding:10px 14px;background:#eef5fb;border-top:1px solid #b4c8db}' &&
+      '.wb-dialog-actions button{min-width:72px;height:26px;padding:2px 12px;border:1px solid #a68e37;border-radius:2px;background:linear-gradient(#fffbd2,#ffe98f);color:#2b2a13;font:inherit;cursor:pointer}' &&
       '.wb-dialog dl{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:6px 16px;margin:0;padding:12px 14px 14px}' &&
       '.wb-dialog dt{color:#315a7f}' &&
       '.wb-dialog dd{margin:0;min-height:1.2em;font-family:Consolas,"Courier New",monospace;overflow-wrap:anywhere}' &&
@@ -1578,21 +1604,64 @@ CLASS zcl_gg_workbench_utility IMPLEMENTATION.
       ENDIF.
       lv_type = COND #( WHEN ls_message-display_like IS INITIAL THEN ls_message-type ELSE ls_message-display_like ).
       lv_icon = message_icon( lv_type ).
-      rv_html = rv_html && |<div class="gg-popup-modal" role="alertdialog" aria-modal="true" aria-label="{ lv_title }" data-info-message{
+      rv_html = rv_html && |<div class="wb-dialog" role="alertdialog" aria-modal="true" aria-label="{ lv_title }" data-info-message{
                              COND string( WHEN rv_html IS INITIAL THEN `` ELSE ` style="display:none"` ) }>|
-                        && |<div class="gg-popup-panel gg-value-help-panel"><h2>{ lv_title }</h2><p>{ zcl_gg_host_icons=>icon( lv_icon ) } |
-                        && |{ zcl_gg_host_html=>escape_text( ls_message-text ) }</p><button type="button" data-info-close>{ lv_button }</button></div></div>|.
+                        && |<div class="wb-dialog-panel"><header class="wb-dialog-header"><h2>{ lv_title }</h2></header><p class="wb-dialog-text">{ zcl_gg_host_icons=>icon( lv_icon ) }|
+                        && |<span>{ zcl_gg_host_html=>escape_text( ls_message-text ) }</span></p><footer class="wb-dialog-actions"><button type="button" data-info-close>{ lv_button }</button></footer></div></div>|.
     ENDLOOP.
     IF rv_html IS INITIAL.
       RETURN.
     ENDIF.
-    rv_html = rv_html
+    rv_html = c_dialogs_begin && rv_html && iv_continue
               && '<script>(function(){var previous=document.activeElement;var top=function(){return document.querySelector("[data-info-message]");};'
               && 'var show=function(){var d=top();if(d){d.style.display="";d.querySelector("button").focus();}else if(previous){previous.focus();}};'
-              && 'var close=function(){top().remove();show();};document.querySelectorAll("[data-info-close]").forEach(function(b){b.addEventListener("click",close);});'
+              && 'var go=document.getElementById("gg-message-form");var close=function(){var d=top();if(go&&document.querySelectorAll("[data-info-message]").length===1){'
+              && 'd.querySelector("button").disabled=true;go.requestSubmit();return;}d.remove();show();};document.querySelectorAll("[data-info-close]").forEach(function(b){b.addEventListener("click",close);});'
               && 'show();window.addEventListener("keydown",function(e){var d=top();if(!d){return;}'
               && 'if(e.key==="Enter"||e.key==="Escape"){e.preventDefault();e.stopImmediatePropagation();close();}'
-              && 'else if(e.key==="Tab"){e.preventDefault();e.stopImmediatePropagation();d.querySelector("button").focus();}},true);}());</script>'.
+              && 'else if(e.key==="Tab"){e.preventDefault();e.stopImmediatePropagation();d.querySelector("button").focus();}},true);}());</script>'
+              && c_dialogs_end.
+  ENDMETHOD.
+
+  METHOD without_message_dialogs.
+    rv_html = iv_html.
+    FIND FIRST OCCURRENCE OF c_dialogs_begin IN iv_html MATCH OFFSET DATA(lv_from).
+    IF sy-subrc <> 0.
+      RETURN.
+    ENDIF.
+    FIND FIRST OCCURRENCE OF c_dialogs_end IN iv_html MATCH OFFSET DATA(lv_to).
+    IF sy-subrc <> 0 OR lv_to < lv_from.
+      RETURN.
+    ENDIF.
+    rv_html = substring( val = iv_html
+                         len = lv_from )
+              && substring( val = iv_html
+                            off = lv_to + strlen( c_dialogs_end ) ).
+  ENDMETHOD.
+
+  METHOD hold_page.
+    DATA lv_form TYPE string.
+
+    lv_form = |<form id="gg-message-form" method="post" action="{ zcl_gg_host_html=>url( `/dispatch` ) }" hidden>|
+              && |<input type="hidden" name="session_id" value="{ zcl_gg_host_html=>escape_attribute( is_request-session_id ) }">|
+              && |<input type="hidden" name="page_id" value="{ zcl_gg_host_html=>escape_attribute( is_request-page_id ) }">|
+              && |<input type="hidden" name="action" value="{ zif_gg_host_html_v1=>action_message }">|.
+* The page is the one from before the step, so it gets what the user entered.
+    LOOP AT is_request-dynpro_values INTO DATA(ls_value).
+      DATA(lv_name) = COND string(
+        WHEN ls_value-container IS INITIAL THEN ls_value-name
+        ELSE |gg-cell-{ ls_value-container }-{ ls_value-name }-{ ls_value-row }| ).
+      lv_form = lv_form && |<span data-gg-entered="{ zcl_gg_host_html=>escape_attribute( lv_name ) }" data-gg-value="{ zcl_gg_host_html=>escape_attribute( ls_value-value ) }"></span>|.
+    ENDLOOP.
+    lv_form = lv_form && '</form><script>(function(){document.querySelectorAll("[data-gg-entered]").forEach(function(e){'
+              && 'var n=e.getAttribute("data-gg-entered"),v=e.getAttribute("data-gg-value");'
+              && 'document.querySelectorAll("input,select").forEach(function(f){if((f.getAttribute("data-abap-name")||f.name)!==n||f.type==="hidden"||f.hasAttribute("data-abap-type")){return;}'
+              && 'if(f.type==="checkbox"||f.type==="radio"){f.checked=v==="X";}else{f.value=v;}});});'
+              && 'var s=document.querySelector(".wb-status-feedback");if(s){s.textContent="";}}());</script>'.
+    rv_html = without_message_dialogs( iv_html ).
+    REPLACE FIRST OCCURRENCE OF '</body></html>' IN rv_html
+      WITH render_message_dialogs( it_messages = it_messages
+                                   iv_continue = lv_form ) && '</body></html>'.
   ENDMETHOD.
 
   METHOD textedit_script.

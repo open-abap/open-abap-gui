@@ -125,7 +125,7 @@ CLASS zcl_gg_ex_108 IMPLEMENTATION.
   METHOD zif_gg_screen_provider_v1~build_screens.
     io_builder->begin_screen( VALUE #( number = '0100' next_screen = '0100' ok_code = 'GV_OK_CODE' width = 800 height = 644 ) ).
     io_builder->add_text( VALUE #( control = VALUE #( name = 'LBL_NAME' position = VALUE #( row = 10 column = 5 width = 100 height = 26 ) ) text = 'Customer' ) ).
-    io_builder->add_input_field( VALUE #( control = VALUE #( name = 'GV_NAME' position = VALUE #( row = 10 column = 115 width = 300 height = 26 ) ) data_type = VALUE #( typ = 'C' length = 30 ) ) ).
+    io_builder->add_input_field( VALUE #( control = VALUE #( name = 'GV_NAME' position = VALUE #( row = 10 column = 115 width = 300 height = 26 ) ) data_type = VALUE #( typ = 'C' length = 30 ) uppercase = abap_true ) ).
     io_builder->add_pushbutton( VALUE #( control = VALUE #( name = 'BTN_ADDRESS' position = VALUE #( row = 36 column = 5 width = 120 height = 26 ) ) text = 'Address' ucomm = 'ADDRESS' ) ).
     io_builder->add_pushbutton( VALUE #( control = VALUE #( name = 'BTN_CONTACT' position = VALUE #( row = 36 column = 135 width = 120 height = 26 ) ) text = 'Contact' ucomm = 'CONTACT' ) ).
     io_builder->add_subscreen_area( VALUE #( control = VALUE #( name = 'SUB_DETAIL' position = VALUE #( row = 88 column = 5 width = 600 height = 130 ) ) screen_field = 'GV_DYNNR' ) ).
@@ -134,13 +134,15 @@ CLASS zcl_gg_ex_108 IMPLEMENTATION.
     io_builder->end_screen( ).
     io_builder->begin_screen( VALUE #( number = '0110' next_screen = '0110' width = 600 height = 150 ) ).
     io_builder->add_text( VALUE #( control = VALUE #( name = 'LBL_STREET' position = VALUE #( row = 10 column = 5 width = 100 height = 26 ) ) text = 'Street' ) ).
-    io_builder->add_input_field( VALUE #( control = VALUE #( name = 'GV_STREET' position = VALUE #( row = 10 column = 115 width = 300 height = 26 ) ) data_type = VALUE #( typ = 'C' length = 30 ) ) ).
+    io_builder->add_input_field( VALUE #( control   = VALUE #( name = 'GV_STREET' position = VALUE #( row = 10 column = 115 width = 300 height = 26 ) )
+                                          data_type = VALUE #( typ = 'C' length = 30 )
+                                          uppercase = abap_true ) ).
     io_builder->add_text( VALUE #( control = VALUE #( name = 'LBL_CITY' position = VALUE #( row = 36 column = 5 width = 100 height = 26 ) ) text = 'City' ) ).
-    io_builder->add_input_field( VALUE #( control = VALUE #( name = 'GV_CITY' position = VALUE #( row = 36 column = 115 width = 200 height = 26 ) ) data_type = VALUE #( typ = 'C' length = 20 ) ) ).
+    io_builder->add_input_field( VALUE #( control = VALUE #( name = 'GV_CITY' position = VALUE #( row = 36 column = 115 width = 200 height = 26 ) ) data_type = VALUE #( typ = 'C' length = 20 ) uppercase = abap_true ) ).
     io_builder->end_screen( ).
     io_builder->begin_screen( VALUE #( number = '0120' next_screen = '0120' width = 600 height = 150 ) ).
     io_builder->add_text( VALUE #( control = VALUE #( name = 'LBL_PHONE' position = VALUE #( row = 10 column = 5 width = 100 height = 26 ) ) text = 'Phone' ) ).
-    io_builder->add_input_field( VALUE #( control = VALUE #( name = 'GV_PHONE' position = VALUE #( row = 10 column = 115 width = 200 height = 26 ) ) data_type = VALUE #( typ = 'C' length = 20 ) ) ).
+    io_builder->add_input_field( VALUE #( control = VALUE #( name = 'GV_PHONE' position = VALUE #( row = 10 column = 115 width = 200 height = 26 ) ) data_type = VALUE #( typ = 'C' length = 20 ) uppercase = abap_true ) ).
     io_builder->end_screen( ).
   ENDMETHOD.
 
