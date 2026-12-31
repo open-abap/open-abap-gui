@@ -26,7 +26,7 @@ CLASS cl_gos_service DEFINITION PUBLIC.
       IMPORTING
         io_model             TYPE REF TO cl_gos_toolbox_model OPTIONAL
         ip_cmode             TYPE sgs_cmode OPTIONAL
-        ip_default_attribute TYPE swc_value OPTIONAL
+        ip_default_attribute TYPE swc_value
         ip_mode              TYPE sgs_rwmod DEFAULT mp_mode_write
         is_lporb             TYPE sibflporb
         is_object            TYPE borident OPTIONAL
@@ -50,8 +50,8 @@ CLASS cl_gos_service DEFINITION PUBLIC.
     METHODS update_service
       IMPORTING
         ip_event  TYPE i
-        ip_icon   TYPE sgs_icon OPTIONAL
-        ip_status TYPE sgs_status OPTIONAL.
+        ip_icon   TYPE sgs_icon
+        ip_status TYPE sgs_status.
 
     METHODS on_service_succeeded
       FOR EVENT service_succeeded OF cl_gos_service

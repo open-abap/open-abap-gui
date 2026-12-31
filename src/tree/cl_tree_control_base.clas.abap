@@ -472,7 +472,7 @@ CLASS cl_tree_control_base DEFINITION PUBLIC INHERITING FROM cl_gui_control GLOB
              kind     TYPE string,
              node_key TYPE string,
              name     TYPE string,
-             items    TYPE zcl_gg_context_menu_state=>ty_items,
+             items    TYPE ty_menu_items,
            END OF ty_menu.
 
 * The nodes in the order they are shown: each node is followed by its subtree.

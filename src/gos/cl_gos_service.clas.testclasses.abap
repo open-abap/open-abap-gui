@@ -92,10 +92,12 @@ CLASS ltcl_gos_service IMPLEMENTATION.
   METHOD default_status_active.
     DATA lv_status TYPE sgs_status.
     DATA(lo_service) = NEW cl_gos_service( ).
-    lo_service->set_object( EXPORTING is_lporb  = VALUE #( instid = '0000004711'
-                                                           typeid = 'BUS2032'
-                                                           catid  = 'BO' )
-                            IMPORTING ep_status = lv_status ).
+    lo_service->set_object(
+      EXPORTING
+        ip_default_attribute = VALUE #( )
+        is_lporb             = VALUE #( instid = '0000004711' typeid = 'BUS2032' catid = 'BO' )
+      IMPORTING
+        ep_status            = lv_status ).
     cl_abap_unit_assert=>assert_equals( act = lv_status
                                         exp = cl_gos_service=>mp_status_active ).
   ENDMETHOD.
@@ -105,10 +107,13 @@ CLASS ltcl_gos_service IMPLEMENTATION.
     DATA lv_icon TYPE sgs_icon.
     DATA(lo_service) = NEW ltcl_custom_service( ).
 
-    lo_service->set_object( EXPORTING is_lporb  = VALUE #( typeid = 'VBAK'
-                                                           instid = '1' )
-                            IMPORTING ep_icon   = lv_icon
-                                      ep_status = lv_status ).
+    lo_service->set_object(
+      EXPORTING
+        ip_default_attribute = VALUE #( )
+        is_lporb             = VALUE #( typeid = 'VBAK' instid = '1' )
+      IMPORTING
+        ep_icon              = lv_icon
+        ep_status            = lv_status ).
     cl_abap_unit_assert=>assert_equals( act = lv_status
                                         exp = cl_gos_service=>mp_status_invisible ).
     cl_abap_unit_assert=>assert_equals( act = lv_icon
@@ -123,6 +128,7 @@ CLASS ltcl_gos_service IMPLEMENTATION.
     DATA(lo_service) = NEW cl_gos_service( ).
     SET HANDLER on_service_changed FOR lo_service.
     lo_service->update_service( ip_event  = 1
+                                ip_icon   = '@0J@'
                                 ip_status = cl_gos_service=>mp_status_inactive ).
     cl_abap_unit_assert=>assert_equals( act = mv_changed
                                         exp = 1 ).
@@ -134,10 +140,12 @@ CLASS ltcl_gos_service IMPLEMENTATION.
     DATA lv_status TYPE sgs_status.
     DATA(lo_service) = NEW ltcl_lporb_service( ).
 
-    lo_service->set_object( EXPORTING is_lporb  = VALUE #( instid = '0000004711'
-                                                           typeid = 'BUS2032'
-                                                           catid  = 'BO' )
-                            IMPORTING ep_status = lv_status ).
+    lo_service->set_object(
+      EXPORTING
+        ip_default_attribute = VALUE #( )
+        is_lporb             = VALUE #( instid = '0000004711' typeid = 'BUS2032' catid = 'BO' )
+      IMPORTING
+        ep_status            = lv_status ).
     cl_abap_unit_assert=>assert_equals( act = lo_service->mv_typeid
                                         exp = 'BUS2032' ).
     cl_abap_unit_assert=>assert_equals( act = lo_service->mv_instid
@@ -154,10 +162,12 @@ CLASS ltcl_gos_service IMPLEMENTATION.
     DATA lv_status TYPE sgs_status.
     DATA(lo_service) = NEW ltcl_multiple_service( ).
 
-    lo_service->set_object( EXPORTING is_lporb  = VALUE #( instid = '0000004711'
-                                                           typeid = 'BUS2032'
-                                                           catid  = 'BO' )
-                            IMPORTING ep_status = lv_status ).
+    lo_service->set_object(
+      EXPORTING
+        ip_default_attribute = VALUE #( )
+        is_lporb             = VALUE #( instid = '0000004711' typeid = 'BUS2032' catid = 'BO' )
+      IMPORTING
+        ep_status            = lv_status ).
     cl_abap_unit_assert=>assert_equals( act = lv_status
                                         exp = cl_gos_service=>mp_status_active ).
     cl_abap_unit_assert=>assert_true( lo_service->if_gos_service_multiple~gp_active ).

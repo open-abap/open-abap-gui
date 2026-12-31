@@ -29,6 +29,9 @@ CLASS cl_alv_variant DEFINITION PUBLIC.
         et_filter   TYPE lvc_t_filt
         et_sort     TYPE lvc_t_sort.
 
+* The empty section stays: abapGit keeps the old private section of an
+* installed class when the new source has none.
+  PRIVATE SECTION.
 ENDCLASS.
 
 CLASS cl_alv_variant IMPLEMENTATION.

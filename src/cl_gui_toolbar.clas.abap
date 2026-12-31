@@ -130,7 +130,7 @@ CLASS cl_gui_toolbar DEFINITION PUBLIC INHERITING FROM cl_gui_control GLOBAL FRI
     DATA mt_hidden TYPE HASHED TABLE OF ui_func WITH UNIQUE KEY table_line.
     TYPES: BEGIN OF ty_menu,
              fcode TYPE ui_func,
-             items TYPE zcl_gg_context_menu_state=>ty_items,
+             items TYPE ty_menu_items,
            END OF ty_menu.
     DATA mt_menus TYPE HASHED TABLE OF ty_menu WITH UNIQUE KEY fcode.
 * The menu the program opened with track_context_menu. It belongs to the

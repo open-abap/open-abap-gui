@@ -42,7 +42,7 @@ CLASS cl_simple_tree_model DEFINITION PUBLIC INHERITING FROM cl_tree_model.
         expanded_image    TYPE tv_image OPTIONAL
         drag_drop_id      TYPE i OPTIONAL
         user_object       TYPE REF TO object OPTIONAL
-        text              TYPE clike OPTIONAL
+        text              TYPE clike
       EXCEPTIONS
         node_key_exists
         node_key_empty

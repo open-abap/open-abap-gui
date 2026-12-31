@@ -139,7 +139,7 @@ CLASS cl_alv_tree_base DEFINITION PUBLIC INHERITING FROM cl_gui_control
     TYPES: BEGIN OF ty_menu,
              node_key  TYPE string,
              fieldname TYPE lvc_fname,
-             items     TYPE zcl_gg_context_menu_state=>ty_items,
+             items     TYPE ty_menu_items,
            END OF ty_menu.
     DATA ms_menu TYPE ty_menu.
     DATA ms_open_menu TYPE ty_menu.

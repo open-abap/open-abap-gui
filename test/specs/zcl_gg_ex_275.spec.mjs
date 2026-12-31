@@ -6,7 +6,7 @@ const cases = [
   ["Service in browser", "The service does not run in a browser"],
   ["Bar chart", "The chart has no command"],
   ["Graphic proxy", "The proxy returned 004"],
-  ["Drag object", "Drags LINE, takes FILE, state -1"],
+  ["Drag object", "LINE drags: X, FILE drops: X, state -1"],
 ];
 
 test("ZCL_GG_EX_275 — services and controls answer the program", async ({page, host}) => {

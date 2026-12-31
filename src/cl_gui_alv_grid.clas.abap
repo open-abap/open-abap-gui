@@ -753,7 +753,7 @@ CLASS cl_gui_alv_grid DEFINITION PUBLIC INHERITING FROM cl_gui_alv_grid_base GLO
         iv_text      TYPE string
         iv_key       TYPE string OPTIONAL
       CHANGING
-        ct_functions TYPE zcl_gg_gui_runtime=>ty_screen_functions.
+        ct_functions TYPE ty_screen_functions.
     METHODS is_popup
       RETURNING
         VALUE(result) TYPE abap_bool.
@@ -1122,7 +1122,7 @@ CLASS cl_gui_alv_grid DEFINITION PUBLIC INHERITING FROM cl_gui_alv_grid_base GLO
 * The columns the user moved, and those with a new width.
     METHODS receive_columns
       IMPORTING
-        it_values     TYPE zcl_gg_gui_runtime=>ty_fields
+        it_values     TYPE ty_frontend_values
       RETURNING
         VALUE(result) TYPE abap_bool.
 
@@ -1249,7 +1249,7 @@ CLASS cl_gui_alv_grid DEFINITION PUBLIC INHERITING FROM cl_gui_alv_grid_base GLO
     METHODS sort_by
       IMPORTING
         it_sort TYPE lvc_t_sort.
-    DATA mt_layout_input TYPE zcl_gg_gui_runtime=>ty_fields.
+    DATA mt_layout_input TYPE ty_frontend_values.
 
     METHODS layout_dialog
       RETURNING
@@ -3989,13 +3989,14 @@ CLASS cl_gui_alv_grid IMPLEMENTATION.
 * added. The functions of the ALV run in the grid, the ones the list does not
 * have are left out, and the rest goes to the program.
     DATA lv_function TYPE ui_func.
+    DATA lr_status TYPE REF TO zif_gg_session_types_v1=>ty_gui_status.
 
     IF has_own_status( ) = abap_false.
       RETURN.
     ENDIF.
-    result = own_status( ).
+    DATA(ls_status) = own_status( ).
     CLEAR mt_status_fcodes.
-    DATA(lt_active) = result-active_ucomm.
+    DATA(lt_active) = ls_status-active_ucomm.
     LOOP AT lt_active INTO DATA(lv_ucomm).
       IF lv_ucomm = c_leave_back OR lv_ucomm = c_leave_exit OR lv_ucomm = c_leave_cancel.
         CONTINUE.
@@ -4007,21 +4008,23 @@ CLASS cl_gui_alv_grid IMPLEMENTATION.
       ELSEIF lv_function IS INITIAL
           OR line_exists( mt_toolbar_excluding[ table_line = mc_fc_excl_all ] )
           OR is_function_offered( lv_function ) = abap_false.
-        DELETE result-active_ucomm WHERE table_line = lv_ucomm.
-        INSERT lv_ucomm INTO TABLE result-excluded_ucomm.
+        DELETE ls_status-active_ucomm WHERE table_line = lv_ucomm.
+        INSERT lv_ucomm INTO TABLE ls_status-excluded_ucomm.
         CONTINUE.
       ENDIF.
       IF is_function_disabled( lv_function ) = abap_true.
-        DELETE result-active_ucomm WHERE table_line = lv_ucomm.
+        DELETE ls_status-active_ucomm WHERE table_line = lv_ucomm.
         CONTINUE.
       ENDIF.
       APPEND VALUE #( ucomm = lv_ucomm
-                      event = |{ control_id }\|FUNCTION\|{ lv_function }| ) TO result-controls ASSIGNING FIELD-SYMBOL(<control>).
+                      event = |{ control_id }\|FUNCTION\|{ lv_function }| ) TO ls_status-controls ASSIGNING FIELD-SYMBOL(<control>).
       IF is_browser_function( lv_function ) = abap_true.
         <control>-command = lv_function.
       ENDIF.
     ENDLOOP.
-    result = with_leave_functions( result ).
+    CREATE DATA lr_status.
+    lr_status->* = with_leave_functions( ls_status ).
+    result = lr_status.
   ENDMETHOD.
 
   METHOD with_leave_functions.
@@ -4074,7 +4077,7 @@ CLASS cl_gui_alv_grid IMPLEMENTATION.
 
   METHOD screen_functions.
 * The menus of the ALV status on the full screen, with the keys they have there.
-    DATA lt_places TYPE zcl_gg_gui_runtime=>ty_screen_functions.
+    DATA lt_places TYPE ty_screen_functions.
 
     IF mv_fullscreen = abap_false OR line_exists( mt_toolbar_excluding[ table_line = mc_fc_excl_all ] ).
       RETURN.
