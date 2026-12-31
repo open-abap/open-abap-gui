@@ -1,3 +1,14 @@
+CLASS ltcl_default_service DEFINITION INHERITING FROM cl_gos_service FINAL FOR TESTING.
+  PUBLIC SECTION.
+    METHODS execute REDEFINITION.
+ENDCLASS.
+
+CLASS ltcl_default_service IMPLEMENTATION.
+  METHOD execute.
+    RETURN.
+  ENDMETHOD.
+ENDCLASS.
+
 CLASS ltcl_custom_service DEFINITION INHERITING FROM cl_gos_service FINAL FOR TESTING.
   PUBLIC SECTION.
     DATA mv_executed TYPE abap_bool.
@@ -27,11 +38,16 @@ CLASS ltcl_lporb_service DEFINITION INHERITING FROM cl_gos_service FINAL FOR TES
     DATA mv_instid TYPE sibfboriid.
     DATA mv_objtype_typeid TYPE sibftypeid.
     DATA mv_objtype_catid TYPE sibfcatid.
+    METHODS execute REDEFINITION.
   PROTECTED SECTION.
     METHODS check_status REDEFINITION.
 ENDCLASS.
 
 CLASS ltcl_lporb_service IMPLEMENTATION.
+  METHOD execute.
+    RETURN.
+  ENDMETHOD.
+
   METHOD check_status.
     DATA lv_objtype TYPE c LENGTH 34.
     mv_typeid = is_lporb-typeid.
@@ -51,11 +67,16 @@ ENDCLASS.
 CLASS ltcl_multiple_service DEFINITION INHERITING FROM cl_gos_service FINAL FOR TESTING.
   PUBLIC SECTION.
     INTERFACES if_gos_service_multiple.
+    METHODS execute REDEFINITION.
   PROTECTED SECTION.
     METHODS check_status REDEFINITION.
 ENDCLASS.
 
 CLASS ltcl_multiple_service IMPLEMENTATION.
+  METHOD execute.
+    RETURN.
+  ENDMETHOD.
+
   METHOD check_status.
     ep_status = cl_gos_service=>mp_status_active.
     me->if_gos_service_multiple~gp_active = abap_true.
@@ -91,7 +112,7 @@ CLASS ltcl_gos_service IMPLEMENTATION.
 
   METHOD default_status_active.
     DATA lv_status TYPE sgs_status.
-    DATA(lo_service) = NEW cl_gos_service( ).
+    DATA(lo_service) = NEW ltcl_default_service( ).
     lo_service->set_object(
       EXPORTING
         ip_default_attribute = VALUE #( )
@@ -125,7 +146,7 @@ CLASS ltcl_gos_service IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD update_raises_event.
-    DATA(lo_service) = NEW cl_gos_service( ).
+    DATA(lo_service) = NEW ltcl_default_service( ).
     SET HANDLER on_service_changed FOR lo_service.
     lo_service->update_service( ip_event  = 1
                                 ip_icon   = '@0J@'
