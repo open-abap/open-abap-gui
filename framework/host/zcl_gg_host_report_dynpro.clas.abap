@@ -19,6 +19,10 @@ CLASS zcl_gg_host_report_dynpro DEFINITION PUBLIC FINAL CREATE PUBLIC.
       RETURNING
         VALUE(rv_program) TYPE zif_gg_session_types_v1=>ty_program.
 
+    METHODS get_provider
+      RETURNING
+        VALUE(ro_provider) TYPE REF TO zif_gg_screen_provider_v1.
+
   PRIVATE SECTION.
     DATA mo_provider TYPE REF TO zif_gg_screen_provider_v1.
     DATA mo_resumable TYPE REF TO zif_gg_resumable_v1.
@@ -31,6 +35,10 @@ CLASS zcl_gg_host_report_dynpro IMPLEMENTATION.
     mo_provider = io_provider.
     mo_resumable = io_resumable.
     mo_context = io_context.
+  ENDMETHOD.
+
+  METHOD get_provider.
+    ro_provider = mo_provider.
   ENDMETHOD.
 
   METHOD get_program.

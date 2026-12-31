@@ -118,11 +118,11 @@ CLASS zcl_gg_ex_112 IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD zif_gg_screen_provider_v1~build_screens.
-    io_builder->begin_screen( VALUE #( number = '0100' title = 'Screen 100' next_screen = '0100' ok_code = 'GV_OK_CODE' width = 800 height = 644 ) ).
+    io_builder->begin_screen( VALUE #( number = '0100' next_screen = '0100' ok_code = 'GV_OK_CODE' width = 800 height = 644 ) ).
     io_builder->add_pushbutton( VALUE #( control = VALUE #( name = 'BTN_SET' position = VALUE #( row = 10 column = 5 width = 220 height = 26 ) ) text = 'SET SCREEN 200' ucomm = 'SET' ) ).
     io_builder->add_pushbutton( VALUE #( control = VALUE #( name = 'BTN_LEAVE' position = VALUE #( row = 36 column = 5 width = 220 height = 26 ) ) text = 'LEAVE TO SCREEN 200' ucomm = 'LEAVE' ) ).
     io_builder->end_screen( ).
-    io_builder->begin_screen( VALUE #( number = '0200' title = 'Screen 200' next_screen = '0200' ok_code = 'GV_OK_CODE' width = 800 height = 644 ) ).
+    io_builder->begin_screen( VALUE #( number = '0200' next_screen = '0200' ok_code = 'GV_OK_CODE' width = 800 height = 644 ) ).
     io_builder->add_text( VALUE #( control = VALUE #( name = 'LBL_AFTER' position = VALUE #( row = 10 column = 5 width = 110 height = 26 ) ) text = 'PAI of 100' ) ).
     io_builder->add_output_field( VALUE #( control = VALUE #( name = 'GV_AFTER' position = VALUE #( row = 10 column = 125 width = 500 height = 26 ) ) data_type = VALUE #( typ = 'C' length = 50 ) ) ).
     io_builder->end_screen( ).

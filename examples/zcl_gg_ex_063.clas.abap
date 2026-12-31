@@ -78,7 +78,19 @@ CLASS zcl_gg_ex_063 IMPLEMENTATION.
   METHOD zif_gg_report_v1~start_of_selection.
     io_session->get_list( )->set_title( 'Declared PF5 and rejected PF6' ).
     DATA(lo_writer) = io_session->get_list( )->get_writer( ).
-    io_session->get_list( )->set_status( VALUE #( status = 'SHELL63' active_pf_keys = VALUE #( ( 5 ) ) ) ).
+    io_session->get_list( )->set_status( VALUE #( status = 'SHELL63' active_ucomm = VALUE #(
+      ( 'BACK' )
+      ( 'PF05' )
+      ( 'RW' )
+      ( '%EX' ) ) active_pf_keys = VALUE #(
+      ( 3 )
+      ( 5 )
+      ( 12 )
+      ( 15 ) ) pf_actions = VALUE #(
+      ( number = 3 ucomm = 'BACK' )
+      ( number = 5 ucomm = 'PF05' )
+      ( number = 12 ucomm = 'RW' )
+      ( number = 15 ucomm = '%EX' ) ) ) ).
     lo_writer->write_field( VALUE #( text = 'body' ) ).
   ENDMETHOD.
 

@@ -21,3 +21,20 @@ for (const item of cases) {
     await expect(out(page, "GV_STATE")).toHaveText(item.state);
   });
 }
+
+test("ZCL_GG_EX_114 — the information message opens a dialog", async ({page, host}) => {
+  await openExample(page, host, 114);
+  await page.getByRole("button", {name: "Information", exact: true}).click();
+  const info = page.getByRole("alertdialog", {name: "Information"});
+  await expect(info).toContainText("Seats are limited");
+  await info.getByRole("button", {name: "OK", exact: true}).click();
+  await expect(info).toHaveCount(0);
+});
+
+test("ZCL_GG_EX_114 — Enter confirms the warning and PAI goes on", async ({page, host}) => {
+  await openExample(page, host, 114);
+  await page.getByRole("button", {name: "Warning", exact: true}).click();
+  await expect(statusMessage(page)).toHaveText("The flight is almost full");
+  await page.keyboard.press("Enter");
+  await expect(out(page, "GV_STATE")).toHaveText("PAI went on after W");
+});

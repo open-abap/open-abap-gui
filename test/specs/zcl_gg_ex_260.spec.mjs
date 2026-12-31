@@ -20,7 +20,7 @@ test("ZCL_GG_EX_260 — the container stays next to the selection screen", async
   await dock(page, "right").getByRole("button", {name: "Count"}).click();
   await expect(statusMessage(page)).toHaveText("Function COUNT number 1");
   await expect(notes).toHaveValue("COUNT 1");
-  await expect(city).toHaveValue("Paris");
+  await expect(city).toHaveValue("PARIS");
   await dock(page, "right").getByRole("button", {name: "Count"}).click();
   await expect(notes).toHaveValue("COUNT 2");
 });
@@ -38,12 +38,12 @@ test("ZCL_GG_EX_260 — notes outlive a rejected entry", async ({page, host}) =>
 test("ZCL_GG_EX_260 — the list has a container of its own", async ({page, host}) => {
   await openExample(page, host, 260);
   await execute(page);
-  await expect(page.locator(".gg-list")).toContainText("Berlin");
+  await expect(page.locator(".gg-list")).toContainText("BERLIN");
   await expect(dock(page, "right")).toHaveCount(0);
   const work = await box(page.locator(".gg-page"));
   const bottom = await box(dock(page, "bottom"));
   expect(Math.abs(bottom.height - work.height * 0.3)).toBeLessThan(2);
-  await expect(dock(page, "bottom").locator("textarea")).toHaveValue("Summary of Berlin");
+  await expect(dock(page, "bottom").locator("textarea")).toHaveValue("Summary of BERLIN");
   // The list scrolls above it.
   const list = await box(page.locator(".gg-work-area"));
   expect(list.y + list.height).toBeLessThan(bottom.y + 1);

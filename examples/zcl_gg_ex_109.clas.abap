@@ -126,7 +126,7 @@ CLASS zcl_gg_ex_109 IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD zif_gg_screen_provider_v1~build_screens.
-    io_builder->begin_screen( VALUE #( number = '0100' title = 'Flight' next_screen = '0100' ok_code = 'GV_OK_CODE' width = 800 height = 644 ) ).
+    io_builder->begin_screen( VALUE #( number = '0100' next_screen = '0100' ok_code = 'GV_OK_CODE' width = 800 height = 644 ) ).
     io_builder->add_tabstrip( VALUE #( control = VALUE #( name = 'TS_FLIGHT' position = VALUE #( row = 10 column = 5 width = 600 height = 156 ) ) ) ).
     io_builder->add_tab( VALUE #( control = VALUE #( name = 'TAB_ROUTE' position = VALUE #( row = 10 column = 5 width = 100 height = 26 ) ) tabstrip = 'TS_FLIGHT' text = 'Route' ucomm = 'TAB_ROUTE' ) ).
     io_builder->add_tab( VALUE #( control = VALUE #( name = 'TAB_PLANE' position = VALUE #( row = 10 column = 15 width = 100 height = 26 ) ) tabstrip = 'TS_FLIGHT' text = 'Plane' ucomm = 'TAB_PLANE' ) ).
@@ -134,13 +134,13 @@ CLASS zcl_gg_ex_109 IMPLEMENTATION.
     io_builder->add_text( VALUE #( control = VALUE #( name = 'LBL_ACTIVE' position = VALUE #( row = 192 column = 5 width = 110 height = 26 ) ) text = 'Active tab' ) ).
     io_builder->add_output_field( VALUE #( control = VALUE #( name = 'GV_ACTIVE' position = VALUE #( row = 192 column = 125 width = 200 height = 26 ) ) data_type = VALUE #( typ = 'C' length = 20 ) ) ).
     io_builder->end_screen( ).
-    io_builder->begin_screen( VALUE #( number = '0110' title = 'Route' next_screen = '0110' width = 580 height = 98 ) ).
+    io_builder->begin_screen( VALUE #( number = '0110' next_screen = '0110' width = 580 height = 98 ) ).
     io_builder->add_text( VALUE #( control = VALUE #( name = 'LBL_FROM' position = VALUE #( row = 10 column = 5 width = 100 height = 26 ) ) text = 'From' ) ).
     io_builder->add_input_field( VALUE #( control = VALUE #( name = 'GV_FROM' position = VALUE #( row = 10 column = 115 width = 200 height = 26 ) ) data_type = VALUE #( typ = 'C' length = 20 ) ) ).
     io_builder->add_text( VALUE #( control = VALUE #( name = 'LBL_TO' position = VALUE #( row = 36 column = 5 width = 100 height = 26 ) ) text = 'To' ) ).
     io_builder->add_input_field( VALUE #( control = VALUE #( name = 'GV_TO' position = VALUE #( row = 36 column = 115 width = 200 height = 26 ) ) data_type = VALUE #( typ = 'C' length = 20 ) ) ).
     io_builder->end_screen( ).
-    io_builder->begin_screen( VALUE #( number = '0120' title = 'Plane' next_screen = '0120' width = 580 height = 98 ) ).
+    io_builder->begin_screen( VALUE #( number = '0120' next_screen = '0120' width = 580 height = 98 ) ).
     io_builder->add_text( VALUE #( control = VALUE #( name = 'LBL_PLANE' position = VALUE #( row = 10 column = 5 width = 100 height = 26 ) ) text = 'Plane type' ) ).
     io_builder->add_input_field( VALUE #( control = VALUE #( name = 'GV_PLANE' position = VALUE #( row = 10 column = 115 width = 100 height = 26 ) ) data_type = VALUE #( typ = 'C' length = 10 ) ) ).
     io_builder->end_screen( ).

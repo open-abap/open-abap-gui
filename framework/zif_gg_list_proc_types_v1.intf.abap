@@ -90,8 +90,10 @@ INTERFACE zif_gg_list_proc_types_v1 PUBLIC.
            quickinfo TYPE string,
          END OF ty_write_icon.
 
+* code is the character of the symbol, name the constant of type group SYM.
   TYPES: BEGIN OF ty_write_symbol,
            name      TYPE ty_name,
+           code      TYPE string,
            placement TYPE ty_placement,
            hide      TYPE ty_hidden_fields,
            quickinfo TYPE string,
@@ -107,6 +109,7 @@ INTERFACE zif_gg_list_proc_types_v1 PUBLIC.
            no_heading TYPE abap_bool,
            line_size  TYPE i,
            line_count TYPE i,
+           with_title TYPE abap_bool,
          END OF ty_new_page.
 
 * the line the user acted on, ie sy-lisel and friends after READ LINE
@@ -137,6 +140,8 @@ INTERFACE zif_gg_list_proc_types_v1 PUBLIC.
            line_count            TYPE i,
            footer_lines          TYPE i,
            no_standard_page_head TYPE abap_bool,
+* The program has AT LINE-SELECTION, so its standard status has Choose.
+           line_selection        TYPE abap_bool,
          END OF ty_settings.
 
 ENDINTERFACE.

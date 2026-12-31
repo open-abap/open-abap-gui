@@ -140,11 +140,11 @@ CLASS zcl_gg_ex_116 IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD zif_gg_screen_provider_v1~build_screens.
-    io_builder->begin_screen( VALUE #( number = '0100' title = 'Airline' next_screen = '0100' ok_code = 'GV_OK_CODE' width = 800 height = 644 ) ).
+    io_builder->begin_screen( VALUE #( number = '0100' next_screen = '0100' ok_code = 'GV_OK_CODE' width = 800 height = 644 ) ).
     io_builder->add_text( VALUE #( control = VALUE #( name = 'LBL_CARRID' position = VALUE #( row = 10 column = 5 width = 100 height = 26 ) ) text = 'Airline' ) ).
     io_builder->add_input_field( VALUE #( control = VALUE #( name = 'GV_CARRID' position = VALUE #( row = 10 column = 115 width = 30 height = 26 ) ) data_type = VALUE #( typ = 'C' length = 3 ) value_help = abap_true ) ).
     io_builder->end_screen( ).
-    io_builder->begin_screen( VALUE #( number = '0200' title = 'Flights' next_screen = '0200' ok_code = 'GV_OK_CODE' width = 800 height = 644 ) ).
+    io_builder->begin_screen( VALUE #( number = '0200' next_screen = '0200' ok_code = 'GV_OK_CODE' width = 800 height = 644 ) ).
     io_builder->begin_table_control( VALUE #( control        = VALUE #( name = 'TC_FLIGHTS' position = VALUE #( row = 10 column = 5 width = 600 height = 156 ) )
                                               visible_rows   = 5
                                               selection_mode = 'NONE'

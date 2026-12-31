@@ -20,7 +20,7 @@ CLASS ltcl_ex_81 IMPLEMENTATION.
     DATA(ls_result) = zcl_gg_host=>run(
       io_report = NEW zcl_gg_ex_081( )
       it_input  = VALUE #( ( name = 'P_GOOD' value = 'kept' )
-                          ( name = 'P_BAD' value = 'bad' ) ) ).
+                          ( name = 'P_BAD' value = 'BAD' ) ) ).
     cl_abap_unit_assert=>assert_equals(
       act = ls_result-messages[ 1 ]-text
       exp = 'Failing value rejected' ).

@@ -131,7 +131,7 @@ CLASS zcl_gg_ex_279 IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD zif_gg_screen_provider_v1~build_screens.
-    io_builder->begin_screen( VALUE #( number = '0100' title = 'Lists of a dialog program' next_screen = '0100' ok_code = 'GV_OK_CODE' width = 800 height = 644 ) ).
+    io_builder->begin_screen( VALUE #( number = '0100' next_screen = '0100' ok_code = 'GV_OK_CODE' width = 800 height = 644 ) ).
     io_builder->add_pushbutton( VALUE #( control = VALUE #( name = 'BTN_LIST' position = VALUE #( row = 10 column = 5 width = 110 height = 26 ) ) text = 'Show list' ucomm = 'LIST' ) ).
     io_builder->add_pushbutton( VALUE #( control = VALUE #( name = 'BTN_DELETE' position = VALUE #( row = 10 column = 125 width = 150 height = 26 ) ) text = 'Remove orders' ucomm = 'DELETE' ) ).
     io_builder->add_text( VALUE #( control = VALUE #( name = 'LBL_STATE' position = VALUE #( row = 62 column = 5 width = 60 height = 26 ) ) text = 'State' ) ).
@@ -300,7 +300,7 @@ CLASS zcl_gg_ex_279 IMPLEMENTATION.
           ( number = 3 ucomm = 'BACK' )
           ( number = 12 ucomm = 'BACK' )
           ( number = 15 ucomm = 'BACK' ) ) ) ).
-        io_session->get_dialog( )->set_title( 'MAIN' ).
+* SET TITLEBAR: the program has no title MAIN, so the title stays.
       WHEN OTHERS.
         RETURN.
     ENDCASE.
@@ -332,7 +332,7 @@ CLASS zcl_gg_ex_279 IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD zif_gg_list_processing_v1~get_settings.
-    RETURN.
+    rs_settings = VALUE #( line_selection = abap_true ).
   ENDMETHOD.
 
   METHOD zif_gg_list_processing_v1~top_of_page.

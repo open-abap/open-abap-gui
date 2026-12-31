@@ -123,7 +123,7 @@ CLASS zcl_gg_ex_229 IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD zif_gg_screen_provider_v1~build_screens.
-    io_builder->begin_screen( VALUE #( number = '0100' title = 'List tree: headers and item layout' next_screen = '0100' ok_code = 'GV_OK_CODE' width = 800 height = 644 ) ).
+    io_builder->begin_screen( VALUE #( number = '0100' next_screen = '0100' ok_code = 'GV_OK_CODE' width = 800 height = 644 ) ).
     io_builder->add_pushbutton( VALUE #( control = VALUE #( name = 'BTN_HEADERS' position = VALUE #( row = 10 column = 5 width = 140 height = 26 ) ) text = 'New headings' ucomm = 'HEADERS' ) ).
     io_builder->add_pushbutton( VALUE #( control = VALUE #( name = 'BTN_ITEMS' position = VALUE #( row = 10 column = 155 width = 110 height = 26 ) ) text = 'Set items' ucomm = 'ITEMS' ) ).
     io_builder->add_pushbutton( VALUE #( control = VALUE #( name = 'BTN_DELETE' position = VALUE #( row = 10 column = 275 width = 130 height = 26 ) ) text = 'Delete some' ucomm = 'DELETE' ) ).

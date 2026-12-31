@@ -122,7 +122,7 @@ CLASS zcl_gg_ex_249 IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD zif_gg_screen_provider_v1~build_screens.
-    io_builder->begin_screen( VALUE #( number = '0100' title = 'Changing the layout of a grid' next_screen = '0100' ok_code = 'GV_OK_CODE' width = 800 height = 644 ) ).
+    io_builder->begin_screen( VALUE #( number = '0100' next_screen = '0100' ok_code = 'GV_OK_CODE' width = 800 height = 644 ) ).
     io_builder->add_pushbutton( VALUE #( control = VALUE #( name = 'BTN_READ' position = VALUE #( row = 10 column = 5 width = 130 height = 26 ) ) text = 'Read layout' ucomm = 'READ' ) ).
     io_builder->add_pushbutton( VALUE #( control = VALUE #( name = 'BTN_WIDE' position = VALUE #( row = 10 column = 145 width = 140 height = 26 ) ) text = 'Wide columns' ucomm = 'WIDE' ) ).
     io_builder->add_custom_control( VALUE #( control  = VALUE #( name = 'CC_MAIN' position = VALUE #( row = 62 column = 5 width = 780 height = 364 ) )

@@ -23,15 +23,15 @@ CLASS ltcl_ex_80 IMPLEMENTATION.
       io_report = NEW zcl_gg_ex_080( )
       it_input  = VALUE #( ( name = 'P_FLD' value = 'good' )
                           ( name = 'P_REQ' value = 'ok' ) ) ).
-    DATA(lv_order) = ls_result-lines[ 1 ].
-    cl_abap_unit_assert=>assert_true( act = xsdbool( lv_order CP 'FIELD>*>SCREEN' ) ).
-    cl_abap_unit_assert=>assert_true( act = xsdbool( lv_order CS 'RADIO' AND lv_order CS 'BLOCK' AND lv_order CS 'END' ) ).
+    cl_abap_unit_assert=>assert_equals(
+      act = ls_result-lines[ 1 ]
+      exp = `FIELD>RADIO>BLOCK>SCREEN` ).
   ENDMETHOD.
 
   METHOD field_error_stops.
     DATA(ls_result) = zcl_gg_host=>run(
       io_report = NEW zcl_gg_ex_080( )
-      it_input  = VALUE #( ( name = 'P_FLD' value = 'bad' )
+      it_input  = VALUE #( ( name = 'P_FLD' value = 'BAD' )
                           ( name = 'P_REQ' value = 'ok' ) ) ).
     cl_abap_unit_assert=>assert_true( ls_result-selection_active ).
     cl_abap_unit_assert=>assert_equals(

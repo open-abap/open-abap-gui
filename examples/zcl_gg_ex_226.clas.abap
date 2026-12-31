@@ -142,7 +142,7 @@ CLASS zcl_gg_ex_226 IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD zif_gg_screen_provider_v1~build_screens.
-    io_builder->begin_screen( VALUE #( number = '0100' title = 'Splitter: bars, modes and grids' next_screen = '0100' ok_code = 'GV_OK_CODE' width = 800 height = 644 ) ).
+    io_builder->begin_screen( VALUE #( number = '0100' next_screen = '0100' ok_code = 'GV_OK_CODE' width = 800 height = 644 ) ).
     io_builder->add_pushbutton( VALUE #( control = VALUE #( name = 'BTN_SIZES' position = VALUE #( row = 10 column = 5 width = 120 height = 26 ) ) text = 'Read sizes' ucomm = 'SIZES' ) ).
     io_builder->add_pushbutton( VALUE #( control = VALUE #( name = 'BTN_LOCK' position = VALUE #( row = 10 column = 135 width = 110 height = 26 ) ) text = 'Lock bars' ucomm = 'LOCK' ) ).
     io_builder->add_pushbutton( VALUE #( control = VALUE #( name = 'BTN_PIXELS' position = VALUE #( row = 10 column = 255 width = 170 height = 26 ) ) text = 'Width in pixels' ucomm = 'PIXELS' ) ).

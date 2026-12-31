@@ -34,6 +34,8 @@ CLASS zcl_gg_host_list DEFINITION PUBLIC FINAL CREATE PUBLIC.
              position TYPE i,
              length   TYPE i,
              format   TYPE zif_gg_list_proc_types_v1=>ty_format,
+* The blanks before a field have the format of FORMAT, not of the field.
+             gap      TYPE zif_gg_list_proc_types_v1=>ty_format,
              hidden   TYPE zif_gg_list_proc_types_v1=>ty_hidden_fields,
            END OF ty_fragment.
     TYPES ty_fragments TYPE STANDARD TABLE OF ty_fragment WITH DEFAULT KEY.
@@ -41,8 +43,14 @@ CLASS zcl_gg_host_list DEFINITION PUBLIC FINAL CREATE PUBLIC.
              level     TYPE i,
              page      TYPE i,
              index     TYPE i,
+* The number the program knows the line by (sy-lilli, READ LINE): it counts the
+* lines of the page headings as well.
+             number    TYPE i,
              token     TYPE string,
              text      TYPE string,
+* The page has the standard page heading, with this title.
+             heading   TYPE abap_bool,
+             title     TYPE string,
              format    TYPE zif_gg_list_proc_types_v1=>ty_format,
              fields    TYPE zif_gg_list_proc_types_v1=>ty_hidden_fields,
              fragments TYPE ty_fragments,
@@ -68,6 +76,20 @@ CLASS zcl_gg_host_list DEFINITION PUBLIC FINAL CREATE PUBLIC.
       IMPORTING
         io_session TYPE REF TO zif_gg_session_v1
         io_handler TYPE REF TO zif_gg_list_processing_v1 OPTIONAL.
+
+    "! The list is one the user sees, so its pages start with the standard page
+    "! heading unless the program turns it off. The heading keeps the title of
+    "! the program, which SET TITLEBAR does not change.
+    METHODS use_standard_heading
+      IMPORTING
+        iv_title TYPE string OPTIONAL.
+
+    "! The number the program knows a line of the list shown by.
+    METHODS line_number
+      IMPORTING
+        iv_index         TYPE i
+      RETURNING
+        VALUE(rv_number) TYPE i.
 
     METHODS apply_settings
       IMPORTING
@@ -148,6 +170,11 @@ CLASS zcl_gg_host_list DEFINITION PUBLIC FINAL CREATE PUBLIC.
     "! with the list it has written so far.
     METHODS suspend_event.
 
+* Between the two, the program can write, but nothing of it is kept.
+    METHODS begin_discard.
+
+    METHODS end_discard.
+
     METHODS is_suspended
       RETURNING
         VALUE(rv_suspended) TYPE abap_bool.
@@ -173,6 +200,9 @@ CLASS zcl_gg_host_list DEFINITION PUBLIC FINAL CREATE PUBLIC.
              cursor_value      TYPE string,
              cursor_offset     TYPE i,
              no_gap            TYPE abap_bool,
+             page_full         TYPE abap_bool,
+             page_heading      TYPE abap_bool,
+             heading_lines     TYPE i,
            END OF ty_buffer.
     TYPES ty_buffers TYPE STANDARD TABLE OF ty_buffer WITH DEFAULT KEY.
 
@@ -193,6 +223,8 @@ CLASS zcl_gg_host_list DEFINITION PUBLIC FINAL CREATE PUBLIC.
       IMPORTING
         is_buffer TYPE ty_buffer.
 
+    DATA ms_kept TYPE ty_buffer.
+
     METHODS buffer_of
       IMPORTING
         iv_level         TYPE i
@@ -202,6 +234,7 @@ CLASS zcl_gg_host_list DEFINITION PUBLIC FINAL CREATE PUBLIC.
     DATA mo_session   TYPE REF TO zif_gg_session_v1.
     DATA mo_handler   TYPE REF TO zif_gg_list_processing_v1.
     DATA ms_settings  TYPE zif_gg_list_proc_types_v1=>ty_settings.
+* Every event starts with INTENSIFIED ON.
     DATA ms_format    TYPE zif_gg_list_proc_types_v1=>ty_format.
     DATA ms_status    TYPE zif_gg_session_types_v1=>ty_gui_status.
     DATA mt_lines     TYPE ty_text_lines.
@@ -224,6 +257,15 @@ CLASS zcl_gg_host_list DEFINITION PUBLIC FINAL CREATE PUBLIC.
     DATA mv_blank     TYPE abap_bool.
     DATA mv_in_event  TYPE abap_bool.
     DATA mv_breaking  TYPE abap_bool.
+* Title and underline.
+    CONSTANTS c_heading_lines TYPE i VALUE 2.
+    DATA mv_standard_heading TYPE abap_bool.
+    DATA mv_program_title TYPE string.
+    DATA mv_no_title TYPE abap_bool.
+* END-OF-PAGE is over; the next output starts the next page.
+    DATA mv_page_full TYPE abap_bool.
+    DATA mv_page_heading TYPE abap_bool.
+    DATA mv_heading_lines TYPE i.
     DATA mv_selected_line TYPE i.
     DATA mv_cursor_field TYPE zif_gg_session_types_v1=>ty_name.
     DATA mv_cursor_value TYPE string.
@@ -275,6 +317,7 @@ CLASS zcl_gg_host_list DEFINITION PUBLIC FINAL CREATE PUBLIC.
         iv_text      TYPE string
         iv_kind      TYPE string DEFAULT 'TEXT'
         iv_name      TYPE zif_gg_list_proc_types_v1=>ty_name OPTIONAL
+        iv_length    TYPE i DEFAULT 0
         it_hidden    TYPE zif_gg_list_proc_types_v1=>ty_hidden_fields OPTIONAL.
 
 * The field of the line at the column, its content and the offset in it.
@@ -286,6 +329,18 @@ CLASS zcl_gg_host_list DEFINITION PUBLIC FINAL CREATE PUBLIC.
     METHODS set_quickinfo
       IMPORTING
         iv_quickinfo TYPE string.
+
+    METHODS cut_wide
+      IMPORTING
+        iv_text        TYPE string
+      RETURNING
+        VALUE(rv_text) TYPE string.
+
+    METHODS is_wide
+      IMPORTING
+        iv_code        TYPE i
+      RETURNING
+        VALUE(rv_wide) TYPE abap_bool.
 
     METHODS fit
       IMPORTING
@@ -325,10 +380,25 @@ CLASS zcl_gg_host_list IMPLEMENTATION.
     mo_handler = io_handler.
   ENDMETHOD.
 
+  METHOD use_standard_heading.
+    ms_format = VALUE #( intensified = abap_true ).
+    mv_standard_heading = abap_true.
+    IF iv_title IS NOT INITIAL.
+      mv_program_title = iv_title.
+      IF mv_title IS INITIAL.
+        mv_title = iv_title.
+      ENDIF.
+    ENDIF.
+  ENDMETHOD.
+
+  METHOD line_number.
+    rv_number = VALUE #( mt_render_lines[ index = iv_index ]-number DEFAULT iv_index ).
+  ENDMETHOD.
+
   METHOD apply_settings.
     ms_settings = is_settings.
     IF is_settings-title IS NOT INITIAL.
-      mv_title = is_settings-title.
+      zif_gg_list_session_v1~set_title( is_settings-title ).
     ENDIF.
     IF is_settings-status IS NOT INITIAL.
       ms_status-status = is_settings-status.
@@ -434,11 +504,12 @@ CLASS zcl_gg_host_list IMPLEMENTATION.
     ENDIF.
     end_line( ).
     mv_list_index = mv_list_level.
-    mv_event_line = iv_line.
+    mv_event_line = line_number( iv_line ).
     DELETE mt_buffers WHERE level >= mv_list_level.
     APPEND save_buffer( ) TO mt_buffers.
     mv_event_level = mv_list_level + 1.
     mv_event_active = abap_true.
+    ms_format = VALUE #( intensified = abap_true ).
     load_buffer( VALUE #( level = mv_event_level column = 1 ) ).
   ENDMETHOD.
 
@@ -482,7 +553,19 @@ CLASS zcl_gg_host_list IMPLEMENTATION.
       cursor_field      = mv_cursor_field
       cursor_value      = mv_cursor_value
       cursor_offset     = mv_cursor_offset
-      no_gap            = mv_no_gap ).
+      no_gap            = mv_no_gap
+      page_full         = mv_page_full
+      page_heading      = mv_page_heading
+      heading_lines     = mv_heading_lines ).
+  ENDMETHOD.
+
+  METHOD begin_discard.
+    ms_kept = save_buffer( ).
+  ENDMETHOD.
+
+  METHOD end_discard.
+    load_buffer( ms_kept ).
+    CLEAR ms_kept.
   ENDMETHOD.
 
   METHOD load_buffer.
@@ -503,6 +586,9 @@ CLASS zcl_gg_host_list IMPLEMENTATION.
     mv_cursor_value = is_buffer-cursor_value.
     mv_cursor_offset = is_buffer-cursor_offset.
     mv_no_gap = is_buffer-no_gap.
+    mv_page_full = is_buffer-page_full.
+    mv_page_heading = is_buffer-page_heading.
+    mv_heading_lines = is_buffer-heading_lines.
   ENDMETHOD.
 
   METHOD buffer_of.
@@ -514,7 +600,7 @@ CLASS zcl_gg_host_list IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD ensure_page.
-    IF mv_page = 0.
+    IF mv_page = 0 OR ( mv_page_full = abap_true AND mv_in_event = abap_false ).
       begin_page( ).
     ENDIF.
   ENDMETHOD.
@@ -522,6 +608,16 @@ CLASS zcl_gg_host_list IMPLEMENTATION.
   METHOD begin_page.
     mv_page = mv_page + 1.
     mv_line = 0.
+    mv_page_full = abap_false.
+* Detail lists have no standard page heading.
+    mv_page_heading = xsdbool( mv_standard_heading = abap_true
+                               AND ms_settings-no_standard_page_head = abap_false
+                               AND mv_no_title = abap_false
+                               AND mv_list_level = 0 ).
+    IF mv_page_heading = abap_true.
+      mv_line = c_heading_lines.
+      mv_heading_lines = mv_heading_lines + c_heading_lines.
+    ENDIF.
     APPEND VALUE #( kind  = 'PAGE_BEGIN'
                     level = mv_list_level
                     page  = mv_page ) TO mt_model_events.
@@ -567,6 +663,9 @@ CLASS zcl_gg_host_list IMPLEMENTATION.
     APPEND VALUE #( level     = mv_list_level
                     page      = mv_page
                     index     = lines( mt_lines )
+                    number    = lines( mt_lines ) + mv_heading_lines
+                    heading   = mv_page_heading
+                    title     = mv_program_title
                     token     = |H-{ mv_page }-{ lines( mt_lines ) }|
                     text      = lv_text
                     format    = ms_format
@@ -611,7 +710,7 @@ CLASS zcl_gg_host_list IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD trigger_page_break.
-    IF mv_breaking = abap_true.
+    IF mv_breaking = abap_true OR mv_page_full = abap_true.
       RETURN.
     ENDIF.
     mv_breaking = abap_true.
@@ -627,7 +726,7 @@ CLASS zcl_gg_host_list IMPLEMENTATION.
       mv_in_event = abap_false.
       end_line( ).
     ENDIF.
-    begin_page( ).
+    mv_page_full = abap_true.
     mv_breaking = abap_false.
   ENDMETHOD.
 
@@ -647,6 +746,7 @@ CLASS zcl_gg_host_list IMPLEMENTATION.
     ensure_page( ).
     IF is_placement-new_line = abap_true.
       end_line( ).
+      ensure_page( ).
     ENDIF.
     IF is_placement-position > 0.
       mv_column = is_placement-position.
@@ -659,15 +759,53 @@ CLASS zcl_gg_host_list IMPLEMENTATION.
                                    WHEN iv_kind = 'SYMBOL' THEN ` `
                                    ELSE iv_text ).
     place( lv_output ).
+    DATA(lv_length) = COND i( WHEN iv_length > 0 THEN iv_length ELSE strlen( lv_output ) ).
+    mv_column = lv_position + lv_length.
     APPEND VALUE #( kind     = iv_kind
                     name     = iv_name
                     text     = iv_text
                     position = lv_position
-                    length   = strlen( lv_output )
+                    length   = lv_length
                     format   = ms_format
+                    gap      = VALUE #( color       = ms_format-color
+                                        intensified = ms_format-intensified
+                                        inverse     = ms_format-inverse )
                     hidden   = it_hidden ) TO mt_current_fragments.
     APPEND LINES OF it_hidden TO mt_current_hidden.
     mv_no_gap = is_placement-no_gap.
+  ENDMETHOD.
+
+  METHOD cut_wide.
+* A field is as long as its text has characters, and an East Asian character
+* takes two columns: what does not fit is cut off.
+    DATA lv_offset TYPE i.
+    DATA lv_columns TYPE i.
+    DATA lv_char TYPE c LENGTH 1.
+
+    DATA(lv_length) = strlen( iv_text ).
+    WHILE lv_offset < lv_length.
+      lv_char = substring( val = iv_text
+                           off = lv_offset
+                           len = 1 ).
+      DATA(lv_code) = cl_abap_conv_out_ce=>uccpi( lv_char ).
+      lv_columns = lv_columns + COND i( WHEN is_wide( lv_code ) = abap_true THEN 2 ELSE 1 ).
+      IF lv_columns > lv_length.
+        EXIT.
+      ENDIF.
+      lv_offset = lv_offset + 1.
+    ENDWHILE.
+    rv_text = substring( val = iv_text
+                         len = lv_offset ).
+  ENDMETHOD.
+
+  METHOD is_wide.
+* Hangul Jamo, the CJK blocks, Hangul syllables, compatibility ideographs and
+* the full-width forms.
+    rv_wide = xsdbool( iv_code BETWEEN 4352 AND 4447
+      OR iv_code BETWEEN 11904 AND 42191
+      OR iv_code BETWEEN 44032 AND 55203
+      OR iv_code BETWEEN 63744 AND 64255
+      OR iv_code BETWEEN 65281 AND 65376 ).
   ENDMETHOD.
 
   METHOD fit.
@@ -788,6 +926,11 @@ CLASS zcl_gg_host_list IMPLEMENTATION.
     lv_text = format_write(
                 iv_text   = is_field-text
                 is_format = is_field-write_format ).
+    DATA(lv_length) = is_field-placement-length.
+    IF lv_length <= 0 AND xstrlen( cl_abap_codepage=>convert_to( lv_text ) ) > strlen( lv_text ).
+      lv_length = strlen( lv_text ).
+      lv_text = cut_wide( lv_text ).
+    ENDIF.
     lv_justification = is_field-write_format-justification.
     IF lv_justification IS INITIAL AND lv_text CO '0123456789.-+'.
       lv_justification = zif_gg_list_proc_types_v1=>justify_right.
@@ -799,6 +942,7 @@ CLASS zcl_gg_host_list IMPLEMENTATION.
       iv_text      = fit( iv_text          = lv_text
                           iv_length        = is_field-placement-length
                           iv_justification = lv_justification )
+      iv_length    = lv_length
       it_hidden    = is_field-hide ).
     mt_current_fragments[ lines( mt_current_fragments ) ]-format = ls_format.
   ENDMETHOD.
@@ -828,10 +972,11 @@ CLASS zcl_gg_host_list IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD zif_gg_list_writer_v1~write_symbol.
+    DATA(lv_symbol) = zcl_gg_host_symbols=>name_of( is_symbol-code ).
     write_at(
       is_placement = is_symbol-placement
       iv_name      = is_symbol-name
-      iv_text      = |@{ is_symbol-name }@|
+      iv_text      = COND #( WHEN lv_symbol IS NOT INITIAL THEN |@{ lv_symbol }@| ELSE |@{ is_symbol-name }@| )
       iv_kind      = 'SYMBOL'
       it_hidden    = is_symbol-hide ).
     set_quickinfo( is_symbol-quickinfo ).
@@ -850,7 +995,6 @@ CLASS zcl_gg_host_list IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD zif_gg_list_writer_v1~new_line.
-    ensure_page( ).
     end_line( ).
   ENDMETHOD.
 
@@ -858,6 +1002,10 @@ CLASS zcl_gg_host_list IMPLEMENTATION.
     ensure_page( ).
     end_line( ).
     DO iv_lines TIMES.
+* Blank lines end with the page.
+      IF mv_page_full = abap_true AND mv_in_event = abap_false.
+        EXIT.
+      ENDIF.
       APPEND VALUE #( kind       = 'SKIP'
                       level      = mv_list_level
                       page       = mv_page
@@ -876,6 +1024,7 @@ CLASS zcl_gg_host_list IMPLEMENTATION.
                     position   = is_uline-position
                     line_count = is_uline-length ) TO mt_model_events.
     end_line( ).
+    ensure_page( ).
     lv_length = is_uline-length.
     IF lv_length <= 0.
       lv_length = line_size( ).
@@ -906,7 +1055,9 @@ CLASS zcl_gg_host_list IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD zif_gg_list_writer_v1~new_page.
-    ensure_page( ).
+    IF mv_page = 0.
+      begin_page( ).
+    ENDIF.
     end_line( ).
     IF is_new_page-line_size > 0.
       ms_settings-line_size = is_new_page-line_size.
@@ -915,7 +1066,9 @@ CLASS zcl_gg_host_list IMPLEMENTATION.
       ms_settings-line_count = is_new_page-line_count.
     ENDIF.
     IF is_new_page-no_title = abap_true.
-      CLEAR mv_title.
+      mv_no_title = abap_true.
+    ELSEIF is_new_page-with_title = abap_true.
+      mv_no_title = abap_false.
     ENDIF.
     begin_page( is_new_page-no_heading ).
   ENDMETHOD.
@@ -1022,6 +1175,7 @@ CLASS zcl_gg_host_list IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD zif_gg_list_writer_v1~reset_format.
+* FORMAT RESET switches everything off, INTENSIFIED too.
     CLEAR ms_format.
   ENDMETHOD.
 
@@ -1035,12 +1189,9 @@ CLASS zcl_gg_host_list IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD zif_gg_list_session_v1~leave_list_processing.
-* It ends LEAVE TO LIST-PROCESSING of the same step; the list of a report, and
-* an event of a list, are left altogether.
-    IF mv_entered = abap_true.
-      CLEAR mv_entered.
-      RETURN.
-    ENDIF.
+* The statement ends list processing at once: what the step has written so far is
+* not shown, and nothing after the statement runs.
+    CLEAR mv_entered.
     RAISE EXCEPTION TYPE zcx_gg_control_flow
       EXPORTING
         iv_kind      = zcx_gg_control_flow=>kind_leave_list
@@ -1054,7 +1205,7 @@ CLASS zcl_gg_host_list IMPLEMENTATION.
     rs_cursor-line   = ls_buffer-line.
     rs_cursor-column = ls_buffer-column.
     IF ls_buffer-selected_line > 0.
-      rs_cursor-line   = ls_buffer-selected_line.
+      rs_cursor-line   = VALUE #( ls_buffer-render_lines[ index = ls_buffer-selected_line ]-number DEFAULT ls_buffer-selected_line ).
       rs_cursor-field  = ls_buffer-cursor_field.
       rs_cursor-value  = ls_buffer-cursor_value.
       rs_cursor-offset = ls_buffer-cursor_offset.
@@ -1084,28 +1235,39 @@ CLASS zcl_gg_host_list IMPLEMENTATION.
                              WHEN mv_event_active = abap_true THEN mv_list_index
                              ELSE mv_list_level ).
     DATA(ls_buffer) = buffer_of( lv_level ).
-    IF iv_index < 1 OR iv_index > lines( ls_buffer-lines ).
+    LOOP AT ls_buffer-render_lines INTO DATA(ls_render_line) WHERE number >= iv_index.
+      EXIT.
+    ENDLOOP.
+    IF iv_index < 1 OR sy-subrc <> 0.
       RETURN.
     ENDIF.
     rs_line-level = lv_level.
     rs_line-index = iv_index.
-    rs_line-page  = VALUE #( ls_buffer-render_lines[ iv_index ]-page OPTIONAL ).
-    rs_line-text  = ls_buffer-lines[ iv_index ].
-    IF iv_index <= lines( ls_buffer-hidden_lines ).
-      rs_line-fields = ls_buffer-hidden_lines[ iv_index ].
+    rs_line-page  = ls_render_line-page.
+    IF iv_select = abap_true.
+      mv_event_line = iv_index.
     ENDIF.
-    IF iv_index <= lines( ls_buffer-line_formats ).
-      rs_line-format = ls_buffer-line_formats[ iv_index ].
+    IF ls_render_line-number > iv_index.
+* A line of the page heading: the title or its underline.
+      rs_line-text = COND #( WHEN ls_render_line-number - iv_index = c_heading_lines THEN ls_render_line-title
+                             ELSE repeat( val = `-`
+                                          occ = line_size( ) ) ).
+      RETURN.
     ENDIF.
-    LOOP AT VALUE ty_fragments( ls_buffer-render_lines[ iv_index ]-fragments OPTIONAL ) INTO DATA(ls_fragment)
+    DATA(lv_index) = ls_render_line-index.
+    rs_line-text  = ls_buffer-lines[ lv_index ].
+    IF lv_index <= lines( ls_buffer-hidden_lines ).
+      rs_line-fields = ls_buffer-hidden_lines[ lv_index ].
+    ENDIF.
+    IF lv_index <= lines( ls_buffer-line_formats ).
+      rs_line-format = ls_buffer-line_formats[ lv_index ].
+    ENDIF.
+    LOOP AT ls_render_line-fragments INTO DATA(ls_fragment)
         WHERE name IS NOT INITIAL.
       APPEND VALUE #( name   = ls_fragment-name
                       value  = ls_fragment-text
                       format = ls_fragment-format ) TO rs_line-values.
     ENDLOOP.
-    IF iv_select = abap_true.
-      mv_event_line = iv_index.
-    ENDIF.
   ENDMETHOD.
 
   METHOD accept_input.
@@ -1150,15 +1312,13 @@ CLASS zcl_gg_host_list IMPLEMENTATION.
       load_buffer( ls_current ).
       RETURN.
     ENDIF.
-    IF is_line-index < 1 OR is_line-index > lines( mt_lines ).
+* The lines of a page heading stay as they are.
+    ASSIGN mt_render_lines[ number = is_line-index ] TO FIELD-SYMBOL(<ls_line>).
+    IF sy-subrc <> 0.
       RETURN.
     ENDIF.
     DATA(ls_old) = zif_gg_list_session_v1~read_line( iv_level = is_line-level
                                                      iv_index = is_line-index ).
-    ASSIGN mt_render_lines[ is_line-index ] TO FIELD-SYMBOL(<ls_line>).
-    IF sy-subrc <> 0.
-      RETURN.
-    ENDIF.
     IF is_line-text <> ls_old-text OR <ls_line>-fragments IS INITIAL.
       <ls_line>-fragments = VALUE #( ( kind     = 'TEXT'
                                        text     = is_line-text
@@ -1182,8 +1342,8 @@ CLASS zcl_gg_host_list IMPLEMENTATION.
     ENDLOOP.
     <ls_line>-text = text_of( <ls_line>-fragments ).
     <ls_line>-changed = abap_true.
-    mt_lines[ is_line-index ] = <ls_line>-text.
-    mt_line_formats[ is_line-index ] = is_line-format.
+    mt_lines[ <ls_line>-index ] = <ls_line>-text.
+    mt_line_formats[ <ls_line>-index ] = is_line-format.
   ENDMETHOD.
 
   METHOD changed_format.
@@ -1206,6 +1366,10 @@ CLASS zcl_gg_host_list IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD zif_gg_list_session_v1~set_title.
+* A program starts with its own title; SET TITLEBAR comes later.
+    IF mv_program_title IS INITIAL.
+      mv_program_title = iv_title.
+    ENDIF.
     mv_title = iv_title.
   ENDMETHOD.
 

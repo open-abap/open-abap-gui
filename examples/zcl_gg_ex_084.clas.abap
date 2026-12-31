@@ -109,7 +109,7 @@ CLASS zcl_gg_ex_084 IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD zif_gg_list_processing_v1~get_settings.
-    RETURN.
+    rs_settings = VALUE #( line_selection = abap_true ).
   ENDMETHOD.
 
   METHOD zif_gg_list_processing_v1~top_of_page.

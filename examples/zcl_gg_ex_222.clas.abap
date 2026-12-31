@@ -141,7 +141,7 @@ CLASS zcl_gg_ex_222 IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD zif_gg_screen_provider_v1~build_screens.
-    io_builder->begin_screen( VALUE #( number = '0100' title = 'ALV grid input: lists, checkbox, value help' next_screen = '0100' ok_code = 'GV_OK_CODE' width = 800 height = 644 ) ).
+    io_builder->begin_screen( VALUE #( number = '0100' next_screen = '0100' ok_code = 'GV_OK_CODE' width = 800 height = 644 ) ).
     io_builder->add_pushbutton( VALUE #( control = VALUE #( name = 'BTN_SAVE' position = VALUE #( row = 10 column = 5 width = 160 height = 26 ) ) text = 'Check and show' ucomm = 'SAVE' ) ).
     io_builder->add_pushbutton( VALUE #( control = VALUE #( name = 'BTN_MODE' position = VALUE #( row = 10 column = 175 width = 160 height = 26 ) ) text = 'Display/Change' ucomm = 'MODE' ) ).
     io_builder->add_custom_control( VALUE #( control  = VALUE #( name = 'CC_MAIN' position = VALUE #( row = 62 column = 5 width = 780 height = 364 ) )

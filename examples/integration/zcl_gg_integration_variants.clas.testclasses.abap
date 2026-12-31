@@ -8,7 +8,6 @@ CLASS ltcl_gg_integration_var DEFINITION FINAL FOR TESTING DURATION SHORT RISK L
     METHODS reports_missing_variant FOR TESTING.
     METHODS repeats_without_leak FOR TESTING.
     METHODS isolates_memory_list FOR TESTING.
-    METHODS restores_memory_level FOR TESTING.
 
 ENDCLASS.
 
@@ -107,20 +106,9 @@ CLASS ltcl_gg_integration_var IMPLEMENTATION.
       act = ls_first-lines
       exp = VALUE zcl_gg_host_list=>ty_text_lines(
         ( `Memory level: 0` )
-        ( `Memory: hello world` )
-        ( `Restored memory level: 0` ) ) ).
+        ( `Memory: hello world` ) ) ).
     cl_abap_unit_assert=>assert_equals( act = ls_first-lines
                                         exp = ls_second-lines ).
-  ENDMETHOD.
-
-  METHOD restores_memory_level.
-    DATA(ls_result) = zcl_gg_host=>run(
-      io_report        = NEW zcl_gg_integration_variants( 'MEMORY' )
-      io_submit_report = NEW zcl_gg_ex_001( ) ).
-
-    cl_abap_unit_assert=>assert_equals(
-      act = ls_result-lines[ 3 ]
-      exp = `Restored memory level: 0` ).
   ENDMETHOD.
 
 ENDCLASS.

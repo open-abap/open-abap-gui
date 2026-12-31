@@ -127,7 +127,7 @@ CLASS zcl_gg_ex_219 IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD zif_gg_screen_provider_v1~build_screens.
-    io_builder->begin_screen( VALUE #( number = '0100' title = 'SALV tree with item types and events' next_screen = '0100' ok_code = 'GV_OK_CODE' width = 800 height = 644 ) ).
+    io_builder->begin_screen( VALUE #( number = '0100' next_screen = '0100' ok_code = 'GV_OK_CODE' width = 800 height = 644 ) ).
     io_builder->add_pushbutton( VALUE #( control = VALUE #( name = 'BTN_SELECTED' position = VALUE #( row = 10 column = 5 width = 100 height = 26 ) ) text = 'Selected' ucomm = 'SELECTED' ) ).
     io_builder->add_pushbutton( VALUE #( control = VALUE #( name = 'BTN_CHECKED' position = VALUE #( row = 10 column = 115 width = 90 height = 26 ) ) text = 'Checked' ucomm = 'CHECKED' ) ).
     io_builder->add_pushbutton( VALUE #( control = VALUE #( name = 'BTN_RENAME' position = VALUE #( row = 10 column = 215 width = 80 height = 26 ) ) text = 'Rename' ucomm = 'RENAME' ) ).

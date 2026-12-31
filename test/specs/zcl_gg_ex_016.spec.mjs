@@ -8,7 +8,7 @@ test(`ZCL_GG_EX_016 — renders and submits a required parameter`, async ({page,
   await expect(page.getByRole("alert")).toHaveCount(0);
   await submit(page);
   await expectPageKind(page, "SELECTION");
-  await expect(page.getByRole("alert")).toContainText("P_NAME");
+  await expect(page.getByRole("alert")).toHaveText('Make an entry in mandatory field "Name"');
   await expect(page.locator('[name="P_NAME"]')).toHaveAttribute("aria-invalid", "true");
   await page.locator('[name="P_NAME"]').fill("Ada");
   await submit(page);

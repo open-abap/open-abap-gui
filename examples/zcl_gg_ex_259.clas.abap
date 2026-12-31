@@ -122,7 +122,7 @@ CLASS zcl_gg_ex_259 IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD zif_gg_screen_provider_v1~build_screens.
-    io_builder->begin_screen( VALUE #( number = '0100' title = 'Docked and floating containers' next_screen = '0100' ok_code = 'GV_OK_CODE' width = 800 height = 644 ) ).
+    io_builder->begin_screen( VALUE #( number = '0100' next_screen = '0100' ok_code = 'GV_OK_CODE' width = 800 height = 644 ) ).
     io_builder->add_pushbutton( VALUE #( control = VALUE #( name = 'BTN_RIGHT' position = VALUE #( row = 10 column = 5 width = 120 height = 26 ) ) text = 'Dock right' ucomm = 'RIGHT' ) ).
     io_builder->add_pushbutton( VALUE #( control = VALUE #( name = 'BTN_TOP' position = VALUE #( row = 10 column = 135 width = 100 height = 26 ) ) text = 'Dock top' ucomm = 'TOP' ) ).
     io_builder->add_pushbutton( VALUE #( control = VALUE #( name = 'BTN_BOTTOM' position = VALUE #( row = 10 column = 245 width = 130 height = 26 ) ) text = 'Dock bottom' ucomm = 'BOTTOM' ) ).

@@ -6,4 +6,9 @@ test(`ZCL_GG_EX_039 — a free-text message, then the program has ended`, async 
   await openEndedExample(page, host, 39);
   await expect(statusMessage(page)).toHaveText("free text");
   await expect(statusMessage(page)).toHaveClass(/wb-status-info/);
+  const info = page.getByRole("alertdialog", {name: "Information"});
+  await expect(info).toContainText("free text");
+  await expect(info.getByRole("button", {name: "OK", exact: true})).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(info).toHaveCount(0);
 });

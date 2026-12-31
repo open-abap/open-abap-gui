@@ -122,7 +122,7 @@ CLASS zcl_gg_ex_247 IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD zif_gg_screen_provider_v1~build_screens.
-    io_builder->begin_screen( VALUE #( number = '0100' title = 'Finding and filtering in a grid' next_screen = '0100' ok_code = 'GV_OK_CODE' width = 800 height = 644 ) ).
+    io_builder->begin_screen( VALUE #( number = '0100' next_screen = '0100' ok_code = 'GV_OK_CODE' width = 800 height = 644 ) ).
     io_builder->add_pushbutton( VALUE #( control = VALUE #( name = 'BTN_READ' position = VALUE #( row = 10 column = 5 width = 130 height = 26 ) ) text = 'Read filter' ucomm = 'READ' ) ).
     io_builder->add_pushbutton( VALUE #( control = VALUE #( name = 'BTN_PRESET' position = VALUE #( row = 10 column = 145 width = 150 height = 26 ) ) text = 'Preset filter' ucomm = 'PRESET' ) ).
     io_builder->add_pushbutton( VALUE #( control = VALUE #( name = 'BTN_SORTS' position = VALUE #( row = 10 column = 305 width = 120 height = 26 ) ) text = 'Read sorts' ucomm = 'SORTS' ) ).

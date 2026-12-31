@@ -15,11 +15,11 @@ test("ZCL_GG_EX_279 — the caller of a FORM goes on behind its popup", async ({
 test("ZCL_GG_EX_279 — a line of the list shows its details, Back returns level by level", async ({page, host}) => {
   await openExample(page, host, 279);
   await submit(page, "Show list");
-  await expect(page.locator(".gg-list-line")).toHaveText(["4711", "4712", "4713"]);
+  await expect(page.locator(".gg-list-line")).toHaveText(["Orders of the week", "4711", "4712", "4713"]);
   await page.getByText("4712").dblclick();
   await expect(page.locator(".gg-list-line")).toHaveText(["Items of order 4712"]);
   await submit(page, "Back");
-  await expect(page.locator(".gg-list-line")).toHaveText(["4711", "4712", "4713"]);
+  await expect(page.locator(".gg-list-line")).toHaveText(["Orders of the week", "4711", "4712", "4713"]);
   await submit(page, "Back");
   await expect(page.getByRole("button", {name: "Show list"})).toBeVisible();
 });

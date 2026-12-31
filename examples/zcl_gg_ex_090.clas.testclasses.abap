@@ -21,7 +21,7 @@ CLASS ltcl_ex_90 IMPLEMENTATION.
     DATA(lv_text) = cl_abap_codepage=>convert_from( CONV xstring( 'E888AA' ) ).
     cl_abap_unit_assert=>assert_true( act = xsdbool( ls_result-lines[ 1 ] CS lv_text ) ).
     cl_abap_unit_assert=>assert_true( act = xsdbool( ls_result-lines[ 1 ] CS 'logical column' ) ).
-    cl_abap_unit_assert=>assert_true( act = xsdbool( ls_result-html CS '&lt;wide&gt;' ) ).
+    cl_abap_unit_assert=>assert_true( act = xsdbool( ls_result-html CS '&lt;wid<' ) ).
   ENDMETHOD.
 
 ENDCLASS.

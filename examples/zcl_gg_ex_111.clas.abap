@@ -118,16 +118,16 @@ CLASS zcl_gg_ex_111 IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD zif_gg_screen_provider_v1~build_screens.
-    io_builder->begin_screen( VALUE #( number = '0100' title = 'Nested screen calls' next_screen = '0100' ok_code = 'GV_OK_CODE' width = 800 height = 644 ) ).
+    io_builder->begin_screen( VALUE #( number = '0100' next_screen = '0100' ok_code = 'GV_OK_CODE' width = 800 height = 644 ) ).
     io_builder->add_pushbutton( VALUE #( control = VALUE #( name = 'BTN_FIRST' position = VALUE #( row = 10 column = 5 width = 180 height = 26 ) ) text = 'Call screen 200' ucomm = 'CALL200' ) ).
     io_builder->add_text( VALUE #( control = VALUE #( name = 'LBL_TRAIL' position = VALUE #( row = 62 column = 5 width = 100 height = 26 ) ) text = 'Calls' ) ).
     io_builder->add_output_field( VALUE #( control = VALUE #( name = 'GV_TRAIL' position = VALUE #( row = 62 column = 115 width = 600 height = 26 ) ) data_type = VALUE #( typ = 'C' length = 60 ) ) ).
     io_builder->end_screen( ).
-    io_builder->begin_screen( VALUE #( number = '0200' title = 'Screen 200' next_screen = '0200' ok_code = 'GV_OK_CODE' modal = abap_true width = 500 height = 124 ) ).
+    io_builder->begin_screen( VALUE #( number = '0200' next_screen = '0200' ok_code = 'GV_OK_CODE' modal = abap_true width = 500 height = 124 ) ).
     io_builder->add_text( VALUE #( control = VALUE #( name = 'LBL_200' position = VALUE #( row = 10 column = 5 width = 250 height = 26 ) ) text = 'Called from screen 100' ) ).
     io_builder->add_pushbutton( VALUE #( control = VALUE #( name = 'BTN_SECOND' position = VALUE #( row = 62 column = 5 width = 180 height = 26 ) ) text = 'Call screen 300' ucomm = 'CALL300' ) ).
     io_builder->end_screen( ).
-    io_builder->begin_screen( VALUE #( number = '0300' title = 'Screen 300' next_screen = '0300' ok_code = 'GV_OK_CODE' modal = abap_true width = 500 height = 98 ) ).
+    io_builder->begin_screen( VALUE #( number = '0300' next_screen = '0300' ok_code = 'GV_OK_CODE' modal = abap_true width = 500 height = 98 ) ).
     io_builder->add_text( VALUE #( control = VALUE #( name = 'LBL_300' position = VALUE #( row = 10 column = 5 width = 250 height = 26 ) ) text = 'Called from screen 200' ) ).
     io_builder->end_screen( ).
   ENDMETHOD.

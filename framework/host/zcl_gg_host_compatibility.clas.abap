@@ -93,10 +93,20 @@ CLASS zcl_gg_host_compatibility DEFINITION PUBLIC FINAL CREATE PUBLIC.
 
     METHODS clipboard_input RETURNING VALUE(rv_text) TYPE string.
 
+    "! Messages the function modules sent themselves.
+    METHODS get_messages
+      RETURNING VALUE(rt_messages) TYPE zif_gg_host_html_v1=>ty_messages.
+
     METHODS get_downloads
       RETURNING VALUE(rt_downloads) TYPE ty_downloads.
 
   PRIVATE SECTION.
+    DATA mt_messages TYPE zif_gg_host_html_v1=>ty_messages.
+
+    METHODS field_help_values
+      IMPORTING is_field         TYPE any
+      RETURNING VALUE(rt_values) TYPE zif_gg_compatibility_v1=>ty_popup_help_values.
+
     DATA mt_commentary TYPE slis_t_listheader.
     CLASS-DATA gv_step_asks TYPE abap_bool.
     CLASS-DATA gt_step_answers TYPE zif_gg_compatibility_v1=>ty_popup_answers.
@@ -807,12 +817,22 @@ CLASS zcl_gg_host_compatibility IMPLEMENTATION.
   METHOD zif_gg_compatibility_v1~alv_variant_f4.
 * The page offers the layouts when the event is through; the program goes on as
 * if the user had left the list.
+    IF zcl_gg_alv_layouts=>get_layouts( is_variant ) IS INITIAL.
+      IF cv_exit IS SUPPLIED.
+        CLEAR cv_exit.
+      ENDIF.
+      IF iv_not_found IS SUPPLIED.
+        sy-subrc = iv_not_found.
+      ELSE.
+* A program that does not handle NOT_FOUND gets its message.
+        APPEND VALUE #( type = zif_gg_session_types_v1=>message_type_success
+                        text = 'No layout found' ) TO mt_messages.
+        sy-subrc = 0.
+      ENDIF.
+      RETURN.
+    ENDIF.
     IF cv_exit IS SUPPLIED.
       cv_exit = abap_true.
-    ENDIF.
-    IF zcl_gg_alv_layouts=>get_layouts( is_variant ) IS INITIAL.
-      sy-subrc = iv_not_found.
-      RETURN.
     ENDIF.
     zcl_gg_alv_layouts=>offer_layouts( is_variant = is_variant ).
     sy-subrc = 0.
@@ -979,6 +999,58 @@ CLASS zcl_gg_host_compatibility IMPLEMENTATION.
     ENDIF.
   ENDMETHOD.
 
+  METHOD field_help_values.
+* The fixed values of the field's domain. A value help from a check table needs
+* foreign key metadata, which open-abap does not have.
+    ASSIGN COMPONENT 'TABNAME' OF STRUCTURE is_field TO FIELD-SYMBOL(<lv_table>).
+    IF sy-subrc <> 0 OR <lv_table> IS INITIAL.
+      RETURN.
+    ENDIF.
+    ASSIGN COMPONENT 'FIELDNAME' OF STRUCTURE is_field TO FIELD-SYMBOL(<lv_field>).
+    IF sy-subrc <> 0 OR <lv_field> IS INITIAL.
+      RETURN.
+    ENDIF.
+    LOOP AT domain_fixed_values( |{ <lv_table> }-{ <lv_field> }| ) INTO DATA(ls_fixed).
+      APPEND VALUE #( key  = ls_fixed-key
+                      text = ls_fixed-text ) TO rt_values.
+    ENDLOOP.
+  ENDMETHOD.
+
+  METHOD get_messages.
+    rt_messages = mt_messages.
+  ENDMETHOD.
+
+  METHOD zif_gg_compatibility_v1~transaction_read.
+    DATA(ls_transaction) = zcl_gg_transaction_registry=>lookup( iv_transaction ).
+    IF ls_transaction-tcode IS INITIAL.
+      IF iv_not_found IS INITIAL.
+        RAISE EXCEPTION TYPE zcx_gg_runtime_error
+          EXPORTING
+            iv_error = zcx_gg_runtime_error=>raise_exception
+            iv_text  = |Exception condition "NOT_FOUND" of RPY_TRANSACTION_READ triggered|.
+      ENDIF.
+      sy-subrc = iv_not_found.
+      RETURN.
+    ENDIF.
+    IF ct_tcodes IS SUPPLIED.
+      CLEAR ct_tcodes.
+      APPEND INITIAL LINE TO ct_tcodes ASSIGNING FIELD-SYMBOL(<ls_tcode>).
+      ASSIGN COMPONENT 'TCODE' OF STRUCTURE <ls_tcode> TO FIELD-SYMBOL(<lv_component>).
+      IF sy-subrc = 0.
+        <lv_component> = ls_transaction-tcode.
+      ENDIF.
+      ASSIGN COMPONENT 'PGMNA' OF STRUCTURE <ls_tcode> TO <lv_component>.
+      IF sy-subrc = 0.
+        <lv_component> = ls_transaction-program.
+      ENDIF.
+      ASSIGN COMPONENT 'DYPNO' OF STRUCTURE <ls_tcode> TO <lv_component>.
+      IF sy-subrc = 0 AND ls_transaction-kind = zcl_gg_transaction_registry=>kind_report.
+        <lv_component> = '1000'.
+      ENDIF.
+    ENDIF.
+    sy-subrc = 0.
+  ENDMETHOD.
+
   METHOD capture_popup_fields.
     CLEAR ms_popup-fields.
     LOOP AT it_fields ASSIGNING FIELD-SYMBOL(<ls_field>).
@@ -997,7 +1069,10 @@ CLASS zcl_gg_host_compatibility IMPLEMENTATION.
       IF sy-subrc = 0.
         lv_value = <lv_value>.
       ENDIF.
-      APPEND VALUE #( name = lv_name text = lv_text value = lv_value ) TO ms_popup-fields.
+      APPEND VALUE #( name        = lv_name
+                      text        = lv_text
+                      value       = lv_value
+                      help_values = field_help_values( <ls_field> ) ) TO ms_popup-fields.
     ENDLOOP.
   ENDMETHOD.
 

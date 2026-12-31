@@ -130,7 +130,7 @@ CLASS zcl_gg_ex_280 IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD zif_gg_screen_provider_v1~build_screens.
-    io_builder->begin_screen( VALUE #( number = '0100' title = 'A screen called from a list' next_screen = '0100' ok_code = 'GV_OK_CODE' width = 800 height = 644 ) ).
+    io_builder->begin_screen( VALUE #( number = '0100' next_screen = '0100' ok_code = 'GV_OK_CODE' width = 800 height = 644 ) ).
     io_builder->add_pushbutton( VALUE #( control = VALUE #( name = 'BTN_RELEASE' position = VALUE #( row = 10 column = 5 width = 90 height = 26 ) ) text = 'Release' ucomm = 'RELEASE' ) ).
     io_builder->add_pushbutton( VALUE #( control = VALUE #( name = 'BTN_CLOSE' position = VALUE #( row = 10 column = 105 width = 130 height = 26 ) ) text = 'Close order' ucomm = 'CLOSE' ) ).
     io_builder->add_text( VALUE #( control = VALUE #( name = 'LBL_STATE' position = VALUE #( row = 62 column = 5 width = 60 height = 26 ) ) text = 'State' ) ).
@@ -193,6 +193,15 @@ CLASS zcl_gg_ex_280 IMPLEMENTATION.
     ENDIF.
     IF line_exists( ct_values[ name = 'GV_RUNS' ] ).
       gv_runs = ct_values[ name = 'GV_RUNS' ]-value.
+    ENDIF.
+    IF is_context-screen = '0100'.
+      io_session->get_dialog( )->set_status( VALUE #( status = 'MAIN' active_pf_keys = VALUE #(
+        ( 3 )
+        ( 12 )
+        ( 15 ) ) pf_actions = VALUE #(
+        ( number = 3 ucomm = 'CLOSE' )
+        ( number = 12 ucomm = 'CLOSE' )
+        ( number = 15 ucomm = 'CLOSE' ) ) ) ).
     ENDIF.
     TRY.
         output_modules(
@@ -292,8 +301,14 @@ CLASS zcl_gg_ex_280 IMPLEMENTATION.
   METHOD output_modules.
     CASE is_context-module.
       WHEN 'STATUS_0100'.
-        io_session->get_dialog( )->set_status( VALUE #( status = 'MAIN' ) ).
-        io_session->get_dialog( )->set_title( 'MAIN' ).
+        io_session->get_dialog( )->set_status( VALUE #( status = 'MAIN' active_ucomm = VALUE #( ( 'CLOSE' ) ) active_pf_keys = VALUE #(
+          ( 3 )
+          ( 12 )
+          ( 15 ) ) pf_actions = VALUE #(
+          ( number = 3 ucomm = 'CLOSE' )
+          ( number = 12 ucomm = 'CLOSE' )
+          ( number = 15 ucomm = 'CLOSE' ) ) ) ).
+        io_session->get_dialog( )->set_title( 'Order' ).
       WHEN OTHERS.
         RETURN.
     ENDCASE.
@@ -314,7 +329,7 @@ CLASS zcl_gg_ex_280 IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD zif_gg_list_processing_v1~get_settings.
-    RETURN.
+    rs_settings = VALUE #( line_selection = abap_true ).
   ENDMETHOD.
 
   METHOD zif_gg_list_processing_v1~top_of_page.

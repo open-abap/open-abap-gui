@@ -97,6 +97,14 @@ CLASS zcl_gg_host_dynpro DEFINITION PUBLIC FINAL CREATE PUBLIC.
       IMPORTING
         ir_state TYPE REF TO data.
 
+    "! The screen shown has a required field without a value, so it cannot be
+    "! skipped.
+    CLASS-METHODS misses_required
+      IMPORTING
+        is_result        TYPE ty_result
+      RETURNING
+        VALUE(rv_misses) TYPE abap_bool.
+
   PRIVATE SECTION.
 * The field attributes the screens are defined with. Each PBO starts from
 * them, and LOOP AT SCREEN changes them from there.
@@ -258,12 +266,31 @@ CLASS zcl_gg_host_dynpro DEFINITION PUBLIC FINAL CREATE PUBLIC.
       RETURNING
         VALUE(rv_allowed) TYPE abap_bool.
 
+* The screen the page shows. Calling one the program does not have is a
+* runtime error.
+    CLASS-METHODS shown_screen
+      IMPORTING
+        it_screens       TYPE zcl_gg_host_dynpro_builder=>ty_screens
+        iv_screen        TYPE zif_gg_dynpro_types_v1=>ty_screen_number
+        iv_terminal      TYPE abap_bool
+        iv_title         TYPE string
+      RETURNING
+        VALUE(rs_screen) TYPE zif_gg_dynpro_types_v1=>ty_screen.
+
     CLASS-METHODS render_terminal_page
       IMPORTING
         iv_session_id TYPE string
         iv_page_id    TYPE string
       CHANGING
         cs_result     TYPE ty_result.
+
+* A list a module writes has the title, the settings and the page events of
+* the program, like the list of a report.
+    CLASS-METHODS prepare_list
+      IMPORTING
+        io_program TYPE REF TO zif_gg_dynpro_v1
+        io_list    TYPE REF TO zcl_gg_host_list
+        io_session TYPE REF TO zcl_gg_host_session.
 
 * sy-repid in a module: the program the class was converted from.
     CLASS-METHODS program_name
@@ -365,6 +392,15 @@ CLASS zcl_gg_host_dynpro DEFINITION PUBLIC FINAL CREATE PUBLIC.
         iv_ucomm       TYPE zif_gg_dynpro_types_v1=>ty_ucomm
       RETURNING
         VALUE(rv_exit) TYPE abap_bool.
+
+    CLASS-METHODS empty_required
+      IMPORTING
+        it_states        TYPE zif_gg_dynpro_types_v1=>ty_states
+        it_values        TYPE zif_gg_dynpro_types_v1=>ty_values
+        it_controls      TYPE zcl_gg_host_dynpro_builder=>ty_controls
+        iv_screen        TYPE zif_gg_dynpro_types_v1=>ty_screen_number
+      RETURNING
+        VALUE(rt_states) TYPE zif_gg_dynpro_types_v1=>ty_states.
 
     CLASS-METHODS check_required
       IMPORTING
@@ -585,6 +621,10 @@ CLASS zcl_gg_host_dynpro IMPLEMENTATION.
       io_list       = lo_list
       iv_program    = program_name( io_program )
       iv_processor  = zif_gg_session_types_v1=>processor_dynpro ).
+    prepare_list(
+      io_program = io_program
+      io_list    = lo_list
+      io_session = lo_session ).
     lo_session->zif_gg_session_v1~get_compatibility( )->set_popup_request(
       iv_action  = iv_popup_action
       it_values  = it_popup_values
@@ -892,7 +932,12 @@ CLASS zcl_gg_host_dynpro IMPLEMENTATION.
     rs_result-lines = lo_list->finish_output( ).
     rs_result-live_list = lo_list.
     rs_result-render_lines = lo_list->get_render_lines( ).
-    READ TABLE lt_screens INTO ls_screen WITH KEY number = lv_screen.
+    ls_screen = shown_screen(
+      it_screens  = lt_screens
+      iv_screen   = lv_screen
+      iv_terminal = rs_result-terminal_state
+      iv_title    = lo_session->get_window_title( ) ).
+    lo_session->set_window_title( COND #( WHEN rs_result-title IS INITIAL THEN ls_screen-title ELSE rs_result-title ) ).
     lv_session_id = COND #( WHEN iv_session_id IS INITIAL
       THEN next_run_id( ) ELSE iv_session_id ).
     lv_page_id = COND #( WHEN iv_page_id IS INITIAL
@@ -1346,6 +1391,28 @@ CLASS zcl_gg_host_dynpro IMPLEMENTATION.
     IF iv_exit = abap_true.
       RETURN.
     ENDIF.
+    LOOP AT empty_required(
+        it_states   = it_states
+        it_values   = it_values
+        it_controls = it_controls
+        iv_screen   = iv_screen ) INTO DATA(ls_state).
+      io_session->zif_gg_dialog_session_v1~set_cursor( VALUE #( field = ls_state-name row = ls_state-row ) ).
+      io_session->zif_gg_session_v1~message( VALUE #(
+        type  = zif_gg_session_types_v1=>message_type_error
+        text  = `Fill in all required entry fields`
+        field = ls_state-name ) ).
+    ENDLOOP.
+  ENDMETHOD.
+
+  METHOD misses_required.
+    rv_misses = xsdbool( empty_required(
+      it_states   = is_result-states
+      it_values   = is_result-values
+      it_controls = is_result-controls
+      iv_screen   = is_result-screen ) IS NOT INITIAL ).
+  ENDMETHOD.
+
+  METHOD empty_required.
     LOOP AT it_states INTO DATA(ls_state)
         WHERE required = abap_true AND input = abap_true.
       IF ls_state-visible = abap_false OR ls_state-enabled = abap_false
@@ -1361,11 +1428,7 @@ CLASS zcl_gg_host_dynpro IMPLEMENTATION.
       IF sy-subrc = 0 AND ls_value-value IS NOT INITIAL.
         CONTINUE.
       ENDIF.
-      io_session->zif_gg_dialog_session_v1~set_cursor( VALUE #( field = ls_state-name row = ls_state-row ) ).
-      io_session->zif_gg_session_v1~message( VALUE #(
-        type  = zif_gg_session_types_v1=>message_type_error
-        text  = `Fill in all required entry fields`
-        field = ls_state-name ) ).
+      INSERT ls_state INTO TABLE rt_states.
     ENDLOOP.
   ENDMETHOD.
 
@@ -2048,6 +2111,24 @@ CLASS zcl_gg_host_dynpro IMPLEMENTATION.
     ENDIF.
   ENDMETHOD.
 
+  METHOD shown_screen.
+    READ TABLE it_screens INTO rs_screen WITH KEY number = iv_screen.
+    IF sy-subrc <> 0
+        AND iv_screen IS NOT INITIAL
+        AND iv_screen <> '0000'
+        AND iv_terminal = abap_false.
+      RAISE EXCEPTION TYPE zcx_gg_runtime_error
+        EXPORTING
+          iv_error = zcx_gg_runtime_error=>dynpro_not_found
+          iv_text  = |Screen { iv_screen } does not exist|.
+    ENDIF.
+* Without SET TITLEBAR the window keeps its title, which is SAP before the
+* program has shown anything.
+    IF rs_screen-title IS INITIAL.
+      rs_screen-title = COND #( WHEN iv_title IS INITIAL THEN `SAP` ELSE iv_title ).
+    ENDIF.
+  ENDMETHOD.
+
   METHOD render_terminal_page.
     IF cs_result-terminal_state = abap_true.
       cs_result-page_kind = zif_gg_host_html_v1=>page_terminal.
@@ -2058,6 +2139,39 @@ CLASS zcl_gg_host_dynpro IMPLEMENTATION.
         iv_text       = cs_result-terminal
         it_messages   = cs_result-messages ).
     ENDIF.
+  ENDMETHOD.
+
+  METHOD prepare_list.
+    DATA lo_object TYPE REF TO object.
+    DATA lo_transaction TYPE REF TO zif_gg_transaction_v1.
+    DATA lo_events TYPE REF TO zif_gg_list_processing_v1.
+    DATA ls_transaction TYPE zif_gg_transaction_v1=>ty_transaction.
+
+    TRY.
+        lo_object = CAST zcl_gg_host_report_dynpro( io_program )->get_provider( ).
+      CATCH cx_sy_move_cast_error.
+        lo_object = io_program.
+    ENDTRY.
+    TRY.
+        lo_transaction ?= lo_object.
+        DATA(lv_class_name) = cl_abap_classdescr=>get_class_name( lo_object ).
+        REPLACE FIRST OCCURRENCE OF '\CLASS=' IN lv_class_name WITH ''.
+        CALL METHOD (lv_class_name)=>('ZIF_GG_TRANSACTION_V1~GET_TRANSACTION')
+          RECEIVING
+            rs_transaction = ls_transaction.
+      CATCH cx_sy_move_cast_error.
+        CLEAR ls_transaction.
+    ENDTRY.
+    io_list->use_standard_heading( ls_transaction-description ).
+    TRY.
+        lo_events ?= lo_object.
+      CATCH cx_sy_move_cast_error.
+        RETURN.
+    ENDTRY.
+    io_list->set_handler(
+      io_session = io_session
+      io_handler = lo_events ).
+    io_list->apply_settings( lo_events->get_settings( io_session ) ).
   ENDMETHOD.
 
   METHOD program_name.

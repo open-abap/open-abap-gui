@@ -34,6 +34,7 @@ CLASS zcl_gg_workbench DEFINITION PUBLIC FINAL CREATE PUBLIC.
         iv_error       TYPE string OPTIONAL
         iv_type        TYPE zif_gg_session_types_v1=>ty_message_type DEFAULT zif_gg_session_types_v1=>message_type_error
         is_message     TYPE zif_gg_session_types_v1=>ty_message OPTIONAL
+        it_messages    TYPE zif_gg_host_html_v1=>ty_messages OPTIONAL
         iv_session_id  TYPE string OPTIONAL
         iv_page_id     TYPE string OPTIONAL
 * No program runs in this GUI session any more.
@@ -83,10 +84,11 @@ CLASS zcl_gg_workbench IMPLEMENTATION.
   METHOD render_message.
     DATA(ls_shown) = zcl_gg_host_html=>status_message( it_messages ).
     rv_html = render_workbench(
-      iv_error   = ls_shown-text
-      iv_type    = ls_shown-type
-      is_message = VALUE #( it_messages[ lines( it_messages ) ] OPTIONAL )
-      iv_menu    = abap_true ).
+      iv_error    = ls_shown-text
+      iv_type     = ls_shown-type
+      is_message  = VALUE #( it_messages[ lines( it_messages ) ] OPTIONAL )
+      it_messages = it_messages
+      iv_menu     = abap_true ).
   ENDMETHOD.
 
   METHOD render_workbench.
@@ -184,9 +186,10 @@ CLASS zcl_gg_workbench IMPLEMENTATION.
       render_logo( ) &&
       '</section></main></div>'.
     rv_html = rv_html && zcl_gg_workbench_utility=>render_bottom(
-      iv_message = iv_error
-      iv_type    = iv_type
-      is_message = is_message ).
+      iv_message  = iv_error
+      iv_type     = iv_type
+      is_message  = is_message
+      it_messages = it_messages ).
   ENDMETHOD.
 
   METHOD render_splitter.

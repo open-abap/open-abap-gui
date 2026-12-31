@@ -122,7 +122,7 @@ CLASS zcl_gg_ex_235 IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD zif_gg_screen_provider_v1~build_screens.
-    io_builder->begin_screen( VALUE #( number = '0100' title = 'SALV functions: one by one, in groups, all' next_screen = '0100' ok_code = 'GV_OK_CODE' width = 800 height = 644 ) ).
+    io_builder->begin_screen( VALUE #( number = '0100' next_screen = '0100' ok_code = 'GV_OK_CODE' width = 800 height = 644 ) ).
     io_builder->add_pushbutton( VALUE #( control = VALUE #( name = 'BTN_ALL' position = VALUE #( row = 10 column = 5 width = 80 height = 26 ) ) text = 'All' ucomm = 'ALL' ) ).
     io_builder->add_pushbutton( VALUE #( control = VALUE #( name = 'BTN_DEFAULT' position = VALUE #( row = 10 column = 95 width = 130 height = 26 ) ) text = 'Default set' ucomm = 'DEFAULT' ) ).
     io_builder->add_pushbutton( VALUE #( control = VALUE #( name = 'BTN_SINGLE' position = VALUE #( row = 10 column = 235 width = 120 height = 26 ) ) text = 'One by one' ucomm = 'SINGLE' ) ).

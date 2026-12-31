@@ -1,9 +1,7 @@
 REPORT zgg_ex_172.
 
 * A transaction display that reads the transaction's attributes with the
-* function module RPY_TRANSACTION_READ. A system without that function module
-* fails the step with CX_SY_DYN_CALL_ILLEGAL_FUNC, and the failure names the
-* function module that is missing.
+* function module RPY_TRANSACTION_READ.
 
 PARAMETERS p_tcode TYPE c LENGTH 20 DEFAULT 'SE38'.
 

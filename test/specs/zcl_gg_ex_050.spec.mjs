@@ -1,7 +1,6 @@
-import {test, expect, openExample, submit, expectPageKind} from "../fixtures.mjs";
+import {test, openEndedExample} from "../fixtures.mjs";
 
-test(`ZCL_GG_EX_050 â€” renders list-processing output`, async ({page, host}) => {
-  await openExample(page, host, 50);
-  await expectPageKind(page, "LIST");
-  await expect(page.locator(".gg-list-line")).toHaveText("inside the list processor");
+// LEAVE LIST-PROCESSING ends the list before it is shown.
+test(`ZCL_GG_EX_050 — leaves list processing without a list`, async ({page, host}) => {
+  await openEndedExample(page, host, 50);
 });

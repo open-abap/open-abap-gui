@@ -122,7 +122,7 @@ CLASS zcl_gg_ex_267 IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD zif_gg_screen_provider_v1~build_screens.
-    io_builder->begin_screen( VALUE #( number = '0100' title = 'Arranging the columns of a wide ALV grid' next_screen = '0100' ok_code = 'GV_OK_CODE' width = 800 height = 644 ) ).
+    io_builder->begin_screen( VALUE #( number = '0100' next_screen = '0100' ok_code = 'GV_OK_CODE' width = 800 height = 644 ) ).
     io_builder->add_pushbutton( VALUE #( control = VALUE #( name = 'BTN_KEYS' position = VALUE #( row = 10 column = 5 width = 190 height = 26 ) ) text = 'Key columns fixed' ucomm = 'KEYS' ) ).
     io_builder->add_pushbutton( VALUE #( control = VALUE #( name = 'BTN_LOOSE' position = VALUE #( row = 10 column = 205 width = 160 height = 26 ) ) text = 'Keys not fixed' ucomm = 'LOOSE' ) ).
     io_builder->add_pushbutton( VALUE #( control = VALUE #( name = 'BTN_EXCLUDE' position = VALUE #( row = 10 column = 375 width = 170 height = 26 ) ) text = 'Fewer functions' ucomm = 'EXCLUDE' ) ).

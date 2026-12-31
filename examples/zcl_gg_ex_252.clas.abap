@@ -122,7 +122,7 @@ CLASS zcl_gg_ex_252 IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD zif_gg_screen_provider_v1~build_screens.
-    io_builder->begin_screen( VALUE #( number = '0100' title = 'Column groups and workbooks of a SALV list' next_screen = '0100' ok_code = 'GV_OK_CODE' width = 800 height = 644 ) ).
+    io_builder->begin_screen( VALUE #( number = '0100' next_screen = '0100' ok_code = 'GV_OK_CODE' width = 800 height = 644 ) ).
     io_builder->add_pushbutton( VALUE #( control = VALUE #( name = 'BTN_XLSX' position = VALUE #( row = 10 column = 5 width = 180 height = 26 ) ) text = 'Save as workbook' ucomm = 'XLSX' ) ).
     io_builder->add_pushbutton( VALUE #( control = VALUE #( name = 'BTN_EXML' position = VALUE #( row = 10 column = 195 width = 190 height = 26 ) ) text = 'Save as Excel XML' ucomm = 'EXML' ) ).
     io_builder->add_pushbutton( VALUE #( control = VALUE #( name = 'BTN_READ' position = VALUE #( row = 10 column = 395 width = 140 height = 26 ) ) text = 'Read columns' ucomm = 'READ' ) ).

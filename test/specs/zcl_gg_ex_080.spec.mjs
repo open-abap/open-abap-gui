@@ -1,6 +1,6 @@
 import {test, expect, openExample, submit, expectPageKind} from "../fixtures.mjs";
 
-test("ZCL_GG_EX_080 - runs field, radio, block, and range validation before AT SELECTION-SCREEN", async ({page, host}) => {
+test("ZCL_GG_EX_080 - runs field, radio and block validation before AT SELECTION-SCREEN", async ({page, host}) => {
   await openExample(page, host, 80);
   await page.locator('[name="P_FLD"]').fill("bad");
   await page.locator('[name="P_REQ"]').fill("ok");
@@ -10,7 +10,8 @@ test("ZCL_GG_EX_080 - runs field, radio, block, and range validation before AT S
   await page.locator('[name="P_FLD"]').fill("good");
   await submit(page);
   await expectPageKind(page, "LIST");
-  await expect(page.locator(".gg-list-line")).toHaveText(/^FIELD>.*RADIO.*>SCREEN$/);
-  await expect(page.locator(".gg-list-line")).toHaveText(/BLOCK/);
-  await expect(page.locator(".gg-list-line")).toHaveText(/END/);
+  // The rejected round keeps the order it recorded: an error sends the screen
+  // again without AT SELECTION-SCREEN OUTPUT. ON END OF needs the dialog for
+  // multiple selections.
+  await expect(page.locator(".gg-list-line")).toHaveText("FIELD>FIELD>RADIO>BLOCK>SCREEN");
 });

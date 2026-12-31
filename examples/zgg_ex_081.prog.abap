@@ -4,7 +4,7 @@ PARAMETERS p_good TYPE c LENGTH 20.
 PARAMETERS p_bad TYPE c LENGTH 20 OBLIGATORY.
 
 AT SELECTION-SCREEN ON p_bad.
-  IF p_bad = 'bad'.
+  IF p_bad = 'BAD'.
     MESSAGE 'Failing value rejected' TYPE 'E'.
   ENDIF.
 

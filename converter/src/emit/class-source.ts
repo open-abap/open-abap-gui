@@ -936,7 +936,9 @@ function methodContext(ir: ReportIR, event: string, {parameters = [], statements
     activeCommands,
     activePFKeys,
     guiStatusMetadata: ir.guiStatusMetadata ?? {},
-    titlebarMetadata: ir.screenMetadata?.titlebars ?? ir.dynproMetadata?.titlebars ?? {},
+    guiStatusesKnown: ir.screenMetadata?.guiStatuses !== undefined,
+    programName: ir.programName,
+    titlebarMetadata: ir.screenMetadata?.titlebars ?? ir.dynproMetadata?.titlebars,
     selectionState: ir.statePlan?.selectionState ?? {},
     dynamicWriteTargets,
     dynamicCommentNames,
@@ -1201,12 +1203,6 @@ function eventBody(ir: ReportIR, event: string, sourceStatements: Statement[] = 
   context.screenStates = event === "at_selection_screen_output"
     ? { kind: "selection", table: "ct_states" }
     : storedScreenStates(screenStatePlan(ir).defaultKind);
-  if (event === "at_selection_screen_help_req") {
-    const write = statements.find((statement) => statement.kind === "Write");
-    // WRITE 'text': the help text.
-    const text = write ? lexedAst(write.text.trim())?.tokens()[1]?.token : undefined;
-    if (text instanceof Tokens.StringToken && text.getStr().startsWith("'")) return { body: [`rv_text = ${text.getStr()}.`], lowered: [] };
-  }
   const lowered = lowerStatements(statements, context);
   // A value or help request without a block of its own needs no values.
   const requestEvent = ["at_selection_screen_value_req", "at_selection_screen_help_req"].includes(event);
@@ -1354,6 +1350,7 @@ function listMethods(ir: ReportIR): GeneratedMethod[] {
       if (h.lineCount !== undefined) fields.push(`line_count = ${h.lineCount}`);
       if (h.footerLines !== undefined) fields.push(`footer_lines = ${h.footerLines}`);
       if (h.noStandardPageHeading) fields.push("no_standard_page_head = abap_true");
+      if (ir.eventBlocks?.some((block) => block.event === "at_line_selection")) fields.push("line_selection = abap_true");
       methods.push(method(`zif_gg_list_processing_v1~${name}`, fields.length ? [`rs_settings = VALUE #( ${fields.join(" ")} ).`] : []));
     } else {
       const event = name;
@@ -1978,7 +1975,8 @@ function dynproMethods(ir: ReportIR, metadata: Metadata | undefined = ir.dynproM
   const initial = screenNumber(metadata.initialScreen ?? screens[0]?.number ?? "0100");
   const screenFields = (screen: Metadata) => {
     const fields = [`number = '${screenNumber(screen.number)}'`];
-    if (screen.title) fields.push(`title = ${literal(screen.title)}`);
+    // The short text of a screen shows nowhere: a window without SET TITLEBAR
+    // is titled "SAP", which is the host's default.
     if (screen.nextScreen !== undefined) fields.push(`next_screen = '${screenNumber(screen.nextScreen)}'`);
     const okCode = screen.okCode ? String(screen.okCode).trim().toUpperCase() : screenOkCode(screen.elements);
     if (okCode) fields.push(`ok_code = '${okCode}'`);

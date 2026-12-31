@@ -124,7 +124,7 @@ CLASS zcl_gg_ex_276 IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD zif_gg_screen_provider_v1~build_screens.
-    io_builder->begin_screen( VALUE #( number = '0100' title = 'A grid of its own class, and a class hierarchy' next_screen = '0100' ok_code = 'GV_OK_CODE' width = 800 height = 644 ) ).
+    io_builder->begin_screen( VALUE #( number = '0100' next_screen = '0100' ok_code = 'GV_OK_CODE' width = 800 height = 644 ) ).
     io_builder->add_pushbutton( VALUE #( control = VALUE #( name = 'BTN_LOAD' position = VALUE #( row = 10 column = 5 width = 130 height = 26 ) ) text = 'Load orders' ucomm = 'LOAD' ) ).
     io_builder->add_pushbutton( VALUE #( control = VALUE #( name = 'BTN_MARK' position = VALUE #( row = 10 column = 145 width = 180 height = 26 ) ) text = 'Mark the largest' ucomm = 'MARK' ) ).
     io_builder->add_pushbutton( VALUE #( control = VALUE #( name = 'BTN_PRICES' position = VALUE #( row = 10 column = 335 width = 130 height = 26 ) ) text = 'Price rules' ucomm = 'PRICES' ) ).

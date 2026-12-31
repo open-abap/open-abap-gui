@@ -282,12 +282,33 @@ CLASS zcl_gg_host_html IMPLEMENTATION.
     rv_html = rv_html && |.gg-list-page-title\{min-width:0;overflow:hidden;text-overflow:ellipsis;\}|.
     rv_html = rv_html && |.gg-list-page-number\{flex:0 0 auto;\}|.
     rv_html = rv_html && |.gg-list-fragment\{white-space:pre;\}|.
-    rv_html = rv_html && |.gg-list .gg-color-heading\{background:#c7eaf2;color:#123b64;font-weight:700;\}|.
-    rv_html = rv_html && |.gg-list .gg-color-key\{color:#075e9a;text-decoration:underline;text-decoration-style:dotted;\}|.
-    rv_html = rv_html && |.gg-list .gg-color-positive\{color:#146c2e;\}|.
-    rv_html = rv_html && |.gg-list .gg-color-negative\{background:#ff9b91;color:#7f1d1d;\}|.
-    rv_html = rv_html && |.gg-list .gg-color-total\{font-weight:700;border-top:1px solid #6f879b;\}|.
-    rv_html = rv_html && |.gg-list .gg-color-group\{font-weight:600;border-top:1px solid #9eb5c8;\}|.
+* The colors of FORMAT COLOR; INVERSE colors the text instead of its background.
+    rv_html = rv_html && |.gg-symbol\{display:inline-block;width:1ch;text-align:center;overflow:visible;\}|.
+    rv_html = rv_html && |.gg-list .gg-format\{color:#000;font-weight:400;border-top:0;text-decoration:none;\}|.
+    rv_html = rv_html && |.gg-list .gg-color-background.gg-intensified\{color:#003d84!important;\}|.
+    rv_html = rv_html && |.gg-list .gg-color-heading\{background:#cfeaf2;\}|.
+    rv_html = rv_html && |.gg-list .gg-color-normal\{background:#d9e5f0;\}|.
+    rv_html = rv_html && |.gg-list .gg-color-total\{background:#fcf6b8;\}|.
+    rv_html = rv_html && |.gg-list .gg-color-key\{background:#cce3e3;\}|.
+    rv_html = rv_html && |.gg-list .gg-color-positive\{background:#c6f9c1;\}|.
+    rv_html = rv_html && |.gg-list .gg-color-negative\{background:#ffc4bd;\}|.
+    rv_html = rv_html && |.gg-list .gg-color-group\{background:#f6dcc0;\}|.
+    rv_html = rv_html && |.gg-list .gg-intensified\{color:#000!important;\}|.
+    rv_html = rv_html && |.gg-list .gg-color-heading.gg-intensified\{background:#a6e5f4;\}|.
+    rv_html = rv_html && |.gg-list .gg-color-normal.gg-intensified\{background:#c3d6e6;\}|.
+    rv_html = rv_html && |.gg-list .gg-color-total.gg-intensified\{background:#fbec6e;\}|.
+    rv_html = rv_html && |.gg-list .gg-color-key.gg-intensified\{background:#a2c3ea;\}|.
+    rv_html = rv_html && |.gg-list .gg-color-positive.gg-intensified\{background:#94e58c;\}|.
+    rv_html = rv_html && |.gg-list .gg-color-negative.gg-intensified\{background:#ff9b91;\}|.
+    rv_html = rv_html && |.gg-list .gg-color-group.gg-intensified\{background:#f0b987;\}|.
+    rv_html = rv_html && |.gg-list .gg-inverse.gg-format\{background:none;\}|.
+    rv_html = rv_html && |.gg-list .gg-inverse.gg-color-heading\{color:#00708a!important;\}|.
+    rv_html = rv_html && |.gg-list .gg-inverse.gg-color-normal\{color:#456a8c!important;\}|.
+    rv_html = rv_html && |.gg-list .gg-inverse.gg-color-total\{color:#8a7400!important;\}|.
+    rv_html = rv_html && |.gg-list .gg-inverse.gg-color-key\{color:#2c618d!important;\}|.
+    rv_html = rv_html && |.gg-list .gg-inverse.gg-color-positive\{color:#146c2e!important;\}|.
+    rv_html = rv_html && |.gg-list .gg-inverse.gg-color-negative\{color:#b50004!important;\}|.
+    rv_html = rv_html && |.gg-list .gg-inverse.gg-color-group\{color:#a05a14!important;\}|.
     rv_html = rv_html && |.gg-page\{display:flex;flex-direction:column;gap:8px;max-width:100%;\}|.
     rv_html = rv_html && |.gg-page--list\{height:100%;min-height:0;\}|.
     rv_html = rv_html && |.gg-page--list>form\{display:flex;flex-direction:column;flex:1 1 auto;min-height:0;\}|.
@@ -791,6 +812,7 @@ CLASS zcl_gg_host_html IMPLEMENTATION.
     rv_html = rv_html && |.gg-selection input[type=text]:focus,.gg-selection select:focus\{border-color:#5e8fbd;box-shadow:0 0 0 2px rgba(94,143,189,.25),inset 0 1px 2px rgba(54,87,116,.18);outline:0;\}|.
 * Only the field holding the cursor is yellow.
     rv_html = rv_html && |.gg-selection input[type=text]:focus:not([readonly]),.gg-selection select:focus\{background-color:#fff1a6;\}|.
+    rv_html = rv_html && |.gg-selection input[readonly]\{background:#dfebf5;\}|.
     rv_html = rv_html && |.gg-selection input:disabled,.gg-selection select:disabled\{background:#d1d1d1;color:#808080;cursor:default;\}|.
     rv_html = rv_html && |.gg-selection .gg-choice\{gap:8px;min-height:26px;padding:2px 0;\}|.
     rv_html = rv_html && |.gg-selection .gg-choice input[type=checkbox],.gg-selection .gg-choice input[type=radio]\{width:14px;height:14px;margin:0;accent-color:#28679e;\}|.
@@ -1028,9 +1050,10 @@ CLASS zcl_gg_host_html IMPLEMENTATION.
 * message cannot move or shrink the screen below it.
     ls_message = status_message( it_messages ).
     rv_html = rv_html && zcl_gg_workbench_utility=>render_bottom(
-      iv_message = ls_message-text
-      iv_type    = ls_message-type
-      is_message = VALUE #( it_messages[ lines( it_messages ) ] OPTIONAL ) ).
+      iv_message  = ls_message-text
+      iv_type     = ls_message-type
+      is_message  = VALUE #( it_messages[ lines( it_messages ) ] OPTIONAL )
+      it_messages = it_messages ).
   ENDMETHOD.
 
   METHOD status_message.
@@ -1066,8 +1089,10 @@ CLASS zcl_gg_host_html IMPLEMENTATION.
       WHEN zif_gg_list_proc_types_v1=>color_group.
         rv_class = rv_class && ' gg-color-group'.
         lv_subtotal = abap_true.
-      WHEN OTHERS.
+      WHEN zif_gg_list_proc_types_v1=>color_normal.
         rv_class = rv_class && ' gg-color-normal'.
+      WHEN OTHERS.
+        rv_class = rv_class && ' gg-color-background'.
     ENDCASE.
     IF is_format-intensified = abap_true.
       rv_class = rv_class && ' gg-intensified'.

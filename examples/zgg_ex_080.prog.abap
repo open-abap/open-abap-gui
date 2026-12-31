@@ -17,7 +17,7 @@ AT SELECTION-SCREEN OUTPUT.
 
 AT SELECTION-SCREEN ON p_fld.
   PERFORM record USING 'FIELD'.
-  IF p_fld = 'bad'.
+  IF p_fld = 'BAD'.
     MESSAGE 'Field validation failed' TYPE 'E'.
   ENDIF.
 

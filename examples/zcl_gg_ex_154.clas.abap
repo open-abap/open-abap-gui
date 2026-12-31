@@ -128,7 +128,7 @@ CLASS zcl_gg_ex_154 IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD zif_gg_screen_provider_v1~build_screens.
-    io_builder->begin_screen( VALUE #( number = '0100' title = 'File download and upload' next_screen = '0100' ok_code = 'GV_OK_CODE' width = 800 height = 644 ) ).
+    io_builder->begin_screen( VALUE #( number = '0100' next_screen = '0100' ok_code = 'GV_OK_CODE' width = 800 height = 644 ) ).
     io_builder->add_pushbutton( VALUE #( control = VALUE #( name = 'BTN_DOWNLOAD' position = VALUE #( row = 36 column = 5 width = 200 height = 26 ) ) text = 'Download flights' ucomm = 'DOWNLOAD' ) ).
     io_builder->add_pushbutton( VALUE #( control = VALUE #( name = 'BTN_UPLOAD' position = VALUE #( row = 36 column = 215 width = 160 height = 26 ) ) text = 'Upload file' ucomm = 'UPLOAD' ) ).
     io_builder->add_pushbutton( VALUE #( control = VALUE #( name = 'BTN_OPEN' position = VALUE #( row = 36 column = 385 width = 160 height = 26 ) ) text = 'Open document' ucomm = 'OPEN' ) ).

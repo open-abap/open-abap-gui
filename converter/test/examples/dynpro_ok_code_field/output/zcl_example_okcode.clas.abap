@@ -43,10 +43,10 @@ CLASS zcl_example_okcode IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD zif_gg_dynpro_v1~build_screens.
-    io_builder->begin_screen( VALUE #( number = '0100' title = 'Overview' next_screen = '0100' ok_code = 'OK_CODE' width = 600 height = 280 ) ).
+    io_builder->begin_screen( VALUE #( number = '0100' next_screen = '0100' ok_code = 'OK_CODE' width = 600 height = 280 ) ).
     io_builder->add_output_field( VALUE #( control = VALUE #( name = 'GV_LAST' position = VALUE #( row = 36 column = 15 width = 200 height = 26 ) ) data_type = VALUE #( typ = 'C' length = 20 ) ) ).
     io_builder->end_screen( ).
-    io_builder->begin_screen( VALUE #( number = '0200' title = 'Detail' next_screen = '0200' ok_code = 'GV_DETAIL_OK' width = 600 height = 280 ) ).
+    io_builder->begin_screen( VALUE #( number = '0200' next_screen = '0200' ok_code = 'GV_DETAIL_OK' width = 600 height = 280 ) ).
     io_builder->add_output_field( VALUE #( control = VALUE #( name = 'GV_LAST' position = VALUE #( row = 36 column = 15 width = 200 height = 26 ) ) data_type = VALUE #( typ = 'C' length = 20 ) ) ).
     io_builder->end_screen( ).
   ENDMETHOD.

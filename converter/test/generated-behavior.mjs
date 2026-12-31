@@ -489,17 +489,20 @@ export async function checkBehavior(outputFolder) {
   }));
   const initialSelection = await selectionEvents({});
   assert.deepEqual(initialSelection.messages.map((message) => message.text), ["PBO:0101", "PBO:1000"]);
-  assert.match(initialSelection.html, />Main action 1<\/button>/);
-  assert.match(initialSelection.html, />Main action 2<\/button>/);
+  // Function keys are in the application toolbar, not on the screen.
+  assert.match(initialSelection.html, /<button class="wb-toolbar-button"[^>]* name="gg_ucomm" value="FC01"[^>]*><span class="wb-toolbar-label">Main action 1<\/span><\/button>/);
+  assert.match(initialSelection.html, /<button class="wb-toolbar-button"[^>]* name="gg_ucomm" value="FC02"[^>]*><span class="wb-toolbar-label">Main action 2<\/span><\/button>/);
   assert.equal(initialSelection.states.find((state) => state.name.trim() === "P_ONE").visible, abap.builtin.abap_false.get());
   assert.equal(initialSelection.states.find((state) => state.name.trim() === "P_TWO").visible, abap.builtin.abap_true.get());
   const functionKeySelection = await selectionEvents({iv_ucomm: "FC01"});
   assert.deepEqual(functionKeySelection.messages.map((message) => message.text), [
     "PBO:0101", "PBO:1000", "FIELD:0101:P_ONE", "PAI:0101", "FIELD:1000:P_MAIN", "PAI:1000", "BUTTON:FC01",
   ]);
+  // After PAI the screen is sent again with the new tab, so its OUTPUT event runs;
+  // the repeated PBO:1000 message is identical to the first and is not listed.
   const tabClickSelection = await selectionEvents({iv_selection_tab: "TAB2", iv_ucomm: "TAB1"});
   assert.deepEqual(tabClickSelection.messages.map((message) => message.text), [
-    "PBO:0102", "PBO:1000", "FIELD:0102:P_TWO", "PAI:0102", "FIELD:1000:P_MAIN", "PAI:1000",
+    "PBO:0102", "PBO:1000", "FIELD:0102:P_TWO", "PAI:0102", "FIELD:1000:P_MAIN", "PAI:1000", "PBO:0101",
   ]);
 
   // Tab labels starting with an icon, written AS ICON, concatenated from an

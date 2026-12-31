@@ -121,7 +121,7 @@ CLASS zcl_gg_ex_103 IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD zif_gg_screen_provider_v1~build_screens.
-    io_builder->begin_screen( VALUE #( number = '0100' title = 'Dynamic dynpro screen states' next_screen = '0100' ok_code = 'GV_OK_CODE' width = 800 height = 644 ) ).
+    io_builder->begin_screen( VALUE #( number = '0100' next_screen = '0100' ok_code = 'GV_OK_CODE' width = 800 height = 644 ) ).
     io_builder->add_checkbox( VALUE #( control = VALUE #( name = 'GV_DELIVERY' position = VALUE #( row = 36 column = 5 width = 300 height = 26 ) ) text = 'Separate delivery address' ucomm = 'TOGGLE' ) ).
     io_builder->add_text( VALUE #( control = VALUE #( name = 'LBL_ADDRESS' position = VALUE #( row = 62 column = 5 width = 100 height = 26 ) ) text = 'Address' ) ).
     io_builder->add_input_field( VALUE #( control = VALUE #( name = 'GV_ADDRESS' position = VALUE #( row = 62 column = 115 width = 300 height = 26 ) ) data_type = VALUE #( typ = 'C' length = 30 ) ) ).

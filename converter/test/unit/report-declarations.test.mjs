@@ -147,7 +147,7 @@ test("the INTO of a SELECT into the TABLES work area follows the FROM clause", a
 // arguments dropped, as did any PERFORM of a FORM the program does not define.
 test("PERFORM form(prog) calls the FORM of the other program", async () => {
   const start = method((await example(184)).classSource, "zif_gg_report_v1~start_of_selection");
-  assert.match(start, /PERFORM p6_to_date_time_tz IN PROGRAM rstr0400 IF FOUND USING gv_time CHANGING gv_out\./);
+  assert.match(start, /PERFORM format_time IN PROGRAM zgg_ex_none IF FOUND USING gv_time CHANGING gv_out\./);
 });
 
 test("PERFORM of a FORM the program does not define is reported", async () => {
@@ -450,4 +450,23 @@ test("a comment in a program-level structure leaves it whole, as before", async 
   });
   assert.deepEqual(result.diagnostics.filter((item) => item.severity === "error"), []);
   assert.match(result.classSource, /TYPES: BEGIN OF ty_row, id TYPE i, amount TYPE p LENGTH 8 DECIMALS 2, END OF ty_row\./);
+});
+
+// SAP goes on without a GUI status or title the program does not have.
+test("a missing title keeps the program's title", async () => {
+  const start = method((await example("045")).classSource, "zif_gg_report_v1~start_of_selection");
+  assert.match(start, /\* SET TITLEBAR: the program has no title MAIN, so the title stays\./);
+  assert.doesNotMatch(start, /set_title\( 'MAIN' \)/);
+});
+
+test("a missing GUI status is reported in the status bar", async () => {
+  const filename = path.join(repositoryRoot, "examples", "zgg_ex_063.prog.abap");
+  const source = (await fs.readFile(filename, "utf8")).replace(/SHELL63/g, "NOT_THERE");
+  const result = await convertProgram({ source, filename, className: "ZCL_GG_EX_063" });
+  assert.match(result.classSource, /message\( VALUE #\( type = 'S' text = 'Status NOT_THERE of the user interface ZGG_EX_063 missing' \) \)\./);
+});
+
+test("RPY_TRANSACTION_READ goes to the transaction registry", async () => {
+  const start = method((await example(172)).classSource, "zif_gg_report_v1~start_of_selection");
+  assert.match(start, /get_compatibility\( \)->transaction_read\(/);
 });

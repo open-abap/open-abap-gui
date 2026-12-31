@@ -21,5 +21,5 @@ test("ZCL_GG_EX_092 — the list processor pages through the list window", async
 
   // Paging never ran the program again.
   await expect(page.locator("[data-page-kind]")).toHaveAttribute("data-page-id", pageId);
-  await expect(page.locator(".gg-list-page")).toHaveCount(5);
+  await expect(page.locator(".gg-list-page")).toHaveCount(6);
 });

@@ -130,7 +130,7 @@ CLASS zcl_gg_ex_191 IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD zif_gg_screen_provider_v1~build_screens.
-    io_builder->begin_screen( VALUE #( number = '0100' title = 'FORM locals' next_screen = '0100' ok_code = 'OK_CODE' width = 800 height = 644 ) ).
+    io_builder->begin_screen( VALUE #( number = '0100' next_screen = '0100' ok_code = 'OK_CODE' width = 800 height = 644 ) ).
     io_builder->add_output_field( VALUE #( control = VALUE #( name = 'GV_TEXT' position = VALUE #( row = 36 column = 15 width = 100 height = 26 ) ) data_type = VALUE #( typ = 'C' length = 10 ) ) ).
     io_builder->add_output_field( VALUE #( control = VALUE #( name = 'GV_NUMBER' position = VALUE #( row = 62 column = 15 width = 100 height = 26 ) ) data_type = VALUE #( typ = 'I' length = 10 ) ) ).
     io_builder->end_screen( ).

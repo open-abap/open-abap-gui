@@ -32,9 +32,9 @@ test("ZCL_GG_EX_281 — GET CURSOR returns the field that was chosen", async ({p
   await page.getByText("Customer 3").click();
   await expect(page.locator(".gg-list-line")).toHaveCount(5);
   await page.getByText("Customer 3").dblclick();
-  await expect(statusMessage(page)).toHaveText("GV_NAME = Customer 3 in line 4");
+  await expect(statusMessage(page)).toHaveText("GV_NAME = Customer 3 in line 6");
   await page.getByText("4711").dblclick();
-  await expect(statusMessage(page)).toHaveText("GV_VBELN = 4711 in line 2");
+  await expect(statusMessage(page)).toHaveText("GV_VBELN = 4711 in line 4");
   await page.getByText("Tick the orders").dblclick();
   await expect(statusMessage(page)).toHaveText("No field: Tick the orders to release");
 });

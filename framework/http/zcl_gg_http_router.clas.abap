@@ -1055,6 +1055,12 @@ CLASS zcl_gg_http_router IMPLEMENTATION.
         ENDCASE.
       ENDIF.
     ENDLOOP.
+* A row nobody filled in is no condition: the range table stays without it.
+    LOOP AT rt_values ASSIGNING <ls_value> WHERE ranges IS NOT INITIAL.
+      DELETE <ls_value>-ranges WHERE low IS INITIAL AND high IS INITIAL
+        AND sign = zif_gg_selection_screen_types=>sign_include
+        AND option = zif_gg_selection_screen_types=>option_eq.
+    ENDLOOP.
   ENDMETHOD.
 
   METHOD dynamic_values_from_fields.

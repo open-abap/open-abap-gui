@@ -12,15 +12,15 @@ CLASS ltcl_ex_10 IMPLEMENTATION.
 
     cl_abap_unit_assert=>assert_equals(
       act = lines( ls_result-lines )
-      exp = 33 ).
+      exp = 35 ).
     cl_abap_unit_assert=>assert_equals(
-      act = ls_result-lines[ 9 ]
+      act = ls_result-lines[ 7 ]
       exp = `footer` ).
     cl_abap_unit_assert=>assert_equals(
-      act = ls_result-lines[ 18 ]
+      act = ls_result-lines[ 14 ]
       exp = `footer` ).
     cl_abap_unit_assert=>assert_equals(
-      act = ls_result-lines[ 33 ]
+      act = ls_result-lines[ 34 ]
       exp = `30` ).
   ENDMETHOD.
 

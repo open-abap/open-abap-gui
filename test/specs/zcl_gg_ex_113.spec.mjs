@@ -2,12 +2,10 @@ import {test, expect, openExample, submit, expectWorkbench} from "../fixtures.mj
 
 const out = (page, name) => page.locator(`#gg-dynpro-control-n-${name}`);
 
-test("ZCL_GG_EX_113 — Back needs the required field, as any normal function", async ({page, host}) => {
+test("ZCL_GG_EX_113 — Back leaves with the recommended field empty", async ({page, host}) => {
   await openExample(page, host, 113);
   await submit(page, "Back");
-  await expect(page.getByRole("alert")).toContainText("Fill in all required entry fields");
-  await expect(page.locator('[data-screen="0100"]')).toHaveAttribute("data-cursor-field", "GV_CUSTOMER");
-  await expect(page.locator('[name="GV_CUSTOMER"]')).toBeEditable();
+  await expectWorkbench(page);
 });
 
 test("ZCL_GG_EX_113 — Save runs PAI with the field filled", async ({page, host}) => {

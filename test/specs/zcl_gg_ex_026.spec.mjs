@@ -11,5 +11,5 @@ test(`ZCL_GG_EX_026 — executes a tabbed selection report`, async ({page, host}
   await page.locator('[name="P_COUNT"]').fill("7");
   await submit(page);
   await expectPageKind(page, "LIST");
-  await expect(page.locator(".gg-list-line")).toHaveText(["Name: Ada Lovelace", "City: Paris", "Count: 7", "Active"]);
+  await expect(page.locator(".gg-list-line")).toHaveText(["Name: ADA LOVELACE", "City: PARIS", "Count: 7", "Active"]);
 });

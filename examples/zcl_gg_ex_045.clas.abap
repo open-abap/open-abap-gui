@@ -78,7 +78,7 @@ CLASS zcl_gg_ex_045 IMPLEMENTATION.
   METHOD zif_gg_report_v1~start_of_selection.
     io_session->get_list( )->set_title( 'SET TITLEBAR' ).
     DATA(lo_writer) = io_session->get_list( )->get_writer( ).
-    io_session->get_list( )->set_title( 'MAIN' ).
+* SET TITLEBAR: the program has no title MAIN, so the title stays.
     lo_writer->write_field( VALUE #( text = 'body' ) ).
   ENDMETHOD.
 

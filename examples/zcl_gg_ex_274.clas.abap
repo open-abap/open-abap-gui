@@ -122,7 +122,7 @@ CLASS zcl_gg_ex_274 IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD zif_gg_screen_provider_v1~build_screens.
-    io_builder->begin_screen( VALUE #( number = '0100' title = 'Pictures and HTML in a document, events by program' next_screen = '0100' ok_code = 'GV_OK_CODE' width = 800 height = 644 ) ).
+    io_builder->begin_screen( VALUE #( number = '0100' next_screen = '0100' ok_code = 'GV_OK_CODE' width = 800 height = 644 ) ).
     io_builder->add_pushbutton( VALUE #( control = VALUE #( name = 'BTN_PICTURE' position = VALUE #( row = 10 column = 5 width = 100 height = 26 ) ) text = 'Pictures' ucomm = 'PICTURE' ) ).
     io_builder->add_pushbutton( VALUE #( control = VALUE #( name = 'BTN_HTML' position = VALUE #( row = 10 column = 115 width = 100 height = 26 ) ) text = 'Own HTML' ucomm = 'HTML' ) ).
     io_builder->add_pushbutton( VALUE #( control = VALUE #( name = 'BTN_EVENT' position = VALUE #( row = 10 column = 225 width = 130 height = 26 ) ) text = 'Raise event' ucomm = 'EVENT' ) ).

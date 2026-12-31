@@ -123,7 +123,7 @@ CLASS zcl_gg_ex_225 IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD zif_gg_screen_provider_v1~build_screens.
-    io_builder->begin_screen( VALUE #( number = '0100' title = 'ALV tree: totals, layouts and printing' next_screen = '0100' ok_code = 'GV_OK_CODE' width = 800 height = 644 ) ).
+    io_builder->begin_screen( VALUE #( number = '0100' next_screen = '0100' ok_code = 'GV_OK_CODE' width = 800 height = 644 ) ).
     io_builder->add_pushbutton( VALUE #( control = VALUE #( name = 'BTN_COLUMNS' position = VALUE #( row = 10 column = 5 width = 140 height = 26 ) ) text = 'Read columns' ucomm = 'COLUMNS' ) ).
     io_builder->add_pushbutton( VALUE #( control = VALUE #( name = 'BTN_LESS' position = VALUE #( row = 10 column = 155 width = 170 height = 26 ) ) text = 'Fewer functions' ucomm = 'LESS' ) ).
     io_builder->add_custom_control( VALUE #( control  = VALUE #( name = 'CC_MAIN' position = VALUE #( row = 62 column = 5 width = 780 height = 364 ) )

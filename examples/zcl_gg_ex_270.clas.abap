@@ -122,7 +122,7 @@ CLASS zcl_gg_ex_270 IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD zif_gg_screen_provider_v1~build_screens.
-    io_builder->begin_screen( VALUE #( number = '0100' title = 'Selections and day information of a calendar' next_screen = '0100' ok_code = 'GV_OK_CODE' width = 800 height = 644 ) ).
+    io_builder->begin_screen( VALUE #( number = '0100' next_screen = '0100' ok_code = 'GV_OK_CODE' width = 800 height = 644 ) ).
     io_builder->add_pushbutton( VALUE #( control = VALUE #( name = 'BTN_DAY' position = VALUE #( row = 10 column = 5 width = 130 height = 26 ) ) text = 'Select days' ucomm = 'DAY' ) ).
     io_builder->add_pushbutton( VALUE #( control = VALUE #( name = 'BTN_WEEK' position = VALUE #( row = 10 column = 145 width = 140 height = 26 ) ) text = 'Select weeks' ucomm = 'WEEK' ) ).
     io_builder->add_pushbutton( VALUE #( control = VALUE #( name = 'BTN_INTERVAL' position = VALUE #( row = 10 column = 295 width = 170 height = 26 ) ) text = 'Select interval' ucomm = 'INTERVAL' ) ).
