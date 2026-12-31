@@ -562,7 +562,7 @@ CLASS cl_gui_textedit DEFINITION INHERITING FROM cl_gui_control PUBLIC GLOBAL FR
 * What the next page does once: scroll to the selection, save the text.
     DATA mv_reveal TYPE abap_bool.
     DATA mv_save_as TYPE string.
-    DATA mt_menu TYPE zcl_gg_context_menu_state=>ty_items.
+    DATA mt_menu TYPE ty_menu_items.
 
     CLASS-METHODS split_lines
       IMPORTING

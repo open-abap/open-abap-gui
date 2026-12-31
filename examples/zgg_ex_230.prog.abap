@@ -203,6 +203,7 @@ CLASS lcl_model IMPLEMENTATION.
       EXPORTING
         node_key                = 'plant/1000'
         isfolder                = abap_true
+        text                    = 'Plant Hamburg'
       EXCEPTIONS
         node_key_exists         = 1
         node_key_empty          = 2

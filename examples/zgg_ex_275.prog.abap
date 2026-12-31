@@ -78,17 +78,19 @@ CLASS lcl_model IMPLEMENTATION.
 
     mo_service->set_object(
       EXPORTING
-        is_lporb  = VALUE #( typeid = 'BUS2032' catid = 'BO' )
-        is_object = VALUE #( objtype = 'BUS2032' )
+        ip_default_attribute = VALUE #( )
+        is_lporb             = VALUE #( typeid = 'BUS2032' catid = 'BO' )
+        is_object            = VALUE #( objtype = 'BUS2032' )
       IMPORTING
-        ep_status = lv_status ).
+        ep_status            = lv_status ).
     gv_state = |Without a key: { CONV i( lv_status ) }|.
     mo_service->set_object(
       EXPORTING
-        is_lporb  = VALUE #( instid = '4711' typeid = 'BUS2032' catid = 'BO' )
-        is_object = VALUE #( objtype = 'BUS2032' objkey = '4711' )
+        ip_default_attribute = VALUE #( )
+        is_lporb             = VALUE #( instid = '4711' typeid = 'BUS2032' catid = 'BO' )
+        is_object            = VALUE #( objtype = 'BUS2032' objkey = '4711' )
       IMPORTING
-        ep_status = lv_status ).
+        ep_status            = lv_status ).
     gv_state = |{ gv_state }, with a key: { CONV i( lv_status ) }|.
   ENDMETHOD.
 
@@ -111,7 +113,7 @@ CLASS lcl_model IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD chart.
-    DATA lv_command TYPE c LENGTH 20.
+    DATA lv_command TYPE net_graph-gr_mes.
     DATA lv_handle TYPE cntl_handle.
 
     DATA(lo_chart) = NEW cl_gui_barchart( parent = NEW cl_gui_custom_container( container_name = 'CC_CHART' ) ).
@@ -130,6 +132,7 @@ CLASS lcl_model IMPLEMENTATION.
       EXPORTING
         obj_id = 'SALES'
         dim1   = 'YEAR'
+        dim2   = 'REGION'
       IMPORTING
         retval = lv_return ).
     gv_state = |The proxy returned { lv_return }|.
@@ -137,6 +140,9 @@ CLASS lcl_model IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD drag.
+    DATA lv_source TYPE c LENGTH 1.
+    DATA lv_target TYPE c LENGTH 1.
+
     DATA(lo_flavors) = NEW cl_dragdrop( ).
     lo_flavors->add( flavor     = 'LINE'
                      dragsrc    = abap_true
@@ -144,10 +150,18 @@ CLASS lcl_model IMPLEMENTATION.
     lo_flavors->add( flavor     = 'FILE'
                      dragsrc    = abap_false
                      droptarget = abap_true ).
-    DATA(lt_source) = lo_flavors->get_flavors( abap_true ).
-    DATA(lt_target) = lo_flavors->get_flavors( abap_false ).
+    lo_flavors->get(
+      EXPORTING
+        flavor    = 'LINE'
+      IMPORTING
+        isdragsrc = lv_source ).
+    lo_flavors->get(
+      EXPORTING
+        flavor       = 'FILE'
+      IMPORTING
+        isdroptarget = lv_target ).
     DATA(lo_object) = NEW cl_dragdropobject( ).
     lo_object->abort( ).
-    gv_state = |Drags { concat_lines_of( lt_source ) }, takes { concat_lines_of( lt_target ) }, state { lo_object->state }|.
+    gv_state = |LINE drags: { lv_source }, FILE drops: { lv_target }, state { lo_object->state }|.
   ENDMETHOD.
 ENDCLASS.

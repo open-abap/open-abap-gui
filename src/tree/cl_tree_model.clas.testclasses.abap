@@ -574,10 +574,12 @@ CLASS ltcl_tree_model IMPLEMENTATION.
     lo_model->create_tree_control( parent = NEW cl_gui_custom_container( container_name = 'TREE_MODEL_EXPAND' ) ).
     lo_model->add_node( node_key          = 'C1'
                         isfolder          = abap_false
-                        relative_node_key = 'C' ).
+                        relative_node_key = 'C'
+                        text              = 'C1' ).
     lo_model->add_node( node_key          = 'C2'
                         isfolder          = abap_false
-                        relative_node_key = 'C1' ).
+                        relative_node_key = 'C1'
+                        text              = 'C2' ).
     lo_model->expand_node( node_key            = 'C1'
                            expand_predecessors = abap_true ).
     lo_model->get_expanded_nodes( IMPORTING node_key_table = lt_expanded ).
@@ -687,6 +689,7 @@ CLASS ltcl_tree_model IMPLEMENTATION.
         isfolder                = abap_false
         relative_node_key       = relative
         relationship            = relationship
+        text                    = 'Node'
       EXCEPTIONS
         node_key_exists         = 1
         node_key_empty          = 2

@@ -130,7 +130,7 @@ CLASS cl_gui_html_viewer DEFINITION PUBLIC INHERITING FROM cl_gui_control.
     DATA mt_history TYPE string_table.
     DATA mv_history_index TYPE i.
     DATA mv_query_table_disabled TYPE abap_bool.
-    DATA mt_form_fields TYPE zcl_gg_gui_runtime=>ty_fields.
+    DATA mt_form_fields TYPE ty_frontend_values.
 
 * Shows the document of the URL, a loaded one or one of the web.
     METHODS navigate
@@ -203,8 +203,8 @@ CLASS cl_gui_html_viewer IMPLEMENTATION.
     DATA lv_pair        TYPE string.
     DATA lv_name        TYPE string.
     DATA lv_value       TYPE string.
-    DATA lt_fields      TYPE zcl_gg_gui_runtime=>ty_fields.
-    DATA ls_field       TYPE zcl_gg_gui_runtime=>ty_field.
+    DATA lt_fields      TYPE ty_frontend_values.
+    DATA ls_field       TYPE ty_frontend_value.
 
     lt_fields = mt_form_fields.
     CLEAR mt_form_fields.

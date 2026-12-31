@@ -108,15 +108,51 @@ CLASS cl_gui_control DEFINITION PUBLIC INHERITING FROM cl_gui_object GLOBAL FRIE
         cntl_system_error.
 
   PROTECTED SECTION.
+* The types here have the same structure as their counterparts in
+* zcl_gg_gui_runtime and zcl_gg_context_menu_state. They are declared again
+* because src/ loads without framework/.
+    TYPES: BEGIN OF ty_frontend_value,
+             name  TYPE string,
+             value TYPE string,
+           END OF ty_frontend_value.
+    TYPES ty_frontend_values TYPE STANDARD TABLE OF ty_frontend_value WITH DEFAULT KEY.
+
+    TYPES: BEGIN OF ty_screen_function,
+             menu     TYPE string,
+             submenu  TYPE string,
+             text     TYPE string,
+             ucomm    TYPE string,
+             event    TYPE string,
+             command  TYPE string,
+             key      TYPE string,
+             disabled TYPE abap_bool,
+           END OF ty_screen_function.
+    TYPES ty_screen_functions TYPE STANDARD TABLE OF ty_screen_function WITH DEFAULT KEY.
+
+* The items of a context menu.
+    TYPES: BEGIN OF ty_menu_item,
+             fcode      TYPE string,
+             text       TYPE string,
+             icon       TYPE string,
+             checked    TYPE abap_bool,
+             disabled   TYPE abap_bool,
+             hidden     TYPE abap_bool,
+             is_default TYPE abap_bool,
+             separator  TYPE abap_bool,
+             submenu    TYPE REF TO object,
+           END OF ty_menu_item.
+    TYPES ty_menu_items TYPE STANDARD TABLE OF ty_menu_item WITH DEFAULT KEY.
+
 * The functions of a list on the full screen, for the GUI status.
     METHODS screen_functions
       RETURNING
-        VALUE(result) TYPE zcl_gg_gui_runtime=>ty_screen_functions.
+        VALUE(result) TYPE ty_screen_functions.
 
-* The GUI status the program gave a list on the full screen.
+* The GUI status the program gave a list on the full screen: a reference to a
+* ty_gui_status of zif_gg_session_types_v1, or initial without one.
     METHODS screen_status
       RETURNING
-        VALUE(result) TYPE zif_gg_session_types_v1=>ty_gui_status.
+        VALUE(result) TYPE REF TO data.
 
     CLASS-METHODS escape_html
       IMPORTING
@@ -149,7 +185,7 @@ CLASS cl_gui_control DEFINITION PUBLIC INHERITING FROM cl_gui_object GLOBAL FRIE
 
     METHODS receive_frontend_values
       IMPORTING
-        values TYPE zcl_gg_gui_runtime=>ty_fields.
+        values TYPE ty_frontend_values.
 
     METHODS dispatch_frontend_event
       IMPORTING
@@ -207,7 +243,7 @@ CLASS cl_gui_control DEFINITION PUBLIC INHERITING FROM cl_gui_object GLOBAL FRIE
 * with PARAMS and the function code to this control.
     METHODS menu_html
       IMPORTING
-        items         TYPE zcl_gg_context_menu_state=>ty_items
+        items         TYPE ty_menu_items
         event         TYPE string
         params        TYPE string_table OPTIONAL
         label         TYPE string DEFAULT `Context menu`
@@ -217,7 +253,7 @@ CLASS cl_gui_control DEFINITION PUBLIC INHERITING FROM cl_gui_object GLOBAL FRIE
 * The function codes that can be chosen in a menu and its submenus.
     CLASS-METHODS menu_functions
       IMPORTING
-        items         TYPE zcl_gg_context_menu_state=>ty_items
+        items         TYPE ty_menu_items
       RETURNING
         VALUE(result) TYPE string_table.
 
@@ -470,7 +506,7 @@ CLASS cl_gui_control DEFINITION PUBLIC INHERITING FROM cl_gui_object GLOBAL FRIE
 
     CLASS-METHODS get_screen_functions
       RETURNING
-        VALUE(result) TYPE zcl_gg_gui_runtime=>ty_screen_functions.
+        VALUE(result) TYPE ty_screen_functions.
 
     CLASS-METHODS get_screen_status
       RETURNING
@@ -1253,9 +1289,16 @@ CLASS cl_gui_control IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD get_screen_status.
+    FIELD-SYMBOLS <ls_status> TYPE any.
+
     DATA(lo_control) = fullscreen_control( ).
-    IF lo_control IS BOUND.
-      result = lo_control->screen_status( ).
+    IF lo_control IS NOT BOUND.
+      RETURN.
+    ENDIF.
+    DATA(lr_status) = lo_control->screen_status( ).
+    IF lr_status IS BOUND.
+      ASSIGN lr_status->* TO <ls_status>.
+      result = <ls_status>.
     ENDIF.
   ENDMETHOD.
 
@@ -2418,7 +2461,7 @@ CLASS cl_gui_control IMPLEMENTATION.
     DATA lv_action     TYPE string.
     DATA lv_attributes TYPE string.
     DATA lv_form       TYPE string.
-    DATA ls_field      TYPE zcl_gg_gui_runtime=>ty_field.
+    DATA ls_field      TYPE ty_frontend_value.
 
     lv_rest = document.
     WHILE lv_rest IS NOT INITIAL.
@@ -2524,7 +2567,7 @@ CLASS cl_gui_control IMPLEMENTATION.
     DATA lv_action  TYPE string.
     DATA lv_hidden  TYPE string.
     DATA lv_is_form TYPE abap_bool.
-    DATA ls_field   TYPE zcl_gg_gui_runtime=>ty_field.
+    DATA ls_field   TYPE ty_frontend_value.
 
     LOOP AT sapevent-fields INTO ls_field.
       lv_hidden = lv_hidden && |<input type="hidden" name="{ escape( ls_field-name ) }"| &&
