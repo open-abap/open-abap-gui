@@ -22,11 +22,18 @@ CLASS zcl_gg_shell DEFINITION PUBLIC FINAL CREATE PUBLIC.
 * The host names the transaction on screen in the x-gg-transaction response
 * header, see zcl_gg_host_runtime=>transaction_of; the shell never guesses it
 * from the URL, since a program ends or calls another without one.
+* Where the ICF service tree the GUI is served from has more services (see
+* zcl_gg_icf_services), the rail offers them: each opens in a frame of its own,
+* listed beside the sessions. Such an entry is no GUI session, so the host never
+* hears of it: its frame navigates by itself, and commands go to the GUI session
+* that was on screen last.
 * Its look is "Midnight Glass": a navy gradient, the active session a frosted
 * pane with a gold marker.
 
   PUBLIC SECTION.
     CLASS-METHODS render
+      IMPORTING
+        it_services    TYPE zcl_gg_icf_services=>ty_services OPTIONAL
       RETURNING
         VALUE(rv_html) TYPE string.
 
@@ -36,6 +43,15 @@ CLASS zcl_gg_shell DEFINITION PUBLIC FINAL CREATE PUBLIC.
         VALUE(rv_text) TYPE string.
 
     CLASS-METHODS markup
+      IMPORTING
+        it_services    TYPE zcl_gg_icf_services=>ty_services
+      RETURNING
+        VALUE(rv_text) TYPE string.
+
+* The button and the menu of the other services; nothing without any.
+    CLASS-METHODS service_menu
+      IMPORTING
+        it_services    TYPE zcl_gg_icf_services=>ty_services
       RETURNING
         VALUE(rv_text) TYPE string.
 
@@ -51,7 +67,7 @@ CLASS zcl_gg_shell IMPLEMENTATION.
     rv_html = '<!doctype html><html lang="en"><head><meta charset="utf-8">' &&
       '<meta name="viewport" content="width=device-width, initial-scale=1">' &&
       '<title>open-abap-gui</title><style>' && styles( ) && '</style></head><body>' &&
-      markup( ) && '<script>' && script( ) && '</script></body></html>'.
+      markup( it_services ) && '<script>' && script( ) && '</script></body></html>'.
   ENDMETHOD.
 
   METHOD styles.
@@ -96,6 +112,14 @@ CLASS zcl_gg_shell IMPLEMENTATION.
       'border-radius: 7px; white-space: nowrap; overflow: hidden; color: #b9cbe0; }' && ` ` &&
       '.gg-rail-foot button:hover, .gg-rail-foot button:focus-visible { background: rgba(255, 255, 255, .07); color: #fff; }' && ` ` &&
       '.gg-rail-select:focus-visible, .gg-rail-end:focus-visible, .gg-rail-foot button:focus-visible { outline: 2px solid #f0b400; outline-offset: -2px; }' && ` ` &&
+      '#gg-service-menu { position: absolute; left: 0; bottom: 100%; z-index: 2; box-sizing: border-box; width: 280px; max-height: calc(100vh - 140px);' && ` ` &&
+      'overflow-y: auto; margin: 0 0 6px; padding: 5px; list-style: none; border-radius: 9px; border: 1px solid rgba(255, 255, 255, .16);' && ` ` &&
+      'background: #1b3254; box-shadow: 0 8px 24px rgba(2, 8, 20, .5); }' && ` ` &&
+      '#gg-service-menu a { display: block; padding: 6px 9px; border-radius: 6px; color: #eef4fb; text-decoration: none; overflow-wrap: anywhere; }' && ` ` &&
+      '#gg-service-menu a:hover, #gg-service-menu a:focus-visible { background: rgba(255, 255, 255, .1); }' && ` ` &&
+      '#gg-service-menu a:focus-visible { outline: 2px solid #f0b400; outline-offset: -2px; }' && ` ` &&
+      '#gg-service-menu small { display: block; font-size: 11px; color: #a3b9d3; }' && ` ` &&
+      '#gg-service-menu small:empty { display: none; }' && ` ` &&
       '/* The glyphs are SVG, centred by the grid: a text glyph sits on its font''s baseline, off the middle of a circle. */' && ` ` &&
       '.gg-rail-glyph { width: 20px; height: 20px; flex: none; display: grid; place-items: center; }' && ` ` &&
       '.gg-rail-glyph svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }' && ` ` &&
@@ -124,12 +148,31 @@ CLASS zcl_gg_shell IMPLEMENTATION.
       '<div class="gg-rail-foot">' && ` ` &&
       '<button id="gg-rail-new" type="button" title="Create Session (/o)"><span class="gg-rail-glyph" aria-hidden="true">' &&
       '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></span><span class="gg-rail-label">New session</span></button>' && ` ` &&
+      service_menu( it_services ) &&
       '<button id="gg-rail-collapse" type="button" title="Collapse the session list" aria-controls="gg-rail-list"><span class="gg-rail-glyph gg-rail-collapse-glyph" aria-hidden="true">' &&
       '<svg viewBox="0 0 24 24"><path d="M11 7l-5 5 5 5M18 7l-5 5 5 5"/></svg></span><span class="gg-rail-label">Collapse</span></button>' && ` ` &&
       '</div>' && ` ` &&
       '</nav>' && ` ` &&
       '<div id="gg-frames"></div>' && ` ` &&
       '</div>'.
+  ENDMETHOD.
+
+  METHOD service_menu.
+    IF it_services IS INITIAL.
+      RETURN.
+    ENDIF.
+    rv_text = '<button id="gg-rail-services" type="button" title="Open a service" aria-expanded="false" aria-controls="gg-service-menu">' &&
+      '<span class="gg-rail-glyph" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/>' &&
+      '<path d="M3 12h18M12 3c5 5 5 13 0 18M12 3c-5 5-5 13 0 18"/></svg></span><span class="gg-rail-label">Services</span></button>' &&
+      '<ul id="gg-service-menu" aria-label="Services" hidden>'.
+* Links, so the browser's own ways to open one in another tab work as well.
+    LOOP AT it_services INTO DATA(ls_service).
+      DATA(lv_url) = zcl_gg_host_html=>escape_attribute( ls_service-url ).
+      DATA(lv_description) = zcl_gg_host_html=>escape_attribute( ls_service-description ).
+      rv_text = rv_text &&
+        |<li><a href="{ lv_url }" data-service="{ lv_description }"><span>{ lv_url }</span><small>{ lv_description }</small></a></li>|.
+    ENDLOOP.
+    rv_text = rv_text && '</ul>'.
   ENDMETHOD.
 
   METHOD script.
@@ -150,6 +193,10 @@ CLASS zcl_gg_shell IMPLEMENTATION.
       'var frames = document.getElementById("gg-frames");' && ` ` &&
       'var sessions = [];' && ` ` &&
       'var active = null;' && ` ` &&
+      '/* The GUI session on screen last, which commands go to while a service shows. */' && ` ` &&
+      'var lastGui = null;' && ` ` &&
+      'var serviceButton = document.getElementById("gg-rail-services");' && ` ` &&
+      'var serviceMenu = document.getElementById("gg-service-menu");' && ` ` &&
       'var currentHash = location.hash;' && ` ` &&
       'var lastKey = 0;' && ` ` &&
       'function isElement(value) {' && ` ` &&
@@ -175,9 +222,31 @@ CLASS zcl_gg_shell IMPLEMENTATION.
       'frame.hidden = true;' && ` ` &&
       'frames.appendChild(frame);' && ` ` &&
       'lastKey += 1;' && ` ` &&
-      'var session = {window: windowId, key: String(lastKey), frame: frame, tcode: "", title: "", handlers: null, nativeSubmit: null, opening: null};' && ` ` &&
+      'var session = {window: windowId, key: String(lastKey), frame: frame, tcode: "", title: "", service: "", handlers: null, nativeSubmit: null, opening: null};' && ` ` &&
       'sessions.push(session);' && ` ` &&
       'return session;' && ` ` &&
+      '}' && ` ` &&
+      'function isGui(session) {' && ` ` &&
+      'return !session.service;' && ` ` &&
+      '}' && ` ` &&
+      'function guiSession() {' && ` ` &&
+      'return lastGui && sessions.indexOf(lastGui) >= 0 ? lastGui : sessions.find(isGui);' && ` ` &&
+      '}' && ` ` &&
+      '/* Another service of the ICF service tree. Its frame navigates by itself, over' && ` ` &&
+      'the network, and the host is told nothing. */' && ` ` &&
+      'function openService(link) {' && ` ` &&
+      'var session = createSession(null);' && ` ` &&
+      'session.service = link.getAttribute("href");' && ` ` &&
+      'session.title = link.getAttribute("data-service");' && ` ` &&
+      'session.frame.title = session.title || session.service;' && ` ` &&
+      'session.frame.src = session.service;' && ` ` &&
+      'return session;' && ` ` &&
+      '}' && ` ` &&
+      'function showServices(value) {' && ` ` &&
+      'if (serviceMenu) {' && ` ` &&
+      'serviceMenu.hidden = !value;' && ` ` &&
+      'serviceButton.setAttribute("aria-expanded", String(value));' && ` ` &&
+      '}' && ` ` &&
       '}' && ` ` &&
       'function removeSession(session) {' && ` `.
     rv_text = rv_text &&
@@ -199,12 +268,19 @@ CLASS zcl_gg_shell IMPLEMENTATION.
       'return;' && ` ` &&
       '}' && ` ` &&
       'active = session;' && ` ` &&
+      'if (isGui(session)) {' && ` ` &&
+      'lastGui = session;' && ` ` &&
+      '}' && ` ` &&
       'sessions.forEach(function (other) {' && ` ` &&
       'other.frame.hidden = other !== session;' && ` ` &&
       '});' && ` ` &&
       'renderRail();' && ` ` &&
       'rememberBack();' && ` ` &&
       'var win = session.frame.contentWindow;' && ` ` &&
+      'if (!isGui(session)) {' && ` ` &&
+      'win.focus();' && ` ` &&
+      'return;' && ` ` &&
+      '}' && ` ` &&
       'var doc = session.frame.contentDocument;' && ` ` &&
       'if (win && doc) {' && ` ` &&
       'win.focus();' && ` ` &&
@@ -420,13 +496,13 @@ CLASS zcl_gg_shell IMPLEMENTATION.
       'return true;' && ` ` &&
       '}' && ` ` &&
       'function renderRail() {' && ` ` &&
-      'var several = sessions.length > 1;' && ` ` &&
+      'var several = sessions.filter(isGui).length > 1;' && ` ` &&
       'while (list.firstChild) {' && ` ` &&
       'list.removeChild(list.firstChild);' && ` ` &&
       '}' && ` ` &&
       '/* New sessions are appended, so the rail keeps the order they opened in. */' && ` ` &&
       'sessions.forEach(function (session) {' && ` ` &&
-      'var label = session.tcode || session.title || "Session";' && ` ` &&
+      'var label = session.service ? session.service.split("/").filter(Boolean).pop() || session.service : session.tcode || session.title || "Session";' && ` ` &&
       'var item = document.createElement("li");' && ` ` &&
       'item.className = "gg-rail-item" + (session === active ? " gg-rail-item--active" : "");' && ` `.
     rv_text = rv_text &&
@@ -434,7 +510,7 @@ CLASS zcl_gg_shell IMPLEMENTATION.
       'select.type = "button";' && ` ` &&
       'select.className = "gg-rail-select";' && ` ` &&
       'select.setAttribute("data-session", session.key);' && ` ` &&
-      'select.title = session.title || label;' && ` ` &&
+      'select.title = session.service || session.title || label;' && ` ` &&
       'if (session === active) {' && ` ` &&
       'select.setAttribute("aria-current", "true");' && ` ` &&
       '}' && ` ` &&
@@ -443,18 +519,18 @@ CLASS zcl_gg_shell IMPLEMENTATION.
       'code.textContent = label;' && ` ` &&
       'var title = document.createElement("span");' && ` ` &&
       'title.className = "gg-rail-title";' && ` ` &&
-      'title.textContent = session.tcode ? session.title : "";' && ` ` &&
+      'title.textContent = session.tcode || session.service ? session.title : "";' && ` ` &&
       'select.appendChild(code);' && ` ` &&
       'select.appendChild(title);' && ` ` &&
       'item.appendChild(select);' && ` ` &&
-      '/* The last session stays open, so it has no end button. */' && ` ` &&
-      'if (several) {' && ` ` &&
+      '/* The last GUI session stays open, so it has no end button. */' && ` ` &&
+      'if (several || session.service) {' && ` ` &&
       'var end = document.createElement("button");' && ` ` &&
       'end.type = "button";' && ` ` &&
       'end.className = "gg-rail-end";' && ` ` &&
       'end.setAttribute("data-end-session", session.key);' && ` ` &&
-      'end.setAttribute("aria-label", "End session " + label);' && ` ` &&
-      'end.title = "End session";' && ` ` &&
+      'end.setAttribute("aria-label", (session.service ? "Close service " : "End session ") + label);' && ` ` &&
+      'end.title = session.service ? "Close service" : "End session";' && ` ` &&
       'end.textContent = "\u2715";' && ` ` &&
       'item.appendChild(end);' && ` ` &&
       '}' && ` ` &&
@@ -504,7 +580,9 @@ CLASS zcl_gg_shell IMPLEMENTATION.
       'var end = event.target.closest("[data-end-session]");' && ` ` &&
       'if (end) {' && ` ` &&
       'var ending = byKey(end.getAttribute("data-end-session"));' && ` ` &&
-      'if (ending) {' && ` ` &&
+      'if (ending && ending.service) {' && ` ` &&
+      'removeSession(ending);' && ` ` &&
+      '} else if (ending) {' && ` ` &&
       'request(ending, BASE + "/transaction", {method: "POST", body: new URLSearchParams({session: "end"})});' && ` ` &&
       '}' && ` ` &&
       'return;' && ` ` &&
@@ -515,12 +593,45 @@ CLASS zcl_gg_shell IMPLEMENTATION.
       'activate(byKey(select.getAttribute("data-session")));' && ` ` &&
       'return;' && ` ` &&
       '}' && ` ` &&
+      'if (event.target.closest("#gg-rail-services")) {' && ` ` &&
+      'showServices(serviceMenu.hidden);' && ` ` &&
+      'return;' && ` ` &&
+      '}' && ` ` &&
+      'var link = event.target.closest("#gg-service-menu a");' && ` ` &&
+      'if (link) {' && ` ` &&
+      'if (!event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {' && ` ` &&
+      'event.preventDefault();' && ` ` &&
+      'activate(openService(link));' && ` ` &&
+      '}' && ` ` &&
+      'showServices(false);' && ` ` &&
+      'return;' && ` ` &&
+      '}' && ` ` &&
       'if (event.target.closest("#gg-rail-new")) {' && ` ` &&
-      'request(active, BASE + "/transaction", {method: "POST", body: new URLSearchParams({session: "open"})});' && ` ` &&
+      'var shown = active;' && ` ` &&
+      'var gui = guiSession();' && ` ` &&
+      'request(gui, BASE + "/transaction", {method: "POST", body: new URLSearchParams({session: "open"})}).then(function () {' && ` ` &&
+      '/* No session opened; the page that says why is in the GUI session. */' && ` ` &&
+      'if (active === shown && !isGui(shown)) {' && ` ` &&
+      'activate(gui);' && ` ` &&
+      '}' && ` ` &&
+      '});' && ` ` &&
       'return;' && ` ` &&
       '}' && ` ` &&
       'if (event.target.closest("#gg-rail-collapse")) {' && ` ` &&
       'setCollapsed(!shell.classList.contains("gg-shell--collapsed"));' && ` ` &&
+      '}' && ` ` &&
+      '});' && ` ` &&
+      '/* A click into a frame reaches the shell only as the loss of its focus. */' && ` ` &&
+      'window.addEventListener("blur", function () { showServices(false); });' && ` ` &&
+      'document.addEventListener("click", function (event) {' && ` ` &&
+      'if (!isElement(event.target) || !event.target.closest("#gg-service-menu, #gg-rail-services")) {' && ` ` &&
+      'showServices(false);' && ` ` &&
+      '}' && ` ` &&
+      '});' && ` ` &&
+      'document.addEventListener("keydown", function (event) {' && ` ` &&
+      'if (event.key === "Escape" && serviceMenu && !serviceMenu.hidden) {' && ` ` &&
+      'showServices(false);' && ` ` &&
+      'serviceButton.focus();' && ` ` &&
       '}' && ` ` &&
       '});' && ` ` &&
       'setCollapsed(collapsed());' && ` ` &&
@@ -542,6 +653,9 @@ CLASS zcl_gg_shell IMPLEMENTATION.
       '}' && ` ` &&
       'window.addEventListener("hashchange", function () {' && ` ` &&
       'currentHash = location.hash;' && ` ` &&
+      'if (!isGui(active)) {' && ` ` &&
+      'activate(guiSession());' && ` ` &&
+      '}' && ` ` &&
       'request(active, BASE + hashRoute());' && ` ` &&
       '});' && ` ` &&
       'function backButton() {' && ` ` &&
@@ -556,6 +670,11 @@ CLASS zcl_gg_shell IMPLEMENTATION.
       '}' && ` ` &&
       'window.addEventListener("popstate", function (event) {' && ` ` &&
       'if (location.hash === currentHash && !(event.state && event.state.ggBack)) {' && ` ` &&
+      '/* Back from a service, past its own pages, is back to the GUI session. */' && ` ` &&
+      'if (!isGui(active)) {' && ` ` &&
+      'activate(guiSession());' && ` ` &&
+      'return;' && ` ` &&
+      '}' && ` ` &&
       'var back = backButton();' && ` ` &&
       '/* A screen without Back left the entry rememberBack pushed: go past it. */' && ` ` &&
       'if (back) { back.click(); } else { history.back(); }' && ` ` &&
@@ -588,7 +707,7 @@ CLASS zcl_gg_shell IMPLEMENTATION.
       'var named = sessions.find(function (session) { return session.resume; });' && ` ` &&
       '/* With no screen to resume, as after an error page, the host ends the shell now. */' && ` ` &&
       'if (!named) {' && ` ` &&
-      'var opened = sessions.find(function (session) { return session.window !== NEW_WINDOW; });' && ` ` &&
+      'var opened = sessions.find(function (session) { return isGui(session) && session.window !== NEW_WINDOW; });' && ` ` &&
       'if (opened) {' && ` ` &&
       'fetch(BASE + "/transaction", {method: "POST", keepalive: true, headers: {"x-gg-window": opened.window, "x-gg-page": PAGE},' && ` ` &&
       'body: new URLSearchParams({session: "close"})}).catch(function () {});' && ` ` &&
@@ -596,9 +715,10 @@ CLASS zcl_gg_shell IMPLEMENTATION.
       'return;' && ` ` &&
       '}' && ` ` &&
       'try {' && ` ` &&
-      'sessionStorage.setItem(RESUME_KEY, JSON.stringify({hash: location.hash, active: active && active.window,' && ` ` &&
+      'sessionStorage.setItem(RESUME_KEY, JSON.stringify({hash: location.hash, active: sessions.indexOf(active),' && ` ` &&
       'sessions: sessions.map(function (session) {' && ` ` &&
-      'return {window: session.window, resume: session.resume, tcode: session.tcode, draft: draft(session)};' && ` ` &&
+      'return session.service ? {service: session.service} :' && ` ` &&
+      '{window: session.window, resume: session.resume, tcode: session.tcode, draft: draft(session)};' && ` ` &&
       '})}));' && ` ` &&
       '} catch (error) { /* Storage may be disabled or full. */ }' && ` ` &&
       'fetch(BASE + "/current", {method: "POST", keepalive: true,' && ` ` &&
@@ -633,7 +753,17 @@ CLASS zcl_gg_shell IMPLEMENTATION.
       '}' && ` ` &&
       'var saved = savedShell();' && ` ` &&
       'if (!saved || !saved.sessions.length) { start(); return; }' && ` ` &&
-      'var restored = saved.sessions.map(function (entry) {' && ` ` &&
+      '/* The services have to be offered still. */' && ` ` &&
+      'var entries = saved.sessions.map(function (entry) {' && ` ` &&
+      'if (!entry.service) { return entry; }' && ` ` &&
+      'var link = serviceMenu && Array.from(serviceMenu.querySelectorAll("a")).find(function (offered) {' && ` ` &&
+      'return offered.getAttribute("href") === entry.service;' && ` ` &&
+      '});' && ` ` &&
+      'return link ? {link: link} : null;' && ` ` &&
+      '});' && ` ` &&
+      'var restored = entries.map(function (entry) {' && ` ` &&
+      'if (!entry) { return null; }' && ` ` &&
+      'if (entry.link) { return openService(entry.link); }' && ` ` &&
       'var session = createSession(entry.window);' && ` ` &&
       'return restore(session, entry).then(function () { return session; }, function () {' && ` ` &&
       'removeSession(session);' && ` ` &&
@@ -641,8 +771,9 @@ CLASS zcl_gg_shell IMPLEMENTATION.
       '});' && ` ` &&
       '});' && ` ` &&
       'Promise.all(restored).then(function (windows) {' && ` ` &&
-      'var selected = windows.find(function (session) { return session && session.window === saved.active; });' && ` ` &&
-      'if (sessions.length) { activate(selected || sessions[0]); } else { start(); }' && ` ` &&
+      'var selected = windows[saved.active];' && ` ` &&
+      'if (!sessions.some(isGui)) { start(); }' && ` ` &&
+      'activate(selected || guiSession());' && ` ` &&
       '});' && ` ` &&
       '}());'.
   ENDMETHOD.

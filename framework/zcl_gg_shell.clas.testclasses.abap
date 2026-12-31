@@ -2,6 +2,7 @@ CLASS ltcl_shell DEFINITION FINAL FOR TESTING DURATION SHORT RISK LEVEL HARMLESS
 
   PRIVATE SECTION.
     METHODS renders_rail_and_frames FOR TESTING.
+    METHODS offers_services FOR TESTING.
 
 ENDCLASS.
 
@@ -24,6 +25,15 @@ CLASS ltcl_shell IMPLEMENTATION.
     cl_abap_unit_assert=>assert_true( act = xsdbool( lv_html CS 'return sameSite(url) && url.host === location.host ? route(url) : "/";' ) ).
 * A route keeps one leading slash, so it never names another host.
     cl_abap_unit_assert=>assert_true( act = xsdbool( lv_html CS 'return path.replace(/^\/+/, "/") + url.search;' ) ).
+  ENDMETHOD.
+
+  METHOD offers_services.
+    cl_abap_unit_assert=>assert_false( act = xsdbool( zcl_gg_shell=>render( ) CS '<ul id="gg-service-menu"' ) ).
+
+    DATA(lv_html) = zcl_gg_shell=>render( VALUE #( ( url         = `/sap/zapi/`
+                                                     description = `A "quoted" <API>` ) ) ).
+    cl_abap_unit_assert=>assert_true( act = xsdbool( lv_html CS '<button id="gg-rail-services"' ) ).
+    cl_abap_unit_assert=>assert_true( act = xsdbool( lv_html CS '<a href="/sap/zapi/" data-service="A &quot;quoted&quot; &lt;API&gt;">' ) ).
   ENDMETHOD.
 
 ENDCLASS.
