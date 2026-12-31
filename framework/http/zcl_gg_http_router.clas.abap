@@ -466,7 +466,7 @@ CLASS zcl_gg_http_router IMPLEMENTATION.
 * its first session. The shell's requests name their session; a page's own
 * form back to the workbench asks for /? , so it gets the workbench itself.
     IF is_shell_request( ) = abap_true.
-      send_html( iv_html        = zcl_gg_shell=>render( )
+      send_html( iv_html        = zcl_gg_shell=>render( zcl_gg_icf_services=>others( zcl_gg_host_html=>url( `` ) ) )
                  iv_page_script = abap_false ).
       RETURN.
     ENDIF.

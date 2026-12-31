@@ -81,7 +81,7 @@ app.all("/{*splat}", async function (req, res, next) {
 app.listen(3000);
 ```
 
-The shim finds the handler, `ZCL_GG_HTTP_HANDLER`, through the SICF node `/sap/zgg_gui/` in `framework/`, which the transpiler puts in the ICF service tree. Then `npm run express` and open http://localhost:3000/sap/zgg_gui/ for the workbench; http://localhost:3000 lists the services.
+The shim finds the handler, `ZCL_GG_HTTP_HANDLER`, through the SICF node `/sap/zgg_gui/` in `framework/`, which the transpiler puts in the ICF service tree. Then `npm run express` and open http://localhost:3000/sap/zgg_gui/ for the workbench; http://localhost:3000 lists the services. Other SICF nodes in the setup can be opened inside the GUI, from Services at the bottom of the session list.
 
 ## abaplint.app
 

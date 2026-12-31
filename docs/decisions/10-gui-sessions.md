@@ -27,6 +27,12 @@ before the request runs, like the roll area in SAP.
   share the first session, so each program keeps a view of its own, which
   goes when the program ends.
 - Programs started in a session end with it.
+- Where the ICF service tree has other active services, the rail offers them
+  under Services and opens each in an iframe of its own, listed beside the
+  sessions. A service is no GUI session: its frame loads and navigates by
+  itself, the host never hears of it, and a new session or a hash route goes
+  to the GUI session that was on screen last. The tree is read through
+  express-icf-shim, so a real SAP system and the browser preview offer none.
 - The rail lists each session under the transaction on screen, which the host
   names in the `x-gg-transaction` header; the shell never guesses it from the
   URL, since CALL TRANSACTION, SUBMIT and Back change it without one.
