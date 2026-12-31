@@ -135,6 +135,8 @@ export interface SelectionElement {
   suppressTextPool?: boolean;
   position?: number;
   length?: number;
+  /** The position starts with a slash: the element begins a new line. */
+  newLine?: boolean;
   lines?: number;
   number?: number;
   ucomm?: string;

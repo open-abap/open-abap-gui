@@ -126,14 +126,22 @@ CLASS zcl_gg_ex_086 IMPLEMENTATION.
     IF line_exists( is_line-fields[ name = 'GV_ROW' ] ).
       gv_row = is_line-fields[ name = 'GV_ROW' ]-value.
     ENDIF.
-    DATA(ls_modify_line_1) = io_session->get_list( )->read_line( iv_index = 1 ).
+    DATA(ls_modify_line_1) = io_session->get_list( )->read_line( iv_index  = 1
+                                                                 iv_change = abap_true ).
     ls_modify_line_1-format-intensified = abap_true.
     ls_modify_line_1-format-color = zif_gg_list_proc_types_v1=>color_positive.
     io_session->get_list( )->modify_line( ls_modify_line_1 ).
-    DATA(ls_modify_line_2) = io_session->get_list( )->read_line( iv_index = 2 ).
+    IF line_exists( ls_modify_line_1-fields[ name = 'GV_ROW' ] ).
+      gv_row = ls_modify_line_1-fields[ name = 'GV_ROW' ]-value.
+    ENDIF.
+    DATA(ls_modify_line_2) = io_session->get_list( )->read_line( iv_index  = 2
+                                                                 iv_change = abap_true ).
     ls_modify_line_2-format-inverse = abap_true.
     ls_modify_line_2-format-color = zif_gg_list_proc_types_v1=>color_negative.
     io_session->get_list( )->modify_line( ls_modify_line_2 ).
+    IF line_exists( ls_modify_line_2-fields[ name = 'GV_ROW' ] ).
+      gv_row = ls_modify_line_2-fields[ name = 'GV_ROW' ]-value.
+    ENDIF.
   ENDMETHOD.
 
   METHOD zif_gg_list_processing_v1~at_user_command.

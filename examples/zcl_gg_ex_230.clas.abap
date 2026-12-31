@@ -131,7 +131,7 @@ CLASS zcl_gg_ex_230 IMPLEMENTATION.
     io_builder->add_pushbutton( VALUE #( control = VALUE #( name = 'BTN_RENAME' position = VALUE #( row = 10 column = 495 width = 130 height = 26 ) ) text = 'Rename pump' ucomm = 'RENAME' ) ).
     io_builder->add_pushbutton( VALUE #( control = VALUE #( name = 'BTN_REBUILD' position = VALUE #( row = 10 column = 635 width = 130 height = 26 ) ) text = 'New control' ucomm = 'REBUILD' ) ).
     io_builder->add_text( VALUE #( control = VALUE #( name = 'LBL_GV_FIND' position = VALUE #( row = 36 column = 5 width = 120 height = 26 ) ) text = 'Text' ) ).
-    io_builder->add_input_field( VALUE #( control = VALUE #( name = 'GV_FIND' position = VALUE #( row = 36 column = 135 width = 200 height = 26 ) ) data_type = VALUE #( typ = 'C' length = 20 ) ) ).
+    io_builder->add_input_field( VALUE #( control = VALUE #( name = 'GV_FIND' position = VALUE #( row = 36 column = 135 width = 200 height = 26 ) ) data_type = VALUE #( typ = 'C' length = 20 ) uppercase = abap_true ) ).
     io_builder->add_custom_control( VALUE #( control  = VALUE #( name = 'CC_MAIN' position = VALUE #( row = 88 column = 5 width = 780 height = 364 ) )
                                              resizing = VALUE #( vertical = abap_true min_height = 130 horizontal = abap_true min_width = 200 ) ) ).
     io_builder->add_text( VALUE #( control = VALUE #( name = 'LBL_STATE' position = VALUE #( row = 478 column = 5 width = 60 height = 26 ) ) text = 'State' ) ).

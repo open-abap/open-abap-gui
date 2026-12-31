@@ -113,7 +113,8 @@ CLASS zcl_gg_ex_046 IMPLEMENTATION.
     DATA(ls_read_line_1) = io_session->get_list( )->read_line( iv_index  = 1
                                                                iv_select = abap_true ).
     sy-subrc = COND #( WHEN ls_read_line_1-index > 0 THEN 0 ELSE 4 ).
-    DATA(ls_modify_line_2) = io_session->get_list( )->read_line( iv_index = 1 ).
+    DATA(ls_modify_line_2) = io_session->get_list( )->read_line( iv_index  = 1
+                                                                 iv_change = abap_true ).
     ls_modify_line_2-format-intensified = abap_true.
     io_session->get_list( )->modify_line( ls_modify_line_2 ).
   ENDMETHOD.

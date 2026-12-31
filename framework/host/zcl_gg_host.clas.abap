@@ -1346,6 +1346,7 @@ CLASS zcl_gg_host IMPLEMENTATION.
           OR ls_screen_call-modal-start_column > 0
           OR ls_screen_call-modal-end_row > 0
           OR ls_screen_call-modal-end_column > 0 ).
+        rs_navigation-modal_position = ls_screen_call-modal.
       WHEN zcx_gg_control_flow=>kind_leave_to_screen.
         rs_navigation-target = io_session->get_next_screen( ).
       WHEN zcx_gg_control_flow=>kind_submit_return
@@ -1742,21 +1743,26 @@ CLASS zcl_gg_host IMPLEMENTATION.
     DATA lx_flow TYPE REF TO zcx_gg_control_flow.
 
     io_list->finish_output( ).
+    DATA(ls_step) = is_step.
+* The cursor starts in the first field ready for input.
+    IF ls_step-line = 0.
+      ls_step-line = io_list->first_input_line( ).
+    ENDIF.
 * Every event of a list works on the line the cursor is in.
-    IF is_step-line > 0.
+    IF ls_step-line > 0.
       io_list->select_line(
-        iv_index  = is_step-line
-        iv_field  = is_step-cursor_field
-        iv_value  = is_step-cursor_value
-        iv_column = is_step-column ).
+        iv_index  = ls_step-line
+        iv_field  = ls_step-cursor_field
+        iv_value  = ls_step-cursor_value
+        iv_column = ls_step-column ).
     ENDIF.
 * The line comes from the list the event is triggered on, before the event
 * starts the next level.
-    DATA(ls_line) = io_list_session->read_line( iv_index = io_list->line_number( is_step-line ) ).
-    io_list->begin_event( is_step-line ).
+    DATA(ls_line) = io_list_session->read_line( iv_index = io_list->line_number( ls_step-line ) ).
+    io_list->begin_event( ls_step-line ).
 * CATCH and RAISE again rather than CLEANUP, which the transpiler ignores.
     TRY.
-        CASE is_step-kind.
+        CASE ls_step-kind.
           WHEN 'LINE'.
             io_session->set_event( 'AT LINE-SELECTION' ).
             io_handler->at_line_selection(
@@ -1765,13 +1771,13 @@ CLASS zcl_gg_host IMPLEMENTATION.
           WHEN 'COMMAND'.
             io_session->set_event( 'AT USER-COMMAND' ).
             io_handler->at_user_command(
-              iv_ucomm   = is_step-ucomm
+              iv_ucomm   = ls_step-ucomm
               is_line    = ls_line
               io_session = io_session ).
           WHEN 'PF'.
             io_session->set_event( 'AT PF' ).
             io_handler->at_pf(
-              iv_key     = is_step-pf_key
+              iv_key     = ls_step-pf_key
               is_line    = ls_line
               io_session = io_session ).
         ENDCASE.

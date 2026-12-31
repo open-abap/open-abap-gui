@@ -166,6 +166,7 @@ INTERFACE zif_gg_dynpro_types_v1 PUBLIC.
            input         TYPE abap_bool,
            required      TYPE abap_bool,
            checkbox      TYPE abap_bool,
+           uppercase     TYPE abap_bool,
          END OF ty_table_column.
 
 * Dynpro flow-logic instructions. The builder preserves their order and

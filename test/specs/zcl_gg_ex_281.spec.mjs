@@ -11,21 +11,32 @@ test("ZCL_GG_EX_281 — the ticked lines are read, changed and closed", async ({
   await submit(page, "Release");
   await expect(statusMessage(page)).toHaveText("2 orders released, the last is 4714");
   await expect(line(page, "4712")).toContainText("by Kim");
-  await expect(line(page, "4714")).toContainText("released");
+  // Each MODIFY LINE starts from the line as READ LINE found it, so of the four
+  // in a row only the formats add up; the text and the tick come back.
+  await expect(line(page, "4714")).not.toContainText("released");
   await expect(line(page, "4712").getByRole("checkbox")).toBeDisabled();
-  await expect(line(page, "4712").getByRole("checkbox")).not.toBeChecked();
+  await expect(line(page, "4712").getByRole("checkbox")).toBeChecked();
   await expect(line(page, "4712").getByRole("textbox")).toHaveCount(0);
   await expect(line(page, "4711").getByRole("checkbox")).toBeEnabled();
 });
 
-test("ZCL_GG_EX_281 — a function ticks all lines", async ({page, host}) => {
-  await openExample(page, host, 281);
-  await submit(page, "Mark all");
-  await expect(page.getByRole("checkbox", {checked: true})).toHaveCount(4);
-  await line(page, "4711").getByRole("checkbox").uncheck();
-  await submit(page, "Release");
-  await expect(statusMessage(page)).toHaveText("3 orders released, the last is 4714");
-});
+// Without READ LINE before it, MODIFY LINE writes the line of the cursor over
+// every line, those of the page heading included.
+for (const {name, choose, order} of [
+  {name: "the first input field", choose: undefined, order: "4711 Customer 1"},
+  {name: "the chosen line", choose: "Customer 3", order: "4713 Customer 3"},
+]) {
+  test(`ZCL_GG_EX_281 — Mark all copies the line of the cursor, ${name}`, async ({page, host}) => {
+    await openExample(page, host, 281);
+    if (choose) await page.getByText(choose).click();
+    await submit(page, "Mark all");
+    await expect(page.getByRole("checkbox", {checked: true})).toHaveCount(4);
+    await expect(page.locator(".gg-list-line")).toHaveCount(5);
+    for (const item of await page.locator(".gg-list-line").all()) await expect(item).toContainText(order);
+    await expect(page.locator(".gg-list-page-header")).toHaveCount(0);
+    await expect(page.locator(".gg-list-heading-line")).toContainText([order, order]);
+  });
+}
 
 test("ZCL_GG_EX_281 — GET CURSOR returns the field that was chosen", async ({page, host}) => {
   await openExample(page, host, 281);

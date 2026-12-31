@@ -126,7 +126,9 @@ CLASS zcl_gg_ex_110 IMPLEMENTATION.
     io_builder->end_screen( ).
     io_builder->begin_screen( VALUE #( number = '0200' next_screen = '0200' ok_code = 'GV_OK_CODE' modal = abap_true width = 500 height = 98 ) ).
     io_builder->add_text( VALUE #( control = VALUE #( name = 'LBL_NEW_NAME' position = VALUE #( row = 10 column = 5 width = 100 height = 26 ) ) text = 'New name' ) ).
-    io_builder->add_input_field( VALUE #( control = VALUE #( name = 'GV_NEW_NAME' position = VALUE #( row = 10 column = 115 width = 300 height = 26 ) ) data_type = VALUE #( typ = 'C' length = 30 ) ) ).
+    io_builder->add_input_field( VALUE #( control   = VALUE #( name = 'GV_NEW_NAME' position = VALUE #( row = 10 column = 115 width = 300 height = 26 ) )
+                                          data_type = VALUE #( typ = 'C' length = 30 )
+                                          uppercase = abap_true ) ).
     io_builder->end_screen( ).
   ENDMETHOD.
 
@@ -306,7 +308,7 @@ CLASS zcl_gg_ex_110 IMPLEMENTATION.
           CLEAR gv_ok_code.
           gv_new_name = gv_name.
           io_session->get_dialog( )->call_screen(
-            is_call         = VALUE #( screen = '0200' modal = VALUE #( start_row = 10 start_column = 5 end_row = 60 end_column = 8 ) )
+            is_call         = VALUE #( screen = '0200' modal = VALUE #( start_row = 5 start_column = 10 end_row = 8 end_column = 60 ) )
             is_continuation = VALUE #( id = 'AFTER_0200' ) ).
         ENDIF.
         CLEAR gv_ok_code.

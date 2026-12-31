@@ -122,11 +122,11 @@ CLASS zcl_gg_ex_115 IMPLEMENTATION.
   METHOD zif_gg_screen_provider_v1~build_screens.
     io_builder->begin_screen( VALUE #( number = '0100' next_screen = '0100' ok_code = 'GV_OK_CODE' width = 800 height = 644 ) ).
     io_builder->add_text( VALUE #( control = VALUE #( name = 'LBL_CONNID' position = VALUE #( row = 10 column = 5 width = 100 height = 26 ) ) text = 'Flight' ) ).
-    io_builder->add_input_field( VALUE #( control = VALUE #( name = 'GV_CONNID' position = VALUE #( row = 10 column = 115 width = 40 height = 26 ) ) data_type = VALUE #( typ = 'C' length = 4 ) ) ).
+    io_builder->add_input_field( VALUE #( control = VALUE #( name = 'GV_CONNID' position = VALUE #( row = 10 column = 115 width = 40 height = 26 ) ) data_type = VALUE #( typ = 'C' length = 4 ) uppercase = abap_true ) ).
     io_builder->end_screen( ).
     io_builder->begin_screen( VALUE #( number = '0200' next_screen = '0200' ok_code = 'GV_OK_CODE' width = 800 height = 644 ) ).
     io_builder->add_text( VALUE #( control = VALUE #( name = 'LBL_SEATS' position = VALUE #( row = 10 column = 5 width = 100 height = 26 ) ) text = 'Seats' ) ).
-    io_builder->add_input_field( VALUE #( control = VALUE #( name = 'GV_SEATS' position = VALUE #( row = 10 column = 115 width = 50 height = 26 ) ) data_type = VALUE #( typ = 'C' length = 5 ) ) ).
+    io_builder->add_input_field( VALUE #( control = VALUE #( name = 'GV_SEATS' position = VALUE #( row = 10 column = 115 width = 50 height = 26 ) ) data_type = VALUE #( typ = 'C' length = 5 ) uppercase = abap_true ) ).
     io_builder->add_text( VALUE #( control = VALUE #( name = 'LBL_STATE' position = VALUE #( row = 62 column = 5 width = 100 height = 26 ) ) text = 'State' ) ).
     io_builder->add_output_field( VALUE #( control = VALUE #( name = 'GV_STATE' position = VALUE #( row = 62 column = 115 width = 400 height = 26 ) ) data_type = VALUE #( typ = 'C' length = 40 ) ) ).
     io_builder->end_screen( ).

@@ -166,7 +166,8 @@ CLASS zcl_gg_ex_106 IMPLEMENTATION.
                                            width         = 200
                                            input         = abap_true
                                            required      = abap_false
-                                           checkbox      = abap_false ) ).
+                                           checkbox      = abap_false
+                                           uppercase     = abap_true ) ).
     io_builder->add_table_column( VALUE #( table_control = 'TC_FLIGHTS'
                                            name          = 'CITYTO'
                                            state_name    = 'GS_FLIGHT-CITYTO'
@@ -175,7 +176,8 @@ CLASS zcl_gg_ex_106 IMPLEMENTATION.
                                            width         = 200
                                            input         = abap_true
                                            required      = abap_false
-                                           checkbox      = abap_false ) ).
+                                           checkbox      = abap_false
+                                           uppercase     = abap_true ) ).
     io_builder->end_table_control( ).
     io_builder->add_text( VALUE #( control = VALUE #( name = 'LBL_STATE' position = VALUE #( row = 270 column = 5 width = 60 height = 26 ) ) text = 'State' ) ).
     io_builder->add_output_field( VALUE #( control = VALUE #( name = 'GV_STATE' position = VALUE #( row = 270 column = 75 width = 500 height = 26 ) ) data_type = VALUE #( typ = 'C' length = 50 ) ) ).

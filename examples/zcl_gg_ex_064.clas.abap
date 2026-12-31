@@ -125,9 +125,9 @@ CLASS zcl_gg_ex_064 IMPLEMENTATION.
   METHOD zif_gg_screen_provider_v1~build_screens.
     io_builder->begin_screen( VALUE #( number = '0100' next_screen = '0100' ok_code = 'GV_OK_CODE' width = 800 height = 644 ) ).
     io_builder->add_text( VALUE #( control = VALUE #( name = 'LBL_TITLE' position = VALUE #( row = 10 column = 5 width = 100 height = 26 ) ) text = 'Title' ) ).
-    io_builder->add_input_field( VALUE #( control = VALUE #( name = 'GV_TITLE' position = VALUE #( row = 10 column = 115 width = 300 height = 26 ) ) data_type = VALUE #( typ = 'C' length = 30 ) ) ).
+    io_builder->add_input_field( VALUE #( control = VALUE #( name = 'GV_TITLE' position = VALUE #( row = 10 column = 115 width = 300 height = 26 ) ) data_type = VALUE #( typ = 'C' length = 30 ) uppercase = abap_true ) ).
     io_builder->add_text( VALUE #( control = VALUE #( name = 'LBL_NOTE' position = VALUE #( row = 36 column = 5 width = 100 height = 26 ) ) text = 'Note' ) ).
-    io_builder->add_input_field( VALUE #( control = VALUE #( name = 'GV_NOTE' position = VALUE #( row = 36 column = 115 width = 400 height = 26 ) ) data_type = VALUE #( typ = 'C' length = 40 ) ) ).
+    io_builder->add_input_field( VALUE #( control = VALUE #( name = 'GV_NOTE' position = VALUE #( row = 36 column = 115 width = 400 height = 26 ) ) data_type = VALUE #( typ = 'C' length = 40 ) uppercase = abap_true ) ).
     io_builder->end_screen( ).
   ENDMETHOD.
 

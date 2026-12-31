@@ -35,5 +35,11 @@ test("ZCL_GG_EX_116 — edits the flights of the airline and saves them", async 
   await submit(page, "Back");
   await expect(page.getByRole("heading", {name: "Airline"})).toBeVisible();
   await submit(page, "Edit flights");
-  await expect(cell(page, "CITYTO", 2)).toHaveValue("Boston");
+  await expect(cell(page, "CITYTO", 2)).toHaveValue("BOSTON");
+});
+
+test("ZCL_GG_EX_116 — the field of the cursor shows its value help button", async ({page, host}) => {
+  await openExample(page, host, 116);
+  await expect(page.locator('[name="GV_CARRID"]')).toBeFocused();
+  await expect(page.getByRole("button", {name: /^Value help for/})).toBeVisible();
 });

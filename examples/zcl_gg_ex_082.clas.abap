@@ -45,9 +45,11 @@ CLASS zcl_gg_ex_082 IMPLEMENTATION.
   METHOD zif_gg_report_v1~build_screen.
     io_builder->add_parameter( VALUE #( name = 'P_NAME' text = 'Variant name' data_type = VALUE #( typ = 'C' length = 14 ) obligatory = abap_true ) ).
     io_builder->add_parameter( VALUE #( name = 'P_VALUE' text = 'Variant value' data_type = VALUE #( typ = 'C' length = 30 ) ) ).
+    io_builder->begin_line( ).
     io_builder->add_pushbutton( VALUE #( name = 'PB_VAR_SAVE' text = 'Save' position = 1 length = 12 ucomm = 'VAR_SAVE' ) ).
     io_builder->add_pushbutton( VALUE #( name = 'PB_VAR_LOAD' text = 'Load' position = 15 length = 12 ucomm = 'VAR_LOAD' ) ).
     io_builder->add_pushbutton( VALUE #( name = 'PB_VAR_DELETE' text = 'Delete' position = 29 length = 12 ucomm = 'VAR_DELETE' ) ).
+    io_builder->end_line( ).
   ENDMETHOD.
 
   METHOD zif_gg_report_v1~initialization.

@@ -1187,7 +1187,7 @@ test("lowers classic list statements the way SAP runs them", async () => {
   // Choosing a line restores the hidden globals.
   assert.match(result.classSource, /IF line_exists\( is_line-fields\[ name = 'GS_ROW-ID' \] \)\.\s+gs_row-id = is_line-fields\[ name = 'GS_ROW-ID' \]-value\./);
   // MODIFY LINE n reads line n itself; a bare INVERSE means ON.
-  assert.match(result.classSource, /DATA\(ls_modify_line_1\) = io_session->get_list\( \)->read_line\( iv_index = 2 \)\.\s+ls_modify_line_1-format-inverse = abap_true\.\s+ls_modify_line_1-format-color = zif_gg_list_proc_types_v1=>color_negative\.\s+io_session->get_list\( \)->modify_line\( ls_modify_line_1 \)\./);
+  assert.match(result.classSource, /DATA\(ls_modify_line_1\) = io_session->get_list\( \)->read_line\( iv_index\s+= 2\s+iv_change\s+= abap_true \)\.\s+ls_modify_line_1-format-inverse = abap_true\.\s+ls_modify_line_1-format-color = zif_gg_list_proc_types_v1=>color_negative\.\s+io_session->get_list\( \)->modify_line\( ls_modify_line_1 \)\./);
 });
 
 test("types untyped FORM parameters generically", async () => {
@@ -3583,4 +3583,38 @@ test("a screen number computed at runtime, or a module pool, makes every screen 
     "ENDMODULE.",
   ], [flowScreen("0100", { pbo: ["PBO"] }), flowScreen("0400", { pbo: ["MISSING_400"] })], { modulePool: true });
   assert.deepEqual(pool, { "screen 0400 MODULE missing_400": "GGCONV-E518" });
+});
+
+test("passes STARTING AT and ENDING AT to the host with the column first", async () => {
+  const converted = await convertProgram({
+    source: "PROGRAM zwindow.\nMODULE user_command_0100 INPUT.\n  CALL SCREEN 0200 STARTING AT 10 5 ENDING AT 60 8.\nENDMODULE.\n",
+    filename: "zwindow.prog.abap",
+    dynproMetadata: {
+      initialScreen: "0100",
+      screens: [{ number: "0100", title: "Main" }, { number: "0200", title: "Window" }],
+      flowLogic: [{ screen: "0100", pbo: [], pai: [{ name: "USER_COMMAND_0100" }] }],
+    },
+  });
+  assert.match(flat(converted.classSource), /modal = VALUE #\( start_row = 5 start_column = 10 end_row = 8 end_column = 60 \)/);
+});
+
+test("marks character input fields for upper case unless the screen keeps lower case", async () => {
+  const field = (name, line, attributes) => ({
+    kind: "input-output", type: "TEMPLATE", name, line, column: 1, length: 20, height: 1,
+    position: { line, column: 1, width: 20, height: 1 }, input: true, output: true, attributes,
+  });
+  const converted = await convertProgram({
+    source: "PROGRAM zcase.\nMODULE status_0100 OUTPUT.\nENDMODULE.\n",
+    filename: "zcase.prog.abap",
+    dynproMetadata: {
+      initialScreen: "0100",
+      screens: [{ number: "0100", title: "Case", elements: [
+        field("GV_UPPER", 1, { format: "CHAR" }), field("GV_MIXED", 2, { format: "CHAR", upLower: "X" }),
+      ] }],
+      flowLogic: [{ screen: "0100", pbo: [{ name: "STATUS_0100" }], pai: [] }],
+    },
+  });
+  assert.match(flat(converted.classSource), /name = 'GV_UPPER'[^.]*uppercase = abap_true/);
+  assert.match(flat(converted.classSource), /name = 'GV_MIXED'/);
+  assert.doesNotMatch(flat(converted.classSource), /name = 'GV_MIXED'[^.]*uppercase/);
 });

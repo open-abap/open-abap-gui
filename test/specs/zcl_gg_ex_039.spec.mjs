@@ -8,6 +8,8 @@ test(`ZCL_GG_EX_039 — a free-text message, then the program has ended`, async 
   await expect(statusMessage(page)).toHaveClass(/wb-status-info/);
   const info = page.getByRole("alertdialog", {name: "Information"});
   await expect(info).toContainText("free text");
+  // The dialog lies over the workbench, not below it.
+  await expect(info).toHaveCSS("position", "fixed");
   await expect(info.getByRole("button", {name: "OK", exact: true})).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(info).toHaveCount(0);

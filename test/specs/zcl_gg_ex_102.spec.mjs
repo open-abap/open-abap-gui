@@ -26,3 +26,9 @@ test("ZCL_GG_EX_102 — PROCESS ON HELP-REQUEST shows the program's help", async
   const popup = page.getByRole("dialog", {name: "Airline"});
   await expect(popup).toContainText("for example LH for Lufthansa.");
 });
+
+test("ZCL_GG_EX_102 — the field of the cursor shows its value help button", async ({page, host}) => {
+  await openExample(page, host, 102);
+  await expect(page.locator('[name="GV_CARRID"]')).toBeFocused();
+  await expect(page.getByRole("button", {name: /^Value help for/})).toBeVisible();
+});

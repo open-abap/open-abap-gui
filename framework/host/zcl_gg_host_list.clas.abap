@@ -39,23 +39,31 @@ CLASS zcl_gg_host_list DEFINITION PUBLIC FINAL CREATE PUBLIC.
              hidden   TYPE zif_gg_list_proc_types_v1=>ty_hidden_fields,
            END OF ty_fragment.
     TYPES ty_fragments TYPE STANDARD TABLE OF ty_fragment WITH DEFAULT KEY.
+* The two lines of the standard page heading once MODIFY LINE changed them.
+    TYPES: BEGIN OF ty_heading_line,
+             text   TYPE string,
+             format TYPE zif_gg_list_proc_types_v1=>ty_format,
+           END OF ty_heading_line.
+    TYPES ty_heading_lines TYPE STANDARD TABLE OF ty_heading_line WITH DEFAULT KEY.
+
     TYPES: BEGIN OF ty_render_line,
-             level     TYPE i,
-             page      TYPE i,
-             index     TYPE i,
+             level         TYPE i,
+             page          TYPE i,
+             index         TYPE i,
 * The number the program knows the line by (sy-lilli, READ LINE): it counts the
 * lines of the page headings as well.
-             number    TYPE i,
-             token     TYPE string,
-             text      TYPE string,
+             number        TYPE i,
+             token         TYPE string,
+             text          TYPE string,
 * The page has the standard page heading, with this title.
-             heading   TYPE abap_bool,
-             title     TYPE string,
-             format    TYPE zif_gg_list_proc_types_v1=>ty_format,
-             fields    TYPE zif_gg_list_proc_types_v1=>ty_hidden_fields,
-             fragments TYPE ty_fragments,
-             selected  TYPE abap_bool,
-             changed   TYPE abap_bool,
+             heading       TYPE abap_bool,
+             title         TYPE string,
+             heading_lines TYPE ty_heading_lines,
+             format        TYPE zif_gg_list_proc_types_v1=>ty_format,
+             fields        TYPE zif_gg_list_proc_types_v1=>ty_hidden_fields,
+             fragments     TYPE ty_fragments,
+             selected      TYPE abap_bool,
+             changed       TYPE abap_bool,
            END OF ty_render_line.
     TYPES ty_render_lines TYPE STANDARD TABLE OF ty_render_line WITH DEFAULT KEY.
 
@@ -142,6 +150,11 @@ CLASS zcl_gg_host_list DEFINITION PUBLIC FINAL CREATE PUBLIC.
     METHODS get_visible_page
       RETURNING
         VALUE(rv_page) TYPE i.
+
+* The line with the first field ready for input, where the cursor starts.
+    METHODS first_input_line
+      RETURNING
+        VALUE(rv_line) TYPE i.
 
     METHODS select_line
       IMPORTING
@@ -259,6 +272,9 @@ CLASS zcl_gg_host_list DEFINITION PUBLIC FINAL CREATE PUBLIC.
     DATA mv_breaking  TYPE abap_bool.
 * Title and underline.
     CONSTANTS c_heading_lines TYPE i VALUE 2.
+* sy-lisel: the text of the line an event or READ LINE worked on.
+    DATA mv_line_text TYPE string.
+    DATA mv_has_line_text TYPE abap_bool.
     DATA mv_standard_heading TYPE abap_bool.
     DATA mv_program_title TYPE string.
     DATA mv_no_title TYPE abap_bool.
@@ -295,6 +311,41 @@ CLASS zcl_gg_host_list DEFINITION PUBLIC FINAL CREATE PUBLIC.
         VALUE(rv_text) TYPE string.
 
 * What MODIFY LINE makes of the format of a field: only what it changes.
+    "! The title and the underline of the line's page.
+    METHODS heading_of
+      IMPORTING
+        is_line         TYPE ty_render_line
+      RETURNING
+        VALUE(rt_lines) TYPE ty_heading_lines.
+
+    METHODS modify_heading
+      IMPORTING
+        is_line TYPE zif_gg_list_proc_types_v1=>ty_line.
+
+    METHODS with_text
+      IMPORTING
+        it_fragments        TYPE ty_fragments
+        iv_text             TYPE string
+      RETURNING
+        VALUE(rt_fragments) TYPE ty_fragments.
+
+    METHODS loose_text
+      IMPORTING
+        iv_text             TYPE string
+        iv_position         TYPE i
+        iv_length           TYPE i
+        is_format           TYPE zif_gg_list_proc_types_v1=>ty_format OPTIONAL
+      RETURNING
+        VALUE(rt_fragments) TYPE ty_fragments.
+
+    METHODS cut
+      IMPORTING
+        iv_text        TYPE string
+        iv_position    TYPE i
+        iv_length      TYPE i
+      RETURNING
+        VALUE(rv_text) TYPE string.
+
     METHODS changed_format
       IMPORTING
         is_format        TYPE zif_gg_list_proc_types_v1=>ty_format
@@ -505,6 +556,8 @@ CLASS zcl_gg_host_list IMPLEMENTATION.
     end_line( ).
     mv_list_index = mv_list_level.
     mv_event_line = line_number( iv_line ).
+    mv_has_line_text = xsdbool( line_exists( mt_lines[ iv_line ] ) ).
+    mv_line_text = VALUE #( mt_lines[ iv_line ] OPTIONAL ).
     DELETE mt_buffers WHERE level >= mv_list_level.
     APPEND save_buffer( ) TO mt_buffers.
     mv_event_level = mv_list_level + 1.
@@ -1244,25 +1297,35 @@ CLASS zcl_gg_host_list IMPLEMENTATION.
     rs_line-level = lv_level.
     rs_line-index = iv_index.
     rs_line-page  = ls_render_line-page.
+    DATA(lt_fragments) = ls_render_line-fragments.
+    IF ls_render_line-number > iv_index.
+      DATA(lt_heading) = heading_of( ls_render_line ).
+      DATA(ls_heading) = lt_heading[ c_heading_lines - ls_render_line-number + iv_index + 1 ].
+      rs_line-text   = ls_heading-text.
+      rs_line-format = ls_heading-format.
+      CLEAR lt_fragments.
+    ELSE.
+      DATA(lv_index) = ls_render_line-index.
+      rs_line-text   = ls_buffer-lines[ lv_index ].
+      rs_line-fields = VALUE #( ls_buffer-hidden_lines[ lv_index ] OPTIONAL ).
+      rs_line-format = VALUE #( ls_buffer-line_formats[ lv_index ] OPTIONAL ).
+    ENDIF.
     IF iv_select = abap_true.
       mv_event_line = iv_index.
+      mv_line_text = rs_line-text.
+      mv_has_line_text = abap_true.
     ENDIF.
-    IF ls_render_line-number > iv_index.
-* A line of the page heading: the title or its underline.
-      rs_line-text = COND #( WHEN ls_render_line-number - iv_index = c_heading_lines THEN ls_render_line-title
-                             ELSE repeat( val = `-`
-                                          occ = line_size( ) ) ).
-      RETURN.
+* MODIFY LINE starts from sy-lisel, not from what the line shows.
+    IF iv_text IS SUPPLIED.
+      rs_line-text = iv_text.
+    ELSEIF iv_change = abap_true AND mv_has_line_text = abap_true.
+      rs_line-text = mv_line_text.
     ENDIF.
-    DATA(lv_index) = ls_render_line-index.
-    rs_line-text  = ls_buffer-lines[ lv_index ].
-    IF lv_index <= lines( ls_buffer-hidden_lines ).
-      rs_line-fields = ls_buffer-hidden_lines[ lv_index ].
+    IF iv_change = abap_true.
+      lt_fragments = with_text( it_fragments = lt_fragments
+                                iv_text      = rs_line-text ).
     ENDIF.
-    IF lv_index <= lines( ls_buffer-line_formats ).
-      rs_line-format = ls_buffer-line_formats[ lv_index ].
-    ENDIF.
-    LOOP AT ls_render_line-fragments INTO DATA(ls_fragment)
+    LOOP AT lt_fragments INTO DATA(ls_fragment)
         WHERE name IS NOT INITIAL.
       APPEND VALUE #( name   = ls_fragment-name
                       value  = ls_fragment-text
@@ -1270,8 +1333,83 @@ CLASS zcl_gg_host_list IMPLEMENTATION.
     ENDLOOP.
   ENDMETHOD.
 
+  METHOD heading_of.
+    rt_lines = is_line-heading_lines.
+    IF rt_lines IS INITIAL.
+      rt_lines = VALUE #( ( text = is_line-title )
+                          ( text = repeat( val = `-`
+                                           occ = line_size( ) ) ) ).
+    ENDIF.
+  ENDMETHOD.
+
+  METHOD with_text.
+* The text fills the fields of the line by column. A field keeps its length and
+* its format, an icon or symbol its picture; what stands between or after the
+* fields is text of its own.
+    DATA lv_column TYPE i VALUE 1.
+
+    LOOP AT it_fragments INTO DATA(ls_fragment).
+      IF ls_fragment-position > lv_column.
+        APPEND LINES OF loose_text( iv_text     = iv_text
+                                    iv_position = lv_column
+                                    iv_length   = ls_fragment-position - lv_column
+                                    is_format   = ls_fragment-gap ) TO rt_fragments.
+      ENDIF.
+      IF ls_fragment-kind <> 'ICON' AND ls_fragment-kind <> 'SYMBOL'.
+        ls_fragment-text = fit( iv_text   = cut( iv_text     = iv_text
+                                                 iv_position = ls_fragment-position
+                                                 iv_length   = ls_fragment-length )
+                                iv_length = ls_fragment-length ).
+      ENDIF.
+      APPEND ls_fragment TO rt_fragments.
+      lv_column = ls_fragment-position + ls_fragment-length.
+    ENDLOOP.
+    APPEND LINES OF loose_text( iv_text     = iv_text
+                                iv_position = lv_column
+                                iv_length   = strlen( iv_text ) - lv_column + 1 ) TO rt_fragments.
+  ENDMETHOD.
+
+  METHOD loose_text.
+    DATA(lv_text) = cut( iv_text     = iv_text
+                         iv_position = iv_position
+                         iv_length   = iv_length ).
+    IF trimmed( lv_text ) IS INITIAL.
+      RETURN.
+    ENDIF.
+    rt_fragments = VALUE #( ( kind     = 'TEXT'
+                              text     = lv_text
+                              position = iv_position
+                              length   = strlen( lv_text )
+                              format   = is_format
+                              gap      = is_format ) ).
+  ENDMETHOD.
+
+  METHOD cut.
+    DATA(lv_length) = nmin( val1 = iv_length
+                            val2 = strlen( iv_text ) - iv_position + 1 ).
+    IF lv_length > 0.
+      rv_text = substring( val = iv_text
+                           off = iv_position - 1
+                           len = lv_length ).
+    ENDIF.
+  ENDMETHOD.
+
+  METHOD first_input_line.
+    LOOP AT mt_render_lines INTO DATA(ls_line).
+      IF line_exists( ls_line-fragments[ format-input = abap_true ] ).
+        rv_line = ls_line-index.
+        RETURN.
+      ENDIF.
+    ENDLOOP.
+  ENDMETHOD.
+
   METHOD accept_input.
+* Only a line with input fields changes; the text of any other line, such as
+* one of ULINE, is not made of fragments.
     LOOP AT mt_render_lines ASSIGNING FIELD-SYMBOL(<ls_line>).
+      IF NOT line_exists( <ls_line>-fragments[ format-input = abap_true ] ).
+        CONTINUE.
+      ENDIF.
       LOOP AT <ls_line>-fragments ASSIGNING FIELD-SYMBOL(<ls_fragment>)
           WHERE format-input = abap_true.
         READ TABLE it_values INTO DATA(ls_value)
@@ -1312,19 +1450,21 @@ CLASS zcl_gg_host_list IMPLEMENTATION.
       load_buffer( ls_current ).
       RETURN.
     ENDIF.
-* The lines of a page heading stay as they are.
     ASSIGN mt_render_lines[ number = is_line-index ] TO FIELD-SYMBOL(<ls_line>).
     IF sy-subrc <> 0.
+      modify_heading( is_line ).
       RETURN.
     ENDIF.
     DATA(ls_old) = zif_gg_list_session_v1~read_line( iv_level = is_line-level
                                                      iv_index = is_line-index ).
-    IF is_line-text <> ls_old-text OR <ls_line>-fragments IS INITIAL.
-      <ls_line>-fragments = VALUE #( ( kind     = 'TEXT'
-                                       text     = is_line-text
-                                       position = 1
-                                       length   = strlen( is_line-text )
-                                       format   = ls_old-format ) ).
+    IF <ls_line>-fragments IS INITIAL.
+      <ls_line>-fragments = loose_text( iv_text     = is_line-text
+                                        iv_position = 1
+                                        iv_length   = strlen( is_line-text )
+                                        is_format   = ls_old-format ).
+    ELSEIF is_line-text <> ls_old-text.
+      <ls_line>-fragments = with_text( it_fragments = <ls_line>-fragments
+                                       iv_text      = is_line-text ).
     ENDIF.
     LOOP AT <ls_line>-fragments ASSIGNING FIELD-SYMBOL(<ls_fragment>).
       <ls_fragment>-format = changed_format( is_format = <ls_fragment>-format
@@ -1344,6 +1484,21 @@ CLASS zcl_gg_host_list IMPLEMENTATION.
     <ls_line>-changed = abap_true.
     mt_lines[ <ls_line>-index ] = <ls_line>-text.
     mt_line_formats[ <ls_line>-index ] = is_line-format.
+  ENDMETHOD.
+
+  METHOD modify_heading.
+    LOOP AT mt_render_lines INTO DATA(ls_first) WHERE number > is_line-index.
+      EXIT.
+    ENDLOOP.
+    IF sy-subrc <> 0 OR is_line-index < 1 OR ls_first-heading = abap_false.
+      RETURN.
+    ENDIF.
+    DATA(lt_heading) = heading_of( ls_first ).
+    lt_heading[ c_heading_lines - ls_first-number + is_line-index + 1 ] = VALUE #( text   = is_line-text
+                                                                                   format = is_line-format ).
+    LOOP AT mt_render_lines ASSIGNING FIELD-SYMBOL(<ls_line>) WHERE page = ls_first-page.
+      <ls_line>-heading_lines = lt_heading.
+    ENDLOOP.
   ENDMETHOD.
 
   METHOD changed_format.

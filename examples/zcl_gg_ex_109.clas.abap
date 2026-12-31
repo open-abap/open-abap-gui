@@ -136,13 +136,13 @@ CLASS zcl_gg_ex_109 IMPLEMENTATION.
     io_builder->end_screen( ).
     io_builder->begin_screen( VALUE #( number = '0110' next_screen = '0110' width = 580 height = 98 ) ).
     io_builder->add_text( VALUE #( control = VALUE #( name = 'LBL_FROM' position = VALUE #( row = 10 column = 5 width = 100 height = 26 ) ) text = 'From' ) ).
-    io_builder->add_input_field( VALUE #( control = VALUE #( name = 'GV_FROM' position = VALUE #( row = 10 column = 115 width = 200 height = 26 ) ) data_type = VALUE #( typ = 'C' length = 20 ) ) ).
+    io_builder->add_input_field( VALUE #( control = VALUE #( name = 'GV_FROM' position = VALUE #( row = 10 column = 115 width = 200 height = 26 ) ) data_type = VALUE #( typ = 'C' length = 20 ) uppercase = abap_true ) ).
     io_builder->add_text( VALUE #( control = VALUE #( name = 'LBL_TO' position = VALUE #( row = 36 column = 5 width = 100 height = 26 ) ) text = 'To' ) ).
-    io_builder->add_input_field( VALUE #( control = VALUE #( name = 'GV_TO' position = VALUE #( row = 36 column = 115 width = 200 height = 26 ) ) data_type = VALUE #( typ = 'C' length = 20 ) ) ).
+    io_builder->add_input_field( VALUE #( control = VALUE #( name = 'GV_TO' position = VALUE #( row = 36 column = 115 width = 200 height = 26 ) ) data_type = VALUE #( typ = 'C' length = 20 ) uppercase = abap_true ) ).
     io_builder->end_screen( ).
     io_builder->begin_screen( VALUE #( number = '0120' next_screen = '0120' width = 580 height = 98 ) ).
     io_builder->add_text( VALUE #( control = VALUE #( name = 'LBL_PLANE' position = VALUE #( row = 10 column = 5 width = 100 height = 26 ) ) text = 'Plane type' ) ).
-    io_builder->add_input_field( VALUE #( control = VALUE #( name = 'GV_PLANE' position = VALUE #( row = 10 column = 115 width = 100 height = 26 ) ) data_type = VALUE #( typ = 'C' length = 10 ) ) ).
+    io_builder->add_input_field( VALUE #( control = VALUE #( name = 'GV_PLANE' position = VALUE #( row = 10 column = 115 width = 100 height = 26 ) ) data_type = VALUE #( typ = 'C' length = 10 ) uppercase = abap_true ) ).
     io_builder->end_screen( ).
   ENDMETHOD.
 

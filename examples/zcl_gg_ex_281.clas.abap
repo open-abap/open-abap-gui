@@ -245,7 +245,8 @@ CLASS zcl_gg_ex_281 IMPLEMENTATION.
       gv_text = 'released'.
     ENDIF.
     CLEAR gv_mark.
-    DATA(ls_modify_line_1) = io_session->get_list( )->read_line( iv_index = gv_line ).
+    DATA(ls_modify_line_1) = io_session->get_list( )->read_line( iv_index  = gv_line
+                                                                 iv_change = abap_true ).
     IF line_exists( ls_modify_line_1-values[ name = 'GV_MARK' ] ).
       ls_modify_line_1-values[ name = 'GV_MARK' ]-value = |{ gv_mark }|.
     ENDIF.
@@ -253,31 +254,50 @@ CLASS zcl_gg_ex_281 IMPLEMENTATION.
       ls_modify_line_1-values[ name = 'GV_TEXT' ]-value = |{ gv_text }|.
     ENDIF.
     io_session->get_list( )->modify_line( ls_modify_line_1 ).
-    DATA(ls_modify_line_2) = io_session->get_list( )->read_line( iv_index = gv_line ).
+    IF line_exists( ls_modify_line_1-fields[ name = 'GV_VBELN' ] ).
+      gv_vbeln = ls_modify_line_1-fields[ name = 'GV_VBELN' ]-value.
+    ENDIF.
+    DATA(ls_modify_line_2) = io_session->get_list( )->read_line( iv_index  = gv_line
+                                                                 iv_change = abap_true ).
     IF line_exists( ls_modify_line_2-values[ name = 'GV_MARK' ] ).
       ls_modify_line_2-values[ name = 'GV_MARK' ]-format-input = abap_false.
     ENDIF.
     io_session->get_list( )->modify_line( ls_modify_line_2 ).
-    DATA(ls_modify_line_3) = io_session->get_list( )->read_line( iv_index = gv_line ).
+    IF line_exists( ls_modify_line_2-fields[ name = 'GV_VBELN' ] ).
+      gv_vbeln = ls_modify_line_2-fields[ name = 'GV_VBELN' ]-value.
+    ENDIF.
+    DATA(ls_modify_line_3) = io_session->get_list( )->read_line( iv_index  = gv_line
+                                                                 iv_change = abap_true ).
     IF line_exists( ls_modify_line_3-values[ name = 'GV_TEXT' ] ).
       ls_modify_line_3-values[ name = 'GV_TEXT' ]-format-input = abap_false.
     ENDIF.
     io_session->get_list( )->modify_line( ls_modify_line_3 ).
-    DATA(ls_modify_line_4) = io_session->get_list( )->read_line( iv_index = gv_line ).
+    IF line_exists( ls_modify_line_3-fields[ name = 'GV_VBELN' ] ).
+      gv_vbeln = ls_modify_line_3-fields[ name = 'GV_VBELN' ]-value.
+    ENDIF.
+    DATA(ls_modify_line_4) = io_session->get_list( )->read_line( iv_index  = gv_line
+                                                                 iv_change = abap_true ).
     IF line_exists( ls_modify_line_4-values[ name = 'GV_TEXT' ] ).
       ls_modify_line_4-values[ name = 'GV_TEXT' ]-format-color = zif_gg_list_proc_types_v1=>color_positive.
     ENDIF.
     io_session->get_list( )->modify_line( ls_modify_line_4 ).
+    IF line_exists( ls_modify_line_4-fields[ name = 'GV_VBELN' ] ).
+      gv_vbeln = ls_modify_line_4-fields[ name = 'GV_VBELN' ]-value.
+    ENDIF.
   ENDMETHOD.
 
   METHOD form_mark_all.
     gv_mark = 'X'.
     DO gv_total TIMES.
-      DATA(ls_modify_line_1) = io_session->get_list( )->read_line( iv_index = sy-index ).
+      DATA(ls_modify_line_1) = io_session->get_list( )->read_line( iv_index  = sy-index
+                                                                   iv_change = abap_true ).
       IF line_exists( ls_modify_line_1-values[ name = 'GV_MARK' ] ).
         ls_modify_line_1-values[ name = 'GV_MARK' ]-value = |{ gv_mark }|.
       ENDIF.
       io_session->get_list( )->modify_line( ls_modify_line_1 ).
+      IF line_exists( ls_modify_line_1-fields[ name = 'GV_VBELN' ] ).
+        gv_vbeln = ls_modify_line_1-fields[ name = 'GV_VBELN' ]-value.
+      ENDIF.
     ENDDO.
   ENDMETHOD.
 

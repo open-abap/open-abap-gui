@@ -290,7 +290,7 @@ CLASS zcl_gg_ex_111 IMPLEMENTATION.
           CLEAR gv_ok_code.
           gv_trail = |{ gv_trail } > 200|.
           io_session->get_dialog( )->call_screen(
-            is_call         = VALUE #( screen = '0200' modal = VALUE #( start_row = 10 start_column = 4 ) )
+            is_call         = VALUE #( screen = '0200' modal = VALUE #( start_row = 4 start_column = 10 ) )
             is_continuation = VALUE #( id = 'AFTER_0200' ) ).
           gv_trail = |{ gv_trail } > back in 100|.
         ENDIF.
@@ -303,7 +303,7 @@ CLASS zcl_gg_ex_111 IMPLEMENTATION.
           CLEAR gv_ok_code.
           gv_trail = |{ gv_trail } > 300|.
           io_session->get_dialog( )->call_screen(
-            is_call         = VALUE #( screen = '0300' modal = VALUE #( start_row = 20 start_column = 8 ) )
+            is_call         = VALUE #( screen = '0300' modal = VALUE #( start_row = 8 start_column = 20 ) )
             is_continuation = VALUE #( id = 'AFTER_0300' ) ).
           gv_trail = |{ gv_trail } > back in 200|.
         ENDIF.

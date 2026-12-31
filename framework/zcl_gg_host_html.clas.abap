@@ -271,7 +271,8 @@ CLASS zcl_gg_host_html IMPLEMENTATION.
     rv_html = rv_html && |.gg-warning\{color:#8a5700;border-color:#8a5700;\}|.
     rv_html = rv_html && |.gg-success\{color:#146c2e;border-color:#146c2e;\}|.
     rv_html = rv_html && |.gg-list\{font-family:var(--gg-mono-font);font-size:18px;white-space:pre;overflow:auto;\}|.
-    rv_html = rv_html && |.gg-list-line\{display:block;min-height:22px;line-height:22px;\}|.
+    rv_html = rv_html && |.gg-list-line\{display:block;min-height:22px;line-height:22px;\}|
+              && |.gg-list-heading-line\{min-height:22px;line-height:22px;\}|.
     rv_html = rv_html && |.gg-list-line button\{font:inherit;color:inherit;background:none;border:0;padding:0;text-align:left;\}|.
     rv_html = rv_html && |.gg-list-check\{width:1.4ch;height:1.4ch;margin:0 -.2ch;vertical-align:middle;\}|.
     rv_html = rv_html && |.gg-list-input\{box-sizing:border-box;height:20px;padding:0;border:0;border-bottom:1px solid var(--gg-border-dark);background:#fff;color:inherit;font:inherit;\}|.
@@ -843,7 +844,8 @@ CLASS zcl_gg_host_html IMPLEMENTATION.
               && |cursor:pointer;box-shadow:none;\}|.
     rv_html = rv_html && |.gg-selection button:not(.gg-help-button):hover,.gg-selection button:not(.gg-help-button):focus\{background:linear-gradient(#fff,#c7dced);border-color:#5e8fbd;outline:0;\}|.
     rv_html = rv_html && |.gg-selection button:not(.gg-help-button):disabled\{background:#d1d1d1;color:#808080;cursor:default;\}|.
-    rv_html = rv_html && |.gg-selection>form>button.gg-selection-button\{align-self:flex-start;width:auto;background:linear-gradient(#fffbd2,var(--gg-action));border-color:#a68e37;color:#2b2a13;\}|.
+    rv_html = rv_html && |.gg-selection-line>button.gg-selection-button,|
+              && |.gg-selection>form>button.gg-selection-button\{align-self:flex-start;width:auto;background:linear-gradient(#fffbd2,var(--gg-action));border-color:#a68e37;color:#2b2a13;\}|.
     rv_html = rv_html && |.gg-selection-button .wb-icon\{width:14px;height:14px;vertical-align:-2px;margin-right:5px;\}|.
 * The tab strip stands on the page background. The panel below it is framed
 * like a block, and the selected tab joins the panel by covering its top border.
@@ -890,6 +892,8 @@ CLASS zcl_gg_host_html IMPLEMENTATION.
     rv_html = rv_html && |.gg-context-menu-separator\{height:1px;margin:3px 4px;background:#b4c8db;\}|.
     rv_html = rv_html && |.gg-context-menu-group\{padding:3px 0 0;\}|.
     rv_html = rv_html && |.gg-context-menu-group-label\{display:block;padding:2px 12px;color:#55738f;font-size:11px;font-weight:600;\}|.
+    rv_html = rv_html && |.gg-dynpro-window\{width:max-content;max-width:100%;border:1px solid #526b91;box-shadow:4px 5px 14px rgba(24,48,78,.28);box-sizing:border-box;overflow:auto;\}|
+              && |.gg-dynpro-window>.gg-dialog-title\{height:25px;cursor:default;\}|.
     rv_html = rv_html && |.gg-dynpro-control\{position:absolute;box-sizing:border-box;color:#123b64;font:inherit;\}|.
 * A BOX is the group box the Screen Painter draws: a titled band across the top
 * of the frame and a body a shade darker than the work area, rather than the

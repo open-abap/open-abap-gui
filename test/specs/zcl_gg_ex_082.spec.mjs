@@ -1,5 +1,15 @@
 import {test, expect, openExample, expectPageKind, statusMessage} from "../fixtures.mjs";
 
+test("ZCL_GG_EX_082 - pushbuttons without a slash share the line", async ({page, host}) => {
+  await openExample(page, host, 82);
+  const boxes = await page.locator(".gg-selection-button").evaluateAll((buttons) =>
+    buttons.map((button) => button.getBoundingClientRect()).map(({left, right, top}) => ({left, right, top})));
+  expect(boxes).toHaveLength(3);
+  expect(new Set(boxes.map((box) => box.top)).size).toBe(1);
+  expect(boxes[1].left).toBeGreaterThanOrEqual(boxes[0].right);
+  expect(boxes[2].left).toBeGreaterThanOrEqual(boxes[1].right);
+});
+
 test("ZCL_GG_EX_082 - saves, overwrites, loads, and deletes a variant", async ({page, host}) => {
   await openExample(page, host, 82);
   await page.locator('[name="P_NAME"]').fill("BROWSER82");

@@ -38,3 +38,12 @@ test("ZCL_GG_EX_083 — drills down through three list levels and back", async (
   await choose(page, "UA United Airlines");
   await expect(lines(page).first()).toHaveText("Flights of UA");
 });
+
+test("ZCL_GG_EX_083 — the lines of ULINE stay when an event is processed", async ({page, host}) => {
+  await openExample(page, host, 83);
+  const before = await lines(page).allTextContents();
+  expect(before[1]).toMatch(/^-+$/);
+  await choose(page, "LH Lufthansa");
+  await back(page);
+  expect(await lines(page).allTextContents()).toEqual(before);
+});

@@ -20,6 +20,6 @@ test("ZCL_GG_EX_101 — an error in a FIELD module keeps only that field open", 
   await page.locator('[name="GV_CITY"]').fill("Paris");
   await page.locator(".wb-toolbar").getByRole("button", {name: "Validate"}).click();
   await page.waitForLoadState("load");
-  await expect(out(page, "GV_STATE")).toHaveText("Ada lives in Paris");
+  await expect(out(page, "GV_STATE")).toHaveText("ADA lives in PARIS");
   await expect(page.locator('[name="GV_NAME"]')).toBeEditable();
 });

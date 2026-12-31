@@ -288,7 +288,7 @@ CLASS zcl_gg_host_session IMPLEMENTATION.
 
   METHOD renew.
     mo_compatibility = NEW zcl_gg_host_compatibility( ).
-    CLEAR: mv_event, mv_selection_ucomm, mv_screen, mv_suppress, mv_next_screen, mv_title, ms_status, ms_cursor,
+    CLEAR: mv_event, mv_selection_ucomm, mv_screen, mv_suppress, mv_next_screen, mv_title, mv_window_title, ms_status, ms_cursor,
            ms_selection_call, ms_screen_call, ms_transaction_call, ms_submit_call, ms_continuation,
            mt_memory_lines, mt_memory_render_lines, mt_messages, mt_field_context, mt_error_fields, mv_error_raised,
            ms_warning.

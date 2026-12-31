@@ -113,8 +113,9 @@ CLASS zcl_gg_host_runtime DEFINITION PUBLIC FINAL CREATE PUBLIC.
 * One CALL SCREEN of the running program: the screen that called, and where
 * its PAI continues when the called sequence ends.
     TYPES: BEGIN OF ty_screen_call,
-             screen       TYPE zif_gg_dynpro_types_v1=>ty_screen_number,
-             continuation TYPE string,
+             screen         TYPE zif_gg_dynpro_types_v1=>ty_screen_number,
+             continuation   TYPE string,
+             modal_position TYPE zif_gg_session_types_v1=>ty_modal_position,
            END OF ty_screen_call.
     TYPES ty_screen_calls TYPE STANDARD TABLE OF ty_screen_call WITH DEFAULT KEY.
 
@@ -179,6 +180,7 @@ CLASS zcl_gg_host_runtime DEFINITION PUBLIC FINAL CREATE PUBLIC.
       IMPORTING
         is_dynpro       TYPE zcl_gg_host_dynpro=>ty_result
         iv_caller       TYPE zif_gg_dynpro_types_v1=>ty_screen_number
+        is_position     TYPE zif_gg_session_types_v1=>ty_modal_position
       CHANGING
         ct_screen_calls TYPE ty_screen_calls.
 
@@ -187,6 +189,27 @@ CLASS zcl_gg_host_runtime DEFINITION PUBLIC FINAL CREATE PUBLIC.
 
     CLASS-DATA mt_sessions TYPE ty_sessions.
     CLASS-DATA mv_session_id TYPE i.
+
+* A page kept back until the user has confirmed the messages of the step that
+* led to it, under the page the step was started from.
+    TYPES: BEGIN OF ty_held,
+             session_id TYPE string,
+             page_id    TYPE string,
+             confirmed  TYPE abap_bool,
+             shown      TYPE zif_gg_host_html_v1=>ty_response,
+             next       TYPE zif_gg_host_html_v1=>ty_response,
+           END OF ty_held.
+    CLASS-DATA mt_held TYPE STANDARD TABLE OF ty_held WITH DEFAULT KEY.
+
+    CLASS-METHODS dispatch_step
+      IMPORTING
+        is_request         TYPE zif_gg_host_html_v1=>ty_request
+      RETURNING
+        VALUE(rs_response) TYPE zif_gg_host_html_v1=>ty_response.
+
+    CLASS-METHODS drop_message_dialogs
+      IMPORTING
+        iv_session_id TYPE string.
 
     CLASS-METHODS next_session_id
       RETURNING
@@ -409,6 +432,12 @@ CLASS zcl_gg_host_runtime DEFINITION PUBLIC FINAL CREATE PUBLIC.
 
 * Enter after a warning of the selection screen, with the entries as they
 * were, confirms it: the function that was warned about runs again.
+    CLASS-METHODS convert_dynpro_case
+      IMPORTING
+        is_dynpro TYPE zcl_gg_host_dynpro=>ty_result
+      CHANGING
+        ct_values TYPE zif_gg_dynpro_types_v1=>ty_values.
+
     CLASS-METHODS confirmed_ucomm
       IMPORTING
         is_request      TYPE zif_gg_host_html_v1=>ty_request
@@ -600,6 +629,71 @@ CLASS zcl_gg_host_runtime IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD dispatch.
+    DATA ls_held TYPE ty_held.
+    DATA lv_html TYPE string.
+
+    READ TABLE mt_held ASSIGNING FIELD-SYMBOL(<ls_held>)
+      WITH KEY session_id = is_request-session_id
+               page_id    = is_request-page_id.
+    IF sy-subrc = 0 AND ( <ls_held>-confirmed = abap_false
+        OR is_request-action = zif_gg_host_html_v1=>action_message
+        AND NOT line_exists( mt_sessions[ session_id = is_request-session_id ] ) ).
+      IF is_request-action = zif_gg_host_html_v1=>action_message.
+        <ls_held>-confirmed = abap_true.
+        rs_response = <ls_held>-next.
+      ELSE.
+        rs_response = <ls_held>-shown.
+      ENDIF.
+      RETURN.
+    ENDIF.
+
+    READ TABLE mt_sessions INTO DATA(ls_session) WITH KEY session_id = is_request-session_id.
+    IF sy-subrc = 0.
+      ls_held-shown = response_for( ls_session ).
+    ENDIF.
+    rs_response = dispatch_step( is_request ).
+
+* An information or termination message waits for the user before the program
+* goes on. The step has run to its end by now, so what waits is its page: the
+* user first sees the message over the page it was sent from.
+    lv_html = ls_held-shown-html.
+    IF rs_response-valid = abap_false
+        OR NOT line_exists( rs_response-messages[ dialog = abap_true ] )
+        OR ls_held-shown-page_id <> is_request-page_id
+        OR lv_html NS '</body></html>'
+        OR lv_html CS '<script data-gg-once>'.
+      RETURN.
+    ENDIF.
+    ls_held-session_id = is_request-session_id.
+    ls_held-page_id = is_request-page_id.
+    ls_held-shown-html = zcl_gg_workbench_utility=>hold_page(
+      iv_html     = lv_html
+      is_request  = is_request
+      it_messages = rs_response-messages ).
+    drop_message_dialogs( rs_response-session_id ).
+    ls_held-next = rs_response.
+    ls_held-next-html = zcl_gg_workbench_utility=>without_message_dialogs( rs_response-html ).
+    LOOP AT ls_held-next-messages ASSIGNING FIELD-SYMBOL(<ls_message>).
+      <ls_message>-dialog = abap_false.
+    ENDLOOP.
+    DELETE mt_held WHERE session_id = is_request-session_id.
+    APPEND ls_held TO mt_held.
+    rs_response = ls_held-shown.
+  ENDMETHOD.
+
+  METHOD drop_message_dialogs.
+    READ TABLE mt_sessions ASSIGNING FIELD-SYMBOL(<ls_session>) WITH KEY session_id = iv_session_id.
+    IF sy-subrc <> 0.
+      RETURN.
+    ENDIF.
+    IF <ls_session>-dynpro_program IS BOUND.
+      <ls_session>-last_dynpro-html = zcl_gg_workbench_utility=>without_message_dialogs( <ls_session>-last_dynpro-html ).
+    ELSE.
+      <ls_session>-last_result-html = zcl_gg_workbench_utility=>without_message_dialogs( <ls_session>-last_result-html ).
+    ENDIF.
+  ENDMETHOD.
+
+  METHOD dispatch_step.
     DATA ls_session TYPE ty_session.
     DATA lv_current_page_id TYPE string.
     DATA ls_current_page TYPE zif_gg_host_html_v1=>ty_page.
@@ -769,6 +863,11 @@ CLASS zcl_gg_host_runtime IMPLEMENTATION.
       is_request-action = zif_gg_host_html_v1=>action_back
       AND ls_session-last_dynpro-page_kind = zif_gg_host_html_v1=>page_list ).
     lt_dynpro_values = is_request-dynpro_values.
+    convert_dynpro_case(
+      EXPORTING
+        is_dynpro = ls_session-last_dynpro
+      CHANGING
+        ct_values = lt_dynpro_values ).
     IF lt_dynpro_values IS INITIAL.
       lt_dynpro_values = ls_session-last_dynpro-values.
     ENDIF.
@@ -804,7 +903,7 @@ CLASS zcl_gg_host_runtime IMPLEMENTATION.
           iv_session_id = ls_session-session_id
           iv_enter      = xsdbool( is_request-action = zif_gg_host_html_v1=>action_submit
                                    AND lv_ucomm IS INITIAL
-                                   AND same_values( it_new = is_request-dynpro_values
+                                   AND same_values( it_new = lt_dynpro_values
                                                     it_old = ls_session-last_dynpro-values ) = abap_true ) ) = abap_true.
         lv_ucomm = ls_session-last_ucomm.
       ELSE.
@@ -880,6 +979,7 @@ CLASS zcl_gg_host_runtime IMPLEMENTATION.
       io_resumable           = ls_session-resumable
       iv_resume_continuation = lv_resume_continuation
       iv_return_screen       = lv_return_screen
+      is_return_position     = ls_screen_call-modal_position
       iv_screen              = COND #( WHEN lv_list_back = abap_true
                                       THEN ls_session-last_dynpro-list_return_screen
                                       ELSE ls_session-last_dynpro-screen )
@@ -903,6 +1003,9 @@ CLASS zcl_gg_host_runtime IMPLEMENTATION.
         iv_caller       = COND #( WHEN ls_dynpro-modal_returned = abap_true
                                  THEN lv_return_screen
                                  ELSE ls_session-last_dynpro-screen )
+        is_position     = COND #( WHEN ls_dynpro-modal_returned = abap_true
+                                 THEN ls_screen_call-modal_position
+                                 ELSE ls_session-last_dynpro-modal_position )
       CHANGING
         ct_screen_calls = ls_session-screen_calls ).
     ls_session-next_page = ls_session-next_page + 1.
@@ -931,8 +1034,9 @@ CLASS zcl_gg_host_runtime IMPLEMENTATION.
       DELETE ct_screen_calls INDEX lines( ct_screen_calls ).
     ENDIF.
     IF is_dynpro-navigation-kind = zcx_gg_control_flow=>kind_call_screen.
-      APPEND VALUE #( screen       = iv_caller
-                      continuation = is_dynpro-navigation-continuation ) TO ct_screen_calls.
+      APPEND VALUE #( screen         = iv_caller
+                      continuation   = is_dynpro-navigation-continuation
+                      modal_position = is_position ) TO ct_screen_calls.
     ENDIF.
   ENDMETHOD.
 
@@ -1536,6 +1640,10 @@ CLASS zcl_gg_host_runtime IMPLEMENTATION.
   METHOD report_input.
     rt_input = is_result-values.
     LOOP AT is_request-values INTO DATA(ls_request_value).
+* A field that is not ready for input is shown, but not read back.
+      IF VALUE #( is_result-states[ name = ls_request_value-name ]-input DEFAULT abap_true ) = abap_false.
+        CONTINUE.
+      ENDIF.
       convert_case(
         EXPORTING
           is_result = is_result
@@ -1581,6 +1689,24 @@ CLASS zcl_gg_host_runtime IMPLEMENTATION.
     LOOP AT cs_value-ranges ASSIGNING FIELD-SYMBOL(<ls_range>).
       <ls_range>-low = to_upper( <ls_range>-low ).
       <ls_range>-high = to_upper( <ls_range>-high ).
+    ENDLOOP.
+  ENDMETHOD.
+
+  METHOD convert_dynpro_case.
+* As on a selection screen: typed text reaches PAI in upper case, unless the
+* field is one for upper and lower case. A field that is not ready for input
+* keeps its value.
+    LOOP AT ct_values ASSIGNING FIELD-SYMBOL(<ls_value>).
+      LOOP AT is_dynpro-controls INTO DATA(ls_control)
+          WHERE name = <ls_value>-name AND parent = <ls_value>-container AND uppercase = abap_true.
+        DATA(lv_name) = COND #( WHEN ls_control-state_name IS INITIAL THEN ls_control-name ELSE ls_control-state_name ).
+        IF VALUE #( is_dynpro-states[ container = <ls_value>-container
+                                      name      = lv_name
+                                      row       = <ls_value>-row ]-input DEFAULT abap_true ) = abap_true.
+          <ls_value>-value = to_upper( <ls_value>-value ).
+        ENDIF.
+        EXIT.
+      ENDLOOP.
     ENDLOOP.
   ENDMETHOD.
 
@@ -1931,6 +2057,7 @@ CLASS zcl_gg_host_runtime IMPLEMENTATION.
       ls_session-lifecycle->on_close( ).
     ENDIF.
     DELETE mt_sessions WHERE session_id = iv_session_id.
+    DELETE mt_held WHERE session_id = iv_session_id.
     zcl_gg_host_session=>forget( iv_session_id ).
   ENDMETHOD.
 
@@ -2045,12 +2172,13 @@ CLASS zcl_gg_host_runtime IMPLEMENTATION.
         io_resumable = cs_session-resumable
         io_context   = lo_context ).
       cs_session-last_dynpro = zcl_gg_host_dynpro=>run(
-        io_program    = cs_session-dynpro_program
-        io_resumable  = cs_session-resumable
-        iv_submitted  = abap_false
-        iv_screen     = CONV #( is_result-navigation-target )
-        iv_session_id = cs_session-session_id
-        iv_page_id    = iv_page_id ).
+        io_program        = cs_session-dynpro_program
+        io_resumable      = cs_session-resumable
+        iv_submitted      = abap_false
+        iv_screen         = CONV #( is_result-navigation-target )
+        is_modal_position = is_result-navigation-modal_position
+        iv_session_id     = cs_session-session_id
+        iv_page_id        = iv_page_id ).
       APPEND cs_session-last_dynpro-page TO cs_session-pages.
       RETURN.
     ENDIF.
@@ -2149,6 +2277,7 @@ CLASS zcl_gg_host_runtime IMPLEMENTATION.
       ENDIF.
     ENDLOOP.
     CLEAR mt_sessions.
+    CLEAR mt_held.
     CLEAR mv_session_id.
     zcl_gg_host_compatibility=>clear_parameters( ).
   ENDMETHOD.

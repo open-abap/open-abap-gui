@@ -70,13 +70,14 @@ CLASS cl_gui_easy_splitter_container IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD sync_layout_payload.
-* A vertical bar has a pane on its left and right, a horizontal one above and below.
+* The orientation is that of the panes: vertical puts one above the other,
+* horizontal side by side.
     DATA(lv_sizes) = |{ mv_sash_position },{ 100 - mv_sash_position };|.
     cl_gui_control=>set_payload(
       control = me
       payload = COND #( WHEN mv_orientation = orientation_vertical
-                        THEN |rows=1; columns=2; border={ mv_border }; column_widths={ lv_sizes }|
-                        ELSE |rows=2; columns=1; border={ mv_border }; row_heights={ lv_sizes }| ) ).
+                        THEN |rows=2; columns=1; border={ mv_border }; row_heights={ lv_sizes }|
+                        ELSE |rows=1; columns=2; border={ mv_border }; column_widths={ lv_sizes }| ) ).
   ENDMETHOD.
 
   METHOD receive_frontend_values.

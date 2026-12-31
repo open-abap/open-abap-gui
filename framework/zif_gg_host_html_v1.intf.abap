@@ -19,6 +19,8 @@ INTERFACE zif_gg_host_html_v1 PUBLIC.
   CONSTANTS action_help         TYPE string VALUE 'HELP'.
   CONSTANTS action_value_help   TYPE string VALUE 'VALUE_HELP'.
   CONSTANTS action_popup        TYPE string VALUE 'POPUP'.
+* The user confirmed the message dialogs that stood in front of the next page.
+  CONSTANTS action_message      TYPE string VALUE 'MESSAGE'.
   CONSTANTS action_screen       TYPE string VALUE 'SCREEN'.
   CONSTANTS action_tab          TYPE string VALUE 'TAB'.
   CONSTANTS action_back         TYPE string VALUE 'BACK'.
@@ -41,6 +43,7 @@ INTERFACE zif_gg_host_html_v1 PUBLIC.
            target            TYPE string,
            continuation      TYPE string,
            modal             TYPE abap_bool,
+           modal_position    TYPE zif_gg_session_types_v1=>ty_modal_position,
            skip_first_screen TYPE abap_bool,
            initial_values    TYPE zif_gg_dynpro_types_v1=>ty_values,
            initial_ucomm     TYPE zif_gg_dynpro_types_v1=>ty_ucomm,

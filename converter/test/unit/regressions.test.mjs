@@ -547,7 +547,8 @@ AT LINE-SELECTION.
   GET CURSOR FIELD gv_field.
   READ LINE 1 FIELD VALUE gv_mark gv_text INTO gv_field.
   MODIFY LINE 1 FIELD VALUE gv_mark gv_text FROM 'done'.
-  MODIFY CURRENT LINE FIELD FORMAT gv_text COLOR COL_POSITIVE.`,
+  MODIFY CURRENT LINE FIELD FORMAT gv_text COLOR COL_POSITIVE.
+  MODIFY LINE 1 LINE VALUE FROM gv_field.`,
     filename: "zlist_fields.prog.abap",
   });
   assert.equal(result.supported, true, JSON.stringify(result.diagnostics));
@@ -556,6 +557,8 @@ AT LINE-SELECTION.
   assert.match(source, /gv_field = ls_read_line_1-values\[ name = 'GV_TEXT' \]-value\./);
   assert.match(source, /-values\[ name = 'GV_MARK' \]-value = \|\{ gv_mark \}\|\./);
   assert.match(source, /-values\[ name = 'GV_TEXT' \]-value = 'done'\./);
-  assert.match(source, /iv_index = io_session->get_list\( \)->get_context\( \)-selected_line/);
+  // MODIFY LINE starts from sy-lisel or LINE VALUE FROM, which the host fills in.
+  assert.match(source, /iv_index\s+= io_session->get_list\( \)->get_context\( \)-selected_line\s+iv_change\s+= abap_true/);
+  assert.match(source, /iv_change\s+= abap_true\s+iv_text\s+= CONV string\( gv_field \)/);
   assert.match(source, /-values\[ name = 'GV_TEXT' \]-format-color = zif_gg_list_proc_types_v1=>color_positive\./);
 });

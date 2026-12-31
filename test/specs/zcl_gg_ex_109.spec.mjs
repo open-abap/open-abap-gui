@@ -14,3 +14,8 @@ test("ZCL_GG_EX_109 — a tab sets the active tab and the subscreen it shows", a
   await expect(page.locator('[name="GV_PLANE"]')).toHaveValue("A340-600");
   await expect(page.locator('[name="GV_FROM"]')).toHaveCount(0);
 });
+
+test("ZCL_GG_EX_109 — the cursor starts in the first field ready for input", async ({page, host}) => {
+  await openExample(page, host, 109);
+  await expect(page.locator('[name="GV_FROM"]')).toBeFocused();
+});

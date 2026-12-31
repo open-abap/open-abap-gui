@@ -631,6 +631,12 @@ function dataMembers(ir: ReportIR): string[] {
   return members;
 }
 
+// Whether next is a pushbutton that continues the line of the pushbutton item.
+function besideButton(item: SelectionElement, next: SelectionElement | undefined): boolean {
+  return item.layout === "pushbutton" && next?.layout === "pushbutton" && !next.newLine
+    && next.position !== undefined && next.position >= (item.position ?? 1) + (item.length ?? 1);
+}
+
 function selectionDataType(item: SelectionElement): string {
   if (!item.dataType?.typ) return selectionType(selectionOptions(item.raw));
   const fields: string[] = [];
@@ -722,7 +728,18 @@ function selectionBuilder(ir: ReportIR): string[] {
       const ucomm = group ? options.userCommand : undefined;
       if (group && ucomm && !groupCommands.has(group)) groupCommands.set(group, ucomm.toUpperCase());
     }
-    for (const item of screen.elements) {
+    let inLine = false;
+    let openRow = false;
+    for (const [index, item] of screen.elements.entries()) {
+      if (item.layout === "begin_line") inLine = true;
+      if (item.layout === "end_line") inLine = false;
+      // A pushbutton with a position to the right of the one before it, and
+      // no slash, stands on the same line, also outside BEGIN OF LINE.
+      const continues = !inLine && besideButton(item, screen.elements[index + 1]);
+      if (continues && !openRow) {
+        lines.push("io_builder->begin_line( ).");
+        openRow = true;
+      }
       if (item.kind === "layout") {
         if (item.layout === "comment") {
           const fields = [`name = '${item.name}'`, `text = ${literal(staticSelectionText(ir, item.text))}`];
@@ -744,6 +761,10 @@ function selectionBuilder(ir: ReportIR): string[] {
         else if (item.layout === "begin_tabbed_block") lines.push(`io_builder->begin_tabbed_block( VALUE #( name = '${item.name}' lines = ${item.lines} ) ).`);
         else if (item.layout === "tab") lines.push(`io_builder->add_tab( VALUE #( name = '${item.name}' text = ${literal(staticSelectionText(ir, item.text))} subscreen = '${item.subscreen}' ucomm = '${item.ucomm}' ) ).`);
         else if (item.layout === "end_tabbed_block") lines.push("io_builder->end_tabbed_block( ).");
+        if (openRow && !continues) {
+          lines.push("io_builder->end_line( ).");
+          openRow = false;
+        }
         continue;
       }
       const options = selectionOptions(item.raw);
@@ -1606,6 +1627,13 @@ function dynproDataType(element: Metadata): string {
   return "VALUE #( " + fields.join(" ") + " )";
 }
 
+// Typed text reaches PAI in upper case, unless the field has the attribute
+// Upper/Lower Case.
+function upperCaseInput(element: Metadata): boolean {
+  const lowerCase = ["X", "1", "TRUE", "Y"].includes(String(element.attributes?.upLower ?? "").toUpperCase());
+  return !lowerCase && dynproDataType(element).startsWith("VALUE #( typ = 'C'");
+}
+
 function dynproPosition(element: Metadata): string {
   const position = element.position ?? {};
   const line = Number(position.line ?? element.line ?? 1);
@@ -1759,6 +1787,7 @@ function dynproTableDefinitions(screen: Metadata | undefined): Metadata[] {
         input: element.input === true,
         required: element.required === true,
         checkbox: element.kind === "checkbox",
+        uppercase: element.kind === "input-output" || element.kind === "input" ? upperCaseInput(element) : false,
         title: headings.find((heading) => Number(heading.column ?? 0) === Number(element.column ?? 0))?.text
           ?? (element.kind === "checkbox" && element.column === undefined ? "" : String(element.name).split("-").at(-1)),
       }));
@@ -2065,7 +2094,7 @@ function dynproMethods(ir: ReportIR, metadata: Metadata | undefined = ir.dynproM
         const table = element.table;
         buildScreens.push(`io_builder->begin_table_control( VALUE #( control = ${table.control} visible_rows = ${table.visibleRows} selection_mode = '${table.selectionMode}' with_hscroll = ${table.withHscroll ? "abap_true" : "abap_false"} with_vscroll = ${table.withVscroll ? "abap_true" : "abap_false"} ) ).`);
         for (const column of table.columns) {
-          buildScreens.push(`io_builder->add_table_column( VALUE #( table_control = '${table.name}' name = '${column.name}' state_name = '${table.rowPrefix}-${column.name}' title = ${literal(column.title ?? column.name)} data_type = ${column.dataType} width = ${column.width} input = ${column.input ? "abap_true" : "abap_false"} required = ${column.required ? "abap_true" : "abap_false"} checkbox = ${column.checkbox ? "abap_true" : "abap_false"} ) ).`);
+          buildScreens.push(`io_builder->add_table_column( VALUE #( table_control = '${table.name}' name = '${column.name}' state_name = '${table.rowPrefix}-${column.name}' title = ${literal(column.title ?? column.name)} data_type = ${column.dataType} width = ${column.width} input = ${column.input ? "abap_true" : "abap_false"} required = ${column.required ? "abap_true" : "abap_false"} checkbox = ${column.checkbox ? "abap_true" : "abap_false"}${column.uppercase ? " uppercase = abap_true" : ""} ) ).`);
         }
         buildScreens.push("io_builder->end_table_control( ).");
         continue;
@@ -2108,6 +2137,7 @@ function dynproMethods(ir: ReportIR, metadata: Metadata | undefined = ir.dynproM
       } else if (element.kind === "input-output" || element.kind === "input") {
         const fields = ["control = " + control, "data_type = " + dataType];
         if (String(element.attributes?.cxtMenon ?? "").toUpperCase() === "INPUT") fields.push("context_menu = abap_true");
+        if (upperCaseInput(element)) fields.push("uppercase = abap_true");
         if (element.required) fields.push("required = abap_true");
         if (element.invisible) fields.push("password = abap_true");
         if (hasDynproValueRequest(element.name)

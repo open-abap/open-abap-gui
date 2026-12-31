@@ -75,6 +75,8 @@ CLASS zcl_gg_host_dynpro DEFINITION PUBLIC FINAL CREATE PUBLIC.
 * The screen whose CALL SCREEN started the current screen sequence; LEAVE TO
 * SCREEN 0 returns there and continues after that CALL SCREEN.
         iv_return_screen       TYPE zif_gg_dynpro_types_v1=>ty_screen_number OPTIONAL
+* Where the window of that screen stands, if it is itself in one.
+        is_return_position     TYPE zif_gg_session_types_v1=>ty_modal_position OPTIONAL
 * The program returns from a CALL TRANSACTION or SUBMIT AND RETURN: the rest
 * of the interrupted module runs first, then the screen's PBO. What the rest
 * does, a LEAVE PROGRAM or another call included, is handled as in PAI.
@@ -265,6 +267,18 @@ CLASS zcl_gg_host_dynpro DEFINITION PUBLIC FINAL CREATE PUBLIC.
         iv_ucomm          TYPE zif_gg_dynpro_types_v1=>ty_ucomm
       RETURNING
         VALUE(rv_allowed) TYPE abap_bool.
+
+* A dialog box closes with its title; the screen below still has its own.
+    CLASS-METHODS drop_dialog_title
+      IMPORTING
+        io_session TYPE REF TO zcl_gg_host_session
+        iv_modal   TYPE abap_bool.
+
+    CLASS-METHODS keep_window_title
+      IMPORTING
+        io_session TYPE REF TO zcl_gg_host_session
+        is_screen  TYPE zif_gg_dynpro_types_v1=>ty_screen
+        is_result  TYPE ty_result.
 
 * The screen the page shows. Calling one the program does not have is a
 * runtime error.
@@ -832,7 +846,11 @@ CLASS zcl_gg_host_dynpro IMPLEMENTATION.
         IF lv_returned_from_modal = abap_true.
           rs_result-terminal_state = abap_false.
           CLEAR rs_result-terminal.
-          CLEAR rs_result-modal_position.
+          drop_dialog_title(
+            io_session = lo_session
+            iv_modal   = xsdbool( is_modal_position IS NOT INITIAL
+              OR VALUE #( lt_screens[ number = iv_screen ]-modal OPTIONAL ) = abap_true ) ).
+          rs_result-modal_position = is_return_position.
         ENDIF.
         lo_session->set_processor(
           iv_processor = zif_gg_session_types_v1=>processor_dynpro
@@ -937,7 +955,10 @@ CLASS zcl_gg_host_dynpro IMPLEMENTATION.
       iv_screen   = lv_screen
       iv_terminal = rs_result-terminal_state
       iv_title    = lo_session->get_window_title( ) ).
-    lo_session->set_window_title( COND #( WHEN rs_result-title IS INITIAL THEN ls_screen-title ELSE rs_result-title ) ).
+    keep_window_title(
+      io_session = lo_session
+      is_screen  = ls_screen
+      is_result  = rs_result ).
     lv_session_id = COND #( WHEN iv_session_id IS INITIAL
       THEN next_run_id( ) ELSE iv_session_id ).
     lv_page_id = COND #( WHEN iv_page_id IS INITIAL
@@ -2109,6 +2130,20 @@ CLASS zcl_gg_host_dynpro IMPLEMENTATION.
       APPEND VALUE #( kind  = zif_gg_host_html_v1=>action_back
                       ucomm = 'BACK' ) TO ct_actions.
     ENDIF.
+  ENDMETHOD.
+
+  METHOD drop_dialog_title.
+    IF iv_modal = abap_true.
+      io_session->zif_gg_dialog_session_v1~set_title( `` ).
+    ENDIF.
+  ENDMETHOD.
+
+  METHOD keep_window_title.
+* The title of a dialog box is that of its own window.
+    IF is_screen-modal = abap_true OR is_result-modal_position IS NOT INITIAL.
+      RETURN.
+    ENDIF.
+    io_session->set_window_title( COND #( WHEN is_result-title IS INITIAL THEN is_screen-title ELSE is_result-title ) ).
   ENDMETHOD.
 
   METHOD shown_screen.
