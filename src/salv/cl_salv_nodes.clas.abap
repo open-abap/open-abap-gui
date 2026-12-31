@@ -6,7 +6,7 @@ CLASS cl_salv_nodes DEFINITION PUBLIC GLOBAL FRIENDS cl_salv_tree.
         related_node   TYPE salv_de_node_key OPTIONAL
         relationship   TYPE i OPTIONAL
         data_row       TYPE any OPTIONAL
-        text           TYPE clike OPTIONAL
+        text           TYPE lvc_value OPTIONAL
         folder         TYPE abap_bool OPTIONAL
         expander       TYPE abap_bool OPTIONAL
         collapsed_icon TYPE any OPTIONAL

@@ -228,9 +228,9 @@ CLASS lcl_model IMPLEMENTATION.
     DATA(ls_control) = lo_print->get_print_control( ).
     lo_print->init_print_control( CHANGING value = ls_control ).
     lo_print->set_print_control( ls_control ).
-    lo_print->set_listinfo_on( ).
-    lo_print->set_print_parameters_enabled( ).
-    lo_print->set_report_standard_header_on( ).
+    lo_print->set_listinfo_on( abap_true ).
+    lo_print->set_print_parameters_enabled( abap_true ).
+    lo_print->set_report_standard_header_on( abap_true ).
     lo_print->set_print_only( abap_false ).
     gv_state = |List info { lo_print->is_listinfo_on( ) }, parameters { lo_print->is_print_parameters_enabled( ) }| &&
                |, print only "{ lo_print->is_print_only( ) }"|.

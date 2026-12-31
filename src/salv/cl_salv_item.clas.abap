@@ -1,4 +1,4 @@
-CLASS cl_salv_item DEFINITION PUBLIC.
+CLASS cl_salv_item DEFINITION PUBLIC GLOBAL FRIENDS cl_salv_node cl_salv_tree.
   PUBLIC SECTION.
 
     METHODS set_type
@@ -11,7 +11,9 @@ CLASS cl_salv_item DEFINITION PUBLIC.
 
     METHODS get_value
       RETURNING
-        VALUE(value) TYPE string.
+        VALUE(r_value) TYPE REF TO data
+      RAISING
+        cx_salv_error.
 
     METHODS set_value
       IMPORTING
@@ -70,7 +72,7 @@ CLASS cl_salv_item IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD get_value.
-    value = mv_text.
+    GET REFERENCE OF mv_text INTO r_value.
   ENDMETHOD.
 
   METHOD set_value.

@@ -146,10 +146,7 @@ CLASS cl_gui_alv_tree DEFINITION INHERITING FROM cl_alv_tree_base PUBLIC GLOBAL 
       IMPORTING
         i_node_key TYPE lvc_nkey
       EXCEPTIONS
-        failed
-        cntl_system_error
-        node_not_found
-        error_in_node_key_table.
+        node_key_not_in_model.
 
     METHODS add_node
       IMPORTING
@@ -700,7 +697,7 @@ CLASS cl_gui_alv_tree IMPLEMENTATION.
       IMPORTING
         et_subtree_nodes = lt_subtree ).
     IF lt_subtree IS INITIAL.
-      RAISE node_not_found.
+      RAISE node_key_not_in_model.
     ENDIF.
     LOOP AT lt_subtree INTO DATA(lv_node_key).
       DELETE mt_html_nodes WHERE node_key = lv_node_key.
@@ -736,11 +733,11 @@ CLASS cl_gui_alv_tree IMPLEMENTATION.
     mv_variant_default = i_default.
     ms_variant = is_variant.
     IF ms_variant-report IS NOT INITIAL.
-      DATA(ls_layout) = COND cl_alv_variant=>ty_layout(
-        WHEN ms_variant-variant IS NOT INITIAL THEN cl_alv_variant=>read_layout( ms_variant )
-        WHEN i_default = abap_true THEN cl_alv_variant=>read_default_layout( ms_variant ) ).
+      DATA(ls_layout) = COND zcl_gg_alv_layouts=>ty_layout(
+        WHEN ms_variant-variant IS NOT INITIAL THEN zcl_gg_alv_layouts=>read_layout( ms_variant )
+        WHEN i_default = abap_true THEN zcl_gg_alv_layouts=>read_default_layout( ms_variant ) ).
       IF ls_layout-variant IS NOT INITIAL.
-        cl_alv_variant=>apply_layout(
+        zcl_gg_alv_layouts=>apply_layout(
           EXPORTING
             is_layout   = ls_layout
           CHANGING

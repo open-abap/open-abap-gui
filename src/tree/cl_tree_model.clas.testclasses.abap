@@ -81,9 +81,11 @@ CLASS ltcl_tree_model IMPLEMENTATION.
 
 * The table of the whole tree can be added to another model.
     lo_model->add_node( node_key          = 'B'
+                        isfolder          = abap_false
                         relative_node_key = 'ROOT'
                         text              = 'Second' ).
     lo_model->add_node( node_key          = 'A'
+                        isfolder          = abap_false
                         relative_node_key = 'B'
                         relationship      = cl_tree_model=>relat_prev_sibling
                         text              = 'First' ).
@@ -103,6 +105,7 @@ CLASS ltcl_tree_model IMPLEMENTATION.
     DATA(lo_model) = NEW cl_simple_tree_model( node_selection_mode = cl_tree_model=>node_sel_mode_single ).
 
     lo_model->add_node( node_key = 'ROOT'
+                        isfolder = abap_false
                         text     = 'Root' ).
     cl_abap_unit_assert=>assert_equals( act = add_error( model    = lo_model
                                                          node_key = 'ROOT' )
@@ -128,8 +131,10 @@ CLASS ltcl_tree_model IMPLEMENTATION.
     DATA(lo_model) = NEW cl_simple_tree_model( node_selection_mode = cl_tree_model=>node_sel_mode_single ).
 
     lo_model->add_node( node_key = 'plant/1000/warehouse/A'
+                        isfolder = abap_false
                         text     = 'A' ).
     lo_model->add_node( node_key          = 'plant/1000/warehouse/A/bin/7'
+                        isfolder          = abap_false
                         relative_node_key = 'plant/1000/warehouse/A'
                         relationship      = cl_tree_model=>relat_last_child
                         text              = 'Bin' ).
@@ -203,6 +208,7 @@ CLASS ltcl_tree_model IMPLEMENTATION.
     cl_abap_unit_assert=>assert_equals( act = lt_missing
                                         exp = VALUE treemnotab( ( `Z` ) ) ).
     lo_model->add_node( node_key = 'ROOT2'
+                        isfolder = abap_false
                         text     = 'Second root' ).
     cl_abap_unit_assert=>assert_equals( act = lo_model->get_first_root_node( )
                                         exp = 'ROOT' ).
@@ -313,6 +319,7 @@ CLASS ltcl_tree_model IMPLEMENTATION.
                                         exp = 'A' ).
     cl_abap_unit_assert=>assert_initial( lt_keys ).
     lo_model->add_node( node_key          = 'A1'
+                        isfolder          = abap_false
                         relative_node_key = 'A'
                         relationship      = cl_tree_model=>relat_last_child
                         text              = 'Bottom plate' ).
@@ -368,6 +375,7 @@ CLASS ltcl_tree_model IMPLEMENTATION.
                                                 class     = cl_item_tree_model=>item_class_text
                                                 text      = 'List Tree Root' ) ) ).
     lo_model->add_node( node_key          = 'P100'
+                        isfolder          = abap_false
                         relative_node_key = 'ROOT'
                         relationship      = cl_tree_model=>relat_last_child
                         item_table        = VALUE #( ( item_name = '1'
@@ -434,6 +442,7 @@ CLASS ltcl_tree_model IMPLEMENTATION.
     lo_model->add_node(
       EXPORTING
         node_key            = 'ROOT'
+        isfolder            = abap_false
         item_table          = VALUE #( ( item_name = '1'
                                          text      = 'No class' ) )
       EXCEPTIONS
@@ -564,8 +573,10 @@ CLASS ltcl_tree_model IMPLEMENTATION.
 
     lo_model->create_tree_control( parent = NEW cl_gui_custom_container( container_name = 'TREE_MODEL_EXPAND' ) ).
     lo_model->add_node( node_key          = 'C1'
+                        isfolder          = abap_false
                         relative_node_key = 'C' ).
     lo_model->add_node( node_key          = 'C2'
+                        isfolder          = abap_false
                         relative_node_key = 'C1' ).
     lo_model->expand_node( node_key            = 'C1'
                            expand_predecessors = abap_true ).
@@ -673,6 +684,7 @@ CLASS ltcl_tree_model IMPLEMENTATION.
     model->add_node(
       EXPORTING
         node_key                = node_key
+        isfolder                = abap_false
         relative_node_key       = relative
         relationship            = relationship
       EXCEPTIONS

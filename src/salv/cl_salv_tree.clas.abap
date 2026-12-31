@@ -61,21 +61,9 @@ CLASS cl_salv_tree DEFINITION PUBLIC INHERITING FROM cl_salv_model_base
     METHODS get_top_of_list RETURNING VALUE(value) TYPE REF TO cl_salv_form_element.
     METHODS set_end_of_list IMPORTING value TYPE REF TO cl_salv_form_element.
     METHODS get_end_of_list RETURNING VALUE(value) TYPE REF TO cl_salv_form_element.
-    METHODS set_top_of_list_print IMPORTING value TYPE REF TO cl_salv_form_element.
     METHODS get_top_of_list_print RETURNING VALUE(value) TYPE REF TO cl_salv_form_element.
-    METHODS set_end_of_list_print IMPORTING value TYPE REF TO cl_salv_form_element.
     METHODS get_end_of_list_print RETURNING VALUE(value) TYPE REF TO cl_salv_form_element.
     METHODS display.
-
-    METHODS trigger_link_click
-      IMPORTING
-        node_key   TYPE salv_de_node_key
-        columnname TYPE lvc_fname.
-
-    METHODS trigger_double_click
-      IMPORTING
-        node_key   TYPE salv_de_node_key
-        columnname TYPE lvc_fname.
 
   PRIVATE SECTION.
     DATA mr_table TYPE REF TO data.
@@ -239,16 +227,8 @@ CLASS cl_salv_tree IMPLEMENTATION.
     value = mo_frame->mo_end.
   ENDMETHOD.
 
-  METHOD set_top_of_list_print.
-    mo_frame->mo_top_print = value.
-  ENDMETHOD.
-
   METHOD get_top_of_list_print.
     value = mo_frame->mo_top_print.
-  ENDMETHOD.
-
-  METHOD set_end_of_list_print.
-    mo_frame->mo_end_print = value.
   ENDMETHOD.
 
   METHOD get_end_of_list_print.
@@ -258,16 +238,6 @@ CLASS cl_salv_tree IMPLEMENTATION.
   METHOD display.
     create_tree( ).
     mo_tree->prepare_render( ).
-  ENDMETHOD.
-
-  METHOD trigger_link_click.
-    mo_events->raise_link_click( columnname = columnname
-                                 node_key   = node_key ).
-  ENDMETHOD.
-
-  METHOD trigger_double_click.
-    mo_events->raise_double_click( columnname = columnname
-                                   node_key   = node_key ).
   ENDMETHOD.
 
   METHOD build_metadata.
@@ -336,7 +306,7 @@ CLASS cl_salv_tree IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD start_layout.
-    DATA ls_layout TYPE cl_alv_variant=>ty_layout.
+    DATA ls_layout TYPE zcl_gg_alv_layouts=>ty_layout.
 
     mo_layout->variant( IMPORTING es_variant = mo_tree->ms_variant
                                   ev_save    = mo_tree->mv_variant_save ).
@@ -352,13 +322,13 @@ CLASS cl_salv_tree IMPLEMENTATION.
     ENDIF.
     mo_tree->ms_variant-variant = mo_layout->get_initial_layout( ).
     IF mo_tree->ms_variant-variant IS NOT INITIAL.
-      ls_layout = cl_alv_variant=>read_layout( mo_tree->ms_variant ).
+      ls_layout = zcl_gg_alv_layouts=>read_layout( mo_tree->ms_variant ).
     ELSEIF mo_layout->has_default( ) = abap_true.
-      ls_layout = cl_alv_variant=>read_default_layout( mo_tree->ms_variant ).
+      ls_layout = zcl_gg_alv_layouts=>read_default_layout( mo_tree->ms_variant ).
     ENDIF.
     mo_tree->ms_variant-variant = ls_layout-variant.
     IF ls_layout-variant IS NOT INITIAL.
-      cl_alv_variant=>apply_layout(
+      zcl_gg_alv_layouts=>apply_layout(
         EXPORTING
           is_layout   = ls_layout
         CHANGING
@@ -389,11 +359,11 @@ CLASS cl_salv_tree IMPLEMENTATION.
                         fieldname = ls_item-columnname ) TO mo_tree->mt_checked_items.
       ENDIF.
 * The value of an item replaces the value of the row in that column.
-      IF ls_item-item->get_value( ) IS NOT INITIAL AND <row> IS ASSIGNED.
+      IF ls_item-item->mv_text IS NOT INITIAL AND <row> IS ASSIGNED.
         ASSIGN COMPONENT ls_item-columnname OF STRUCTURE <row> TO <component>.
         IF sy-subrc = 0.
           TRY.
-              <component> = ls_item-item->get_value( ).
+              <component> = ls_item-item->mv_text.
             CATCH cx_sy_conversion_error.
               CONTINUE.
           ENDTRY.

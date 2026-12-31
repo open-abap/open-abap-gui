@@ -86,6 +86,7 @@ CLASS lcl_model IMPLEMENTATION.
     mo_model->add_node( node_key          = 'plant/1000/finished-goods/pump-x7'
                         relative_node_key = 'plant/1000/finished-goods'
                         relationship      = cl_tree_model=>relat_last_child
+                        isfolder          = abap_false
                         text              = 'Steel pump' ).
     mo_model->expand_root_nodes( ).
     show( ).
@@ -201,6 +202,7 @@ CLASS lcl_model IMPLEMENTATION.
     mo_model->add_node(
       EXPORTING
         node_key                = 'plant/1000'
+        isfolder                = abap_true
       EXCEPTIONS
         node_key_exists         = 1
         node_key_empty          = 2

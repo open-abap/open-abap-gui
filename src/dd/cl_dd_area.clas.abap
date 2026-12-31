@@ -88,7 +88,7 @@ CLASS cl_dd_area DEFINITION PUBLIC
 
     METHODS add_picture
       IMPORTING
-        picture_id       TYPE any
+        picture_id       TYPE sdydo_key
         width            TYPE any OPTIONAL
         alternative_text TYPE string OPTIONAL
         tabindex         TYPE i OPTIONAL.

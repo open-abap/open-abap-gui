@@ -18,7 +18,7 @@ CLASS cl_list_tree_model DEFINITION PUBLIC INHERITING FROM cl_item_tree_model.
         node_key          TYPE tm_nodekey
         relative_node_key TYPE tm_nodekey OPTIONAL
         relationship      TYPE i OPTIONAL
-        isfolder          TYPE abap_bool OPTIONAL
+        isfolder          TYPE abap_bool
         hidden            TYPE abap_bool OPTIONAL
         disabled          TYPE abap_bool OPTIONAL
         style             TYPE i OPTIONAL

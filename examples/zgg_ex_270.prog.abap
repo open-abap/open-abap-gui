@@ -83,6 +83,7 @@ CLASS lcl_model IMPLEMENTATION.
       mo_calendar->free( ).
     ENDIF.
     mo_calendar = NEW #( parent          = mo_container
+                         view_style      = cnca_style_h_navigator
                          selection_style = style
                          focus_date      = '20260615' ).
     mo_calendar->set_today( '20260617' ).

@@ -109,16 +109,16 @@ CLASS ltcl_grid_regressions IMPLEMENTATION.
     mo_grid->mt_layout_input = VALUE #( ( name = 'layout_name' value = 'PERSONAL' ) ).
     mo_grid->dispatch_frontend_event( event  = 'LAYOUT'
                                       params = VALUE #( ( `SAVE` ) ) ).
-    DATA(ls_layout) = cl_alv_variant=>read_layout( VALUE #( report = 'FOO_TEST' variant = 'PERSONAL' ) ).
+    DATA(ls_layout) = zcl_gg_alv_layouts=>read_layout( VALUE #( report = 'FOO_TEST' variant = 'PERSONAL' ) ).
     cl_abap_unit_assert=>assert_equals( act = ls_layout-fields[ 1 ]
                                         exp = 'AMOUNT' ).
-    cl_alv_variant=>save_layout( VALUE #( report = 'FOO_TEST' variant = '/GLOBAL' ) ).
+    zcl_gg_alv_layouts=>save_layout( VALUE #( report = 'FOO_TEST' variant = '/GLOBAL' ) ).
     delete_all_layouts( ).
-    cl_abap_unit_assert=>assert_initial( cl_alv_variant=>read_layout( VALUE #( report = 'FOO_TEST' variant = 'PERSONAL' ) ) ).
-    cl_abap_unit_assert=>assert_not_initial( cl_alv_variant=>read_layout( VALUE #( report = 'FOO_TEST' variant = '/GLOBAL' ) ) ).
+    cl_abap_unit_assert=>assert_initial( zcl_gg_alv_layouts=>read_layout( VALUE #( report = 'FOO_TEST' variant = 'PERSONAL' ) ) ).
+    cl_abap_unit_assert=>assert_not_initial( zcl_gg_alv_layouts=>read_layout( VALUE #( report = 'FOO_TEST' variant = '/GLOBAL' ) ) ).
     mo_grid->mv_variant_save = 'X'.
     delete_all_layouts( ).
-    cl_abap_unit_assert=>assert_initial( cl_alv_variant=>read_layout( VALUE #( report = 'FOO_TEST' variant = '/GLOBAL' ) ) ).
+    cl_abap_unit_assert=>assert_initial( zcl_gg_alv_layouts=>read_layout( VALUE #( report = 'FOO_TEST' variant = '/GLOBAL' ) ) ).
   ENDMETHOD.
 
   METHOD delete_all_layouts.

@@ -133,7 +133,7 @@ CLASS lcl_model IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD decimals.
-    mo_amount->set_decimals( 1 ).
+    mo_amount->set_decimals( '1' ).
     gv_state = |Decimals { mo_amount->get_decimals( ) }|.
     mo_alv->refresh( ).
   ENDMETHOD.

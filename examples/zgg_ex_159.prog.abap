@@ -27,6 +27,7 @@ MODULE status_0100 OUTPUT.
   IF go_container IS INITIAL.
     go_container = NEW #( container_name = 'CC_CALENDAR' ).
     go_calendar = NEW #( parent          = go_container
+                         view_style      = cnca_style_h_navigator
                          selection_style = cnca_sel_week
                          focus_date      = '20260830' ).
     gt_events = VALUE #( ( eventid    = cl_gui_calendar=>m_id_date_selected

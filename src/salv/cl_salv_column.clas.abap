@@ -15,7 +15,7 @@ CLASS cl_salv_column DEFINITION PUBLIC GLOBAL FRIENDS cl_salv_table cl_salv_tree
 
     METHODS set_decimals
       IMPORTING
-        value TYPE any.
+        value TYPE lvc_decmls.
 
     METHODS set_round
       IMPORTING

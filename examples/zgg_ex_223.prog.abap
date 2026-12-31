@@ -209,7 +209,7 @@ CLASS lcl_toolbar IMPLEMENTATION.
         gv_state = 'Week shown'.
       WHEN 'RENAME'.
         mo_toolbar->set_button_info( fcode     = 'SAVE'
-                                     icon      = icon_checked
+                                     icon      = CONV #( icon_checked )
                                      text      = 'Post'
                                      quickinfo = 'Post the document' ).
         mo_print->modify_function_text( fcode = 'LOCAL'

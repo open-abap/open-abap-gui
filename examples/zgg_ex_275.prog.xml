@@ -26,6 +26,15 @@
        <TYPE>SCREEN</TYPE>
        <NAME>SCREEN</NAME>
       </RPY_DYCATT>
+      <RPY_DYCATT>
+       <TYPE>CUST_CTRL</TYPE>
+       <NAME>CC_CHART</NAME>
+       <ELEMENT_OF>SCREEN</ELEMENT_OF>
+       <LINE>006</LINE>
+       <COLUMN>001</COLUMN>
+       <LENGTH>078</LENGTH>
+       <HEIGHT>010</HEIGHT>
+      </RPY_DYCATT>
      </CONTAINERS>
      <FIELDS>
       <RPY_DYFATC>
