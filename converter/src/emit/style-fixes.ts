@@ -148,7 +148,8 @@ interface LiteralEdit {
   quote?: string;
 }
 
-export function applyStyleFixes(source: string, className: string): string {
+/** The source with the fixes applied, parsed. */
+export function applyStyleFixes(source: string, className: string): ParsedSource {
   const filename = `${className.toLowerCase()}.clas.abap`;
   const parsed = new ParsedSource(filename, source);
   // Template tokens contain only literal text; embedded expressions have
@@ -227,5 +228,5 @@ export function applyStyleFixes(source: string, className: string): string {
   const fixed = parsed.source;
   wrapLongLines(parsed);
   if (parsed.source !== fixed) fix();
-  return parsed.source;
+  return parsed;
 }

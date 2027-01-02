@@ -56,7 +56,7 @@ CLASS zcl_foo IMPLEMENTATION.
     rows = VALUE #( ( name = 'One' ) ( name = 'Two' ) ).
     text = |First| && |Second|.
   ENDMETHOD.
-ENDCLASS.`, "zcl_foo");
+ENDCLASS.`, "zcl_foo").source;
   assert.match(formatted, /CREATE OBJECT obj\n\s+EXPORTING/);
   assert.match(formatted, /EXPORTING\n\s+a = 1\n\s+CHANGING\n\s+b = result/);
   assert.match(formatted, /name = 'One' \)\n\s+\( name = 'Two'/);
