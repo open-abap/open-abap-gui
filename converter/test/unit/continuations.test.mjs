@@ -161,9 +161,14 @@ test("warns that a suspension inside a loop resumes after the loop", async () =>
     source: "REPORT zloopwarn.\nSTART-OF-SELECTION.\nDO 2 TIMES.\n  CALL SCREEN 100.\n  WRITE / 'inside'.\nENDDO.\nWRITE / 'after'.\n",
     filename: "zloopwarn.prog.abap",
   });
+  assert.equal(result.supported, true, JSON.stringify(result.diagnostics));
   const warning = result.diagnostics.find((item) => item.code === "GGCONV-W402");
   assert.ok(warning, JSON.stringify(result.diagnostics));
   assert.match(warning.message, /remaining iterations do not run/);
+  // The missing title is the only other one.
+  assert.deepEqual(result.diagnostics.filter((item) => item.code !== "GGCONV-W108").map((item) => [item.code, item.severity]), [["GGCONV-W402", "warning"]]);
+  // The suspension itself stays in the loop.
+  assert.match(result.classSource, /DO 2 TIMES\.\s+io_session->get_dialog\( \)->call_screen\(/);
 });
 
 test("reports CALL TRANSACTION ... USING instead of dropping the batch-input table", async () => {

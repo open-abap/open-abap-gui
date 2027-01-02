@@ -1,6 +1,5 @@
-import { Comment, Config, MemoryFile, Nodes, Unknown } from "@abaplint/core";
+import { ABAPParser, Comment, Config, MemoryFile, Nodes, Unknown } from "@abaplint/core";
 import type { Token } from "@abaplint/core";
-import { ABAPParser } from "@abaplint/core/build/src/abap/abap_parser.js";
 
 // The converter rewrites ABAP as text, but finds its way around a statement
 // through the abaplint syntax tree of that text. The text is parsed on its own,

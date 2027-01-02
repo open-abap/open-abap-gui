@@ -2833,9 +2833,9 @@ test("preserves the small static statement tail with explicit rules", async () =
   assert.match(result.classSource, /GET REFERENCE OF gv_value INTO lr_value\./);
 });
 
-test("covers PLAN9 lowering and adapter rules with a minimal extracted fixture", async () => {
-  const source = await compositeFixture("plan9_minimal_constructs.prog.abap");
-  const result = await convertProgram({ source, filename: "plan9_minimal_constructs.prog.abap", transactionCode: "ZPLAN9MIN" });
+test("lowers a minimal program that calls every compatibility function module", async () => {
+  const source = await compositeFixture("minimal_constructs.prog.abap");
+  const result = await convertProgram({ source, filename: "minimal_constructs.prog.abap", transactionCode: "ZMINIMAL" });
   assert.equal(result.supported, true);
   assert.match(result.classSource, /TYPES: BEGIN OF ty_row/);
   assert.match(result.classSource, /DATA r_value LIKE RANGE OF gv_value/);
@@ -2847,7 +2847,7 @@ test("covers PLAN9 lowering and adapter rules with a minimal extracted fixture",
     Object.keys(COMPATIBILITY_FUNCTION_MODULES).filter((name) => name !== "RPY_TRANSACTION_READ").sort());
 });
 
-test("classifies former E501 gaps by actionable operation family", async () => {
+test("gives unsupported statements the diagnostic code of their operation family", async () => {
   const cases = [
     ["ASSIGN (lv_name) TO <lv_any>.", ACTIONABLE_DIAGNOSTIC_CODES.dynamicType],
     ["LOOP AT gt_values.\nENDLOOP.", ACTIONABLE_DIAGNOSTIC_CODES.unsupportedStatement],
@@ -2967,30 +2967,6 @@ test("splits nested conditional continuations and skips sibling branches", async
   assert.match(resume, /after outer/);
   assert.match(resume, /after conditional/);
   assert.doesNotMatch(resume, /sibling branch/);
-});
-
-test("warns about continuations inside loops and exception blocks", async () => {
-  const loop = await convertProgram({ source: "REPORT zloop.\nSTART-OF-SELECTION.\nDO 2 TIMES.\n  CALL SCREEN 100.\nENDDO.\n", filename: "zloop.prog.abap" });
-  assert.equal(loop.supported, true, JSON.stringify(loop.diagnostics));
-  assert.deepEqual(untitled(loop.diagnostics).map((item) => [item.code, item.severity]), [["GGCONV-W402", "warning"]]);
-  assert.match(loop.classSource, /DO 2 TIMES\.\s+io_session->get_dialog\( \)->call_screen\(/);
-});
-
-test("marks unsupported statements instead of silently dropping them", async () => {
-  const result = await convertProgram({
-    source: [
-      "REPORT zunsupported_marker.",
-      "DATA gt_values TYPE STANDARD TABLE OF i WITH DEFAULT KEY.",
-      "START-OF-SELECTION.",
-      "LOOP AT gt_values.",
-      "ENDLOOP.",
-    ].join("\n"),
-    filename: "zunsupported_marker.prog.abap",
-    mode: "partial",
-  });
-  assert.equal(result.supported, false);
-  assert.ok(result.diagnostics.some((item) => item.code === "GGCONV-E516"));
-  assert.match(result.classSource, /TODO GGCONV-E501: unsupported/);
 });
 
 test("preserves method-safe exception blocks", async () => {

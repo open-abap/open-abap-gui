@@ -1,7 +1,6 @@
-import { ABAPFile, ABAPObject, Config, MemoryFile, Registry, Unknown } from "@abaplint/core";
+import { ABAPFile, ABAPObject, Config, Lexer, MemoryFile, Registry, Unknown } from "@abaplint/core";
 import type { Token } from "@abaplint/core";
 import { SourceAst } from "../abap/ast.js";
-import { Lexer } from "@abaplint/core/build/src/abap/1_lexer/lexer.js";
 
 // Building the default config is costly, so all parsed sources share one.
 let config: Config | undefined;

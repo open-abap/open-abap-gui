@@ -1,6 +1,6 @@
 {
   "name": "@abaplint/open-abap-gui-converter",
-  "version": "0.2.20",
+  "version": "0.2.21",
   "description": "Deterministic, offline conversion of classic ABAP executable reports to the versioned scaffold interfaces.",
   "type": "module",
   "main": "build/src/index.js",
@@ -37,9 +37,9 @@
     "node": ">=22.0.0"
   },
   "dependencies": {
-    "@abaplint/core": "^2.120.156",
-    "glob": "^14.0.9",
-    "minimatch": "^11.0.31"
+    "@abaplint/core": "^2.120.159",
+    "glob": "^15.0.21",
+    "minimatch": "^11.0.33"
   },
   "devDependencies": {
     "@types/node": "^22.20.5",

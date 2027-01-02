@@ -32,7 +32,11 @@ function ruleInstances() {
   return rules ??= ArtifactsRules.getRules()
     .filter((rule) => RULES.includes(rule.getMetadata().key))
     .map((rule) => {
-      rule.setConfig(rule.getConfig());
+      const config = rule.getConfig() as unknown as { maxIssuesPerFile?: number; indentComments?: boolean };
+      // By default the rule stops after ten lines and leaves comments where
+      // they are; lowering leaves the indentation of every block to it.
+      if (rule.getMetadata().key === "indentation") Object.assign(config, { maxIssuesPerFile: Number.MAX_SAFE_INTEGER, indentComments: true });
+      rule.setConfig(config as never);
       return rule as FileRule;
     });
 }

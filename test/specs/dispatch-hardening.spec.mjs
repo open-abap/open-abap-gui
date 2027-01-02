@@ -13,7 +13,7 @@ async function rejectedDispatch(page, request) {
   return {status: response.status(), body: await response.json()};
 }
 
-test("PLAN10 - rejects forged commands, rows, paths, and node-like identifiers", async ({page, host}) => {
+test("rejects forged commands, rows, paths, and node-like identifiers", async ({page, host}) => {
   await openExample(page, host, 61);
   const command = await rejectedDispatch(page, {action: "COMMAND", ucomm: "EXCLUDED"});
   expect(command.status).toBe(400);
@@ -43,7 +43,7 @@ test("PLAN10 - rejects forged commands, rows, paths, and node-like identifiers",
   await expect(page.locator("[data-page-kind]")).toHaveCount(0);
 });
 
-test("PLAN10 - keeps URL and upload metadata browser-owned", async ({page, host}) => {
+test("keeps URL and upload metadata browser-owned", async ({page, host}) => {
   // An upload hands the program the bytes the user picked; no path of the
   // file name reaches anything on the server.
   await openExample(page, host, 154);

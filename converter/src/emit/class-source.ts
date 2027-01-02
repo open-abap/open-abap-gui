@@ -39,54 +39,15 @@ const REPORT_METHODS = [
 ];
 const LIST_METHODS = ["get_settings", "top_of_page", "end_of_page", "top_of_page_during_line_sel", "at_line_selection", "at_user_command", "at_pf"];
 
+// Only the base level: the style fixes indent the blocks within it. A line
+// keeps the indentation it has of its own, and a * comment column one. A "
+// comment is put one column short: the indentation rule moves it into its block,
+// but leaves one that is already in the column of the ELSE or ENDIF after it.
 function indent(text: string, spaces = 2): string {
-  let level = 0;
-  const cases: { branch: boolean }[] = [];
-  let selectDepth = 0;
-  const lines: string[] = [];
-  for (const original of text.split("\n")) {
-    const relative = original.match(/^\s*/)?.[0].length ?? 0;
-    const line = original.trim();
-    if (!line) {
-      lines.push("");
-      continue;
-    }
-    const upper = line.toUpperCase();
-    const isCase = /^CASE\b/.test(upper);
-    const isWhen = /^WHEN\b/.test(upper);
-    const isEndCase = /^ENDCASE\b/.test(upper);
-    const isTry = /^TRY\b/.test(upper);
-    const isEndTry = /^ENDTRY\b/.test(upper);
-    const isSelect = /^SELECT\b/.test(upper) && !/\bINTO\s+TABLE\b/.test(upper);
-    const isEndSelect = /^ENDSELECT\b/.test(upper);
-    if (isEndCase) {
-      const frame = cases.pop();
-      if (frame?.branch) level = Math.max(0, level - 1);
-      level = Math.max(0, level - 1);
-    }
-    const closes = !isWhen && !isEndCase && !isEndTry && /^(END(?:IF|DO|LOOP|SELECT|TRY|WHILE|AT|FORM)|ELSEIF\b|ELSE\b|CATCH\b|CLEANUP\b)/.test(upper)
-      && (!isEndSelect || selectDepth > 0);
-    if (isWhen && cases.at(-1)?.branch) level = Math.max(0, level - 1);
-    if (closes) level = Math.max(0, level - 1);
-    if (isEndTry) level = Math.max(0, level - 2);
-    const prefix = line.startsWith("*") ? "" : " ".repeat(spaces + (level * 2) + relative);
-    lines.push(`${prefix}${line}`);
-    if (isEndSelect) selectDepth = Math.max(0, selectDepth - 1);
-    if (isCase) {
-      cases.push({ branch: false });
-      level++;
-    } else if (isWhen) {
-      const frame = cases.at(-1);
-      if (frame) frame.branch = true;
-      level++;
-    } else if (isSelect) {
-      selectDepth++;
-      level++;
-    } else if (isTry) level += 2;
-    else if (!isEndCase && /^(IF\b|DO\b|LOOP\b|WHILE\b|CATCH\b|CLEANUP\b)/.test(upper)) level++;
-    if (/^ELSEIF\b|^ELSE\b/.test(upper)) level++;
-  }
-  return lines.join("\n");
+  return text.split("\n").map((line) => {
+    if (!line.trim()) return "";
+    return line.trimStart().startsWith("*") ? line.trim() : `${" ".repeat(line.startsWith('"') ? spaces - 1 : spaces)}${line.trimEnd()}`;
+  }).join("\n");
 }
 
 function literal(value: unknown): string {
