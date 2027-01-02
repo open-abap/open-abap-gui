@@ -1,7 +1,11 @@
 import {test, expect, openExample} from "../fixtures.mjs";
 
 const state = (page) => page.locator("#gg-dynpro-control-n-GV_STATE");
-const press = (page, name) => page.locator(".gg-dynpro").getByRole("button", {name, exact: true}).click();
+// The startup scripts size the containers and make their bars work, so wait for them.
+const press = async (page, name) => {
+  await page.locator(".gg-dynpro").getByRole("button", {name, exact: true}).click();
+  await page.waitForLoadState("load");
+};
 const dock = (page, side) => page.getByRole("region", {name: `Docking container ${side}`});
 const bar = (page, side) => page.getByRole("separator", {name: `Docking bar ${side}`});
 const box = async (locator) => locator.boundingBox();
