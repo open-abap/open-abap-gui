@@ -45,6 +45,19 @@ const SUPERCLASS = /\bINHERITING\s+FROM\s+([A-Z0-9_/]+)/i;
 
 const indexes = new WeakMap<object, DictionaryIndex>();
 
+interface SharedRegistry {
+  configKey: string;
+  registry: Registry;
+  /** The files of the program checked last, removed before the next one. */
+  programFiles: MemoryFile[];
+}
+
+// Parsing the dictionary objects and global classes costs far more than
+// checking a report, so the programs of a batch, which share an index, share
+// one registry that keeps them. An object an earlier program loaded changes
+// nothing for a later one: what a report names is always in its own closure.
+const sharedRegistries = new WeakMap<DictionaryIndex, SharedRegistry>();
+
 function includeXML(filename: string): string {
   const name = path.basename(filename).replace(/\.prog\.abap$/i, "").toUpperCase();
   return `<?xml version="1.0" encoding="utf-8"?><abapGit version="v1.0.0" serializer="LCL_OBJECT_PROG" serializer_version="v1.0.0"><asx:abap xmlns:asx="http://www.sap.com/abapxml" version="1.0"><asx:values><PROGDIR><NAME>${name}</NAME><SUBC>I</SUBC></PROGDIR></asx:values></asx:abap></abapGit>`;
@@ -173,16 +186,33 @@ function withoutBrokenClasses(files: { name: string; basename: string; source: s
   return files.filter((file) => !broken.has(file.name) || !/\.clas\.(?:abap|xml)$/i.test(file.basename));
 }
 
+function registryFor(config: Config, dictionary: DictionaryIndex): SharedRegistry {
+  const configKey = JSON.stringify(config.get());
+  let shared = sharedRegistries.get(dictionary);
+  if (shared?.configKey !== configKey) {
+    shared = { configKey, registry: new Registry(syntaxConfig(config)), programFiles: [] };
+    sharedRegistries.set(dictionary, shared);
+  }
+  for (const file of shared.programFiles.splice(0)) {
+    // A file the configuration excludes was never added.
+    if (shared.registry.getFileByName(file.getFilename())) shared.registry.removeFile(file);
+  }
+  return shared;
+}
+
 function buildProgramScope(units: SourceUnit[], config: Config, dictionary: DictionaryIndex): ProgramScope | undefined {
   const root = units[0];
   if (!root || !/\.prog\.abap$/i.test(root.filename)) return undefined;
-  const registry = new Registry(syntaxConfig(config));
+  const { registry, programFiles } = registryFor(config, dictionary);
   for (const [index, unit] of units.entries()) {
-    registry.addFile(new MemoryFile(unit.filename, unit.source));
-    if (index > 0) registry.addFile(new MemoryFile(unit.filename.replace(/\.abap$/i, ".xml"), includeXML(unit.filename)));
+    programFiles.push(new MemoryFile(unit.filename, unit.source));
+    if (index > 0) programFiles.push(new MemoryFile(unit.filename.replace(/\.abap$/i, ".xml"), includeXML(unit.filename)));
   }
+  registry.addFiles(programFiles);
   for (const file of dictionaryClosure(dictionary, units.map((unit) => unit.source))) {
-    registry.addFile(new MemoryFile(file.basename, file.source));
+    // abaplint skips the method bodies of a dependency; the check of the
+    // report needs only the definitions.
+    if (!registry.getFileByName(file.basename)) registry.addDependency(new MemoryFile(file.basename, file.source));
   }
   registry.parse();
   const program = registry.getObject("PROG", path.basename(root.filename).replace(/\.prog\.abap$/i, "").toUpperCase()) as ConstructorParameters<typeof SyntaxLogic>[1] | undefined;
@@ -203,6 +233,8 @@ function buildProgramScope(units: SourceUnit[], config: Config, dictionary: Dict
  * A getter for the report's program scope, `{ registry, scope }`, computed on
  * first use. It returns undefined when the input is not a program or the
  * syntax check cannot run, and callers then keep their unresolved defaults.
+ * The registry is shared by the programs of a batch: use the result before the
+ * scope of the next program is computed.
  */
 export function lazyProgramScope(units: SourceUnit[], config: Config, dictionary: DictionaryIndex = new Map()): ProgramScopeGetter {
   let computed = false;
@@ -213,6 +245,8 @@ export function lazyProgramScope(units: SourceUnit[], config: Config, dictionary
       try {
         result = buildProgramScope(units, config, dictionary);
       } catch {
+        // The shared registry may be left half updated.
+        sharedRegistries.delete(dictionary);
         result = undefined;
       }
     }

@@ -1,8 +1,9 @@
-import { ABAPObject, ArtifactsRules, Config, Edits, Expressions, MemoryFile, Nodes, Registry } from "@abaplint/core";
-import type { IEdit, Position, Token } from "@abaplint/core";
+import { ArtifactsRules, Expressions, Nodes } from "@abaplint/core";
+import type { ABAPFile, ABAPObject, IEdit, Issue, Position, Token } from "@abaplint/core";
 import {textLiteral} from "./abap-text.js";
 import {parsesAsStatement} from "../abap/ast.js";
 import {wrapLongLines} from "./line-wrap.js";
+import {ParsedSource} from "./parsed-source.js";
 
 const DECLARATIONS = new Set([
   "Data", "DataBegin", "DataEnd", "Constant", "ConstantBegin", "ConstantEnd", "Static", "StaticBegin", "StaticEnd",
@@ -17,28 +18,32 @@ const DECLARATIONS = new Set([
 const RULES = ["line_break_multiple_parameters", "align_parameters", "unnecessary_chaining", "align_type_expressions", "indentation"];
 const MAX_EDITS = 500;
 
-// Building every abaplint rule and the default config is costly; both are
-// reused, a rule being initialized for each registry it runs on.
-let rules: ReturnType<typeof ArtifactsRules.getRules> | undefined;
-let config: Config | undefined;
+// The rules check one parsed file; run() would take the files of the object,
+// which ParsedSource does not update when it only moves the code.
+type FileRule = ReturnType<typeof ArtifactsRules.getRules>[number] & {
+  runParsed(file: ABAPFile, object: ABAPObject): Issue[];
+};
+
+// Building every abaplint rule is costly; they are reused, a rule being
+// initialized for each registry it runs on.
+let rules: FileRule[] | undefined;
 
 function ruleInstances() {
   return rules ??= ArtifactsRules.getRules()
     .filter((rule) => RULES.includes(rule.getMetadata().key))
     .map((rule) => {
       rule.setConfig(rule.getConfig());
-      return rule;
+      return rule as FileRule;
     });
 }
 
 // The fixes of the first rule with issues whose rows neither overlap nor touch,
 // so applying them together leaves each as it would be on its own. The others
 // are found again on the next pass.
-function nextFixes(registry: Registry): IEdit[] {
-  const object = registry.getFirstObject()!;
+function nextFixes(parsed: ParsedSource): IEdit[] {
   for (const rule of ruleInstances()) {
-    rule.initialize(registry);
-    const fixes = rule.run(object).map((issue) => issue.getDefaultFix()).filter((fix): fix is IEdit => Boolean(fix));
+    rule.initialize(parsed.registry);
+    const fixes = rule.runParsed(parsed.file, parsed.object).map((issue) => issue.getDefaultFix()).filter((fix): fix is IEdit => Boolean(fix));
     if (!fixes.length) continue;
     const taken: [number, number][] = [];
     return fixes.filter((fix) => {
@@ -51,12 +56,30 @@ function nextFixes(registry: Registry): IEdit[] {
   return [];
 }
 
-function breakRemainingExpressions(registry: Registry, filename: string, source: string): void {
-  const file = (registry.getFirstObject() as ABAPObject).getABAPFiles()[0];
-  const lines = source.split("\n");
+function lineOffsets(source: string): number[] {
   const offsets: number[] = [];
   let offset = 0;
-  for (const line of lines) { offsets.push(offset); offset += line.length + 1; }
+  for (const line of source.split("\n")) { offsets.push(offset); offset += line.length + 1; }
+  return offsets;
+}
+
+// The edits do not overlap, so the last is applied first and leaves the
+// positions of the others as they are.
+function withFixes(source: string, fixes: IEdit[]): string {
+  const offsets = lineOffsets(source);
+  const offsetOf = (position: Position) => offsets[position.getRow() - 1] + position.getCol() - 1;
+  const edits = fixes.flatMap((fix) => Object.values(fix).flat())
+    .map(({range, newText}) => ({start: offsetOf(range.start), end: offsetOf(range.end), newText}))
+    .sort((a, b) => b.start - a.start);
+  for (const {start, end, newText} of edits) source = source.slice(0, start) + newText + source.slice(end);
+  return source;
+}
+
+function breakRemainingExpressions(parsed: ParsedSource): void {
+  const file = parsed.file;
+  let source = parsed.source;
+  const lines = source.split("\n");
+  const offsets = lineOffsets(source);
   const inserts = new Map<number, string>();
   const before = (token: Token, indent: number) => {
     const pos = token.getStart();
@@ -114,7 +137,7 @@ function breakRemainingExpressions(registry: Registry, filename: string, source:
   }
   if (!inserts.size) return;
   for (const [position, value] of [...inserts].sort((a, b) => b[0] - a[0])) source = source.slice(0, position) + value + source.slice(position);
-  registry.updateFile(new MemoryFile(filename, source));
+  parsed.update(source);
 }
 
 interface LiteralEdit {
@@ -127,19 +150,14 @@ interface LiteralEdit {
 
 export function applyStyleFixes(source: string, className: string): string {
   const filename = `${className.toLowerCase()}.clas.abap`;
-  const registry = new Registry(config ??= Config.getDefault());
-  registry.addFile(new MemoryFile(filename, source));
-  registry.parse();
+  const parsed = new ParsedSource(filename, source);
   // Template tokens contain only literal text; embedded expressions have
   // their own tokens, including quoted strings and nested templates.
-  const lines = source.split("\n");
-  const offsets: number[] = [];
-  let offset = 0;
-  for (const line of lines) { offsets.push(offset); offset += line.length + 1; }
+  const offsets = lineOffsets(source);
   const offsetOf = (position: Position) => offsets[position.getRow() - 1] + position.getCol() - 1;
   const edits: LiteralEdit[] = [];
   let hoisted = 0;
-  for (const statement of (registry.getFirstObject() as ABAPObject).getABAPFiles()[0].getStatements()) {
+  for (const statement of parsed.file.getStatements()) {
     const statementEdits: LiteralEdit[] = [];
     for (const token of statement.getTokens()) {
       const literal = token.getStr();
@@ -192,26 +210,22 @@ export function applyStyleFixes(source: string, className: string): string {
   for (const {start, literal, replacement} of edits.sort((a, b) => b.start - a.start)) {
     source = source.slice(0, start) + replacement + source.slice(start + literal.length);
   }
-  if (edits.length) {
-    registry.updateFile(new MemoryFile(filename, source));
-    registry.parse();
-  }
-  breakRemainingExpressions(registry, filename, source);
+  parsed.update(source);
+  breakRemainingExpressions(parsed);
   const fix = () => {
     for (let count = 0; count < MAX_EDITS; count++) {
-      registry.parse();
-      const fixes = nextFixes(registry);
+      const fixes = nextFixes(parsed);
       if (!fixes.length) break;
-      Edits.applyEditList(registry, fixes);
+      parsed.update(withFixes(parsed.source, fixes));
     }
     // The line-break fix leaves the blank before the new line behind.
-    return (registry.getFileByName(filename)?.getRaw() ?? source).replace(/[ \t]+$/gm, "");
+    parsed.update(parsed.source.replace(/[ \t]+$/gm, ""));
   };
-  const fixed = fix();
+  fix();
   // Lines still too long for the lint, and for SAP, are wrapped, and the
   // parameters the wrapping puts on lines of their own aligned.
-  const wrapped = wrapLongLines(fixed, filename);
-  if (wrapped === fixed) return fixed;
-  registry.updateFile(new MemoryFile(filename, wrapped));
-  return fix();
+  const fixed = parsed.source;
+  wrapLongLines(parsed);
+  if (parsed.source !== fixed) fix();
+  return parsed.source;
 }

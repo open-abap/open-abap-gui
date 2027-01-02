@@ -1,5 +1,6 @@
-import { ABAPObject, Config, Expressions, MemoryFile, Nodes, Registry, Statements, Tokens, Unknown } from "@abaplint/core";
-import type { Token } from "@abaplint/core";
+import { Expressions, Nodes, Statements, Tokens, Unknown } from "@abaplint/core";
+import type { ABAPFile, Token } from "@abaplint/core";
+import type { ParsedSource } from "./parsed-source.js";
 
 // SAP rejects source lines longer than 255 characters. The repository's lint
 // allows 220, which leaves room for the longer names the SAP build renames
@@ -272,36 +273,31 @@ function statementEdits(statement: Nodes.StatementNode, text: Text, limit: numbe
   return long.map(row => literalEdit(statement, row, text, inside, limit, previous)).filter((edit): edit is Edit => edit !== undefined);
 }
 
-function unknownCount(registry: Registry): number {
-  const file = (registry.getFirstObject() as ABAPObject).getABAPFiles()[0];
+function unknownCount(file: ABAPFile): number {
   return file.getStatements().filter(statement => statement.get() instanceof Unknown).length;
 }
 
 /**
- * Breaks the lines of the source longer than the limit: VALUE bodies,
+ * Updates the source, breaking its lines longer than the limit: VALUE bodies,
  * parameter lists, the branches of COND and SWITCH and && chains get one item
  * per line, and literals and string templates are cut into pieces joined by
  * &&. Lines it cannot break,
  * such as a long embedded expression, stay as they are.
  */
-export function wrapLongLines(source: string, filename: string, limit = MAX_LINE_LENGTH): string {
-  if (!source.split("\n").some(line => line.replace(/\r$/, "").length > limit)) return source;
-  const registry = new Registry(Config.getDefault());
-  registry.addFile(new MemoryFile(filename, source));
-  registry.parse();
-  const unknown = unknownCount(registry);
+export function wrapLongLines(parsed: ParsedSource, limit = MAX_LINE_LENGTH): void {
+  const source = parsed.source;
+  if (!source.split("\n").some(line => line.replace(/\r$/, "").length > limit)) return;
+  const unknown = unknownCount(parsed.file);
   let current = source;
   for (let pass = 0; pass < MAX_PASSES; pass++) {
     const text = new Text(current);
-    const file = (registry.getFirstObject() as ABAPObject).getABAPFiles()[0];
-    const edits = file.getStatements().flatMap(statement => statementEdits(statement, text, limit));
+    const edits = parsed.file.getStatements().flatMap(statement => statementEdits(statement, text, limit));
     if (!edits.length) break;
     for (const edit of edits.sort((a, b) => b.from - a.from)) {
       current = current.slice(0, edit.from) + edit.text + current.slice(edit.to);
     }
-    registry.updateFile(new MemoryFile(filename, current));
-    registry.parse();
+    parsed.update(current);
   }
   // A break that leaves a statement unparsable is a bug here: keep the source.
-  return unknownCount(registry) > unknown ? source : current;
+  if (unknownCount(parsed.file) > unknown) parsed.update(source);
 }
