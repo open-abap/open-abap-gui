@@ -1,5 +1,8 @@
 import fs from "node:fs/promises";
 import path from "node:path";
+import { Comment, Empty } from "@abaplint/core";
+import type { Nodes } from "@abaplint/core";
+import { lexedAst } from "./abap/ast.js";
 import type { Metadata } from "./types.js";
 
 interface XmlNode {
@@ -280,25 +283,44 @@ function moduleEntry(name: string, extras: Metadata = {}): Metadata {
   };
 }
 
-// Flow logic statements end with a period and may span lines, like
-// LOOP AT itab ... WITH CONTROL tc followed by CURSOR on the next line.
-// Each statement keeps the line it starts on.
-function flowStatements(source: string): { line: number; text: string }[] {
-  const statements: { line: number; text: string }[] = [];
-  let current: { line: number; text: string } | undefined;
-  for (const [index, line] of source.split(/\r?\n/).entries()) {
-    if (/^\*/.test(line)) continue;
-    const text = line.replace(/".*$/, "").trim();
-    if (text === "") continue;
-    current = current ? { line: current.line, text: `${current.text} ${text}` } : { line: index + 1, text };
-    if (text.endsWith(".")) {
-      statements.push(current);
-      current = undefined;
-    }
-  }
-  if (current) statements.push(current);
-  return statements;
+interface FlowStatement {
+  line: number;
+  text: string;
+  /** The words as written, without the terminator: a literal or a path such as gs_row-field is one. */
+  words: string[];
 }
+
+function statementWords(statement: Nodes.StatementNode): string[] {
+  const tokens = [...statement.getTokens()];
+  if (/^[.,]$/.test(tokens.at(-1)?.getStr() ?? "")) tokens.pop();
+  const words: string[] = [];
+  for (const [index, token] of tokens.entries()) {
+    if (index > 0 && tokens[index - 1].getEnd().equals(token.getStart())) words[words.length - 1] += token.getStr();
+    else words.push(token.getStr());
+  }
+  return words;
+}
+
+// The statements of the flow logic as abaplint splits them: several on a line,
+// one over several lines, and each element of a chain. They are read by their
+// words, which also works for one abaplint does not know, such as MODULE m AT
+// CURSOR-SELECTION. Each keeps the line it starts on.
+function flowStatements(source: string): FlowStatement[] {
+  return (lexedAst(source.replace(/\r\n?/g, "\n"))?.statements ?? [])
+    .filter((statement) => !(statement.get() instanceof Comment) && !(statement.get() instanceof Empty))
+    .map((statement) => ({
+      line: statement.getStart().getRow(),
+      text: statement.concatTokens().replace(/,$/, "."),
+      words: statementWords(statement),
+    }));
+}
+
+const PROCESS_PHASES = new Map([
+  ["PROCESS BEFORE OUTPUT", "pbo"],
+  ["PROCESS AFTER INPUT", "pai"],
+  ["PROCESS ON VALUE-REQUEST", "pov"],
+  ["PROCESS ON HELP-REQUEST", "poh"],
+]);
 
 function parseFlowLogic(source: string, filename: string, number: string): Metadata {
   const flow: Metadata = {
@@ -313,74 +335,71 @@ function parseFlowLogic(source: string, filename: string, number: string): Metad
   };
   let phase: string | undefined;
   let chainDepth = 0;
-  for (const { line: lineNumber, text: raw } of flowStatements(flow.source)) {
-    const process = /^PROCESS\s+(?:BEFORE\s+OUTPUT|AFTER\s+INPUT|ON\s+VALUE-REQUEST|ON\s+HELP-REQUEST)\s*\.?$/i.exec(raw);
+  for (const { line, text, words } of flowStatements(flow.source)) {
+    const upper = words.map((word) => word.toUpperCase());
+    const phrase = upper.join(" ");
+    const has = (addition: string) => ` ${phrase} `.includes(` ${addition} `);
+    // The word after a keyword.
+    const after = (keyword: string) => upper.includes(keyword) ? upper[upper.indexOf(keyword) + 1] : undefined;
+    const at = { line, source: text };
+    const process = PROCESS_PHASES.get(phrase);
     if (process) {
-      const processName = process[0].replace(/^PROCESS\s+/i, "").replace(/\.$/, "").replace(/\s+/g, " ").toUpperCase();
-      phase = processName === "BEFORE OUTPUT" ? "pbo"
-        : processName === "AFTER INPUT" ? "pai"
-          : processName === "ON VALUE-REQUEST" ? "pov" : "poh";
-      flow.steps.push({ kind: "process", phase, line: lineNumber, source: raw });
+      phase = process;
+      flow.steps.push({ kind: "process", phase, ...at });
       continue;
     }
-    if (/^CHAIN\s*\.?$/i.test(raw)) {
+    if (phrase === "CHAIN") {
       chainDepth += 1;
-      flow.steps.push({ kind: "chain-begin", phase, depth: chainDepth, line: lineNumber, source: raw });
+      flow.steps.push({ kind: "chain-begin", phase, depth: chainDepth, ...at });
       continue;
     }
-    if (/^ENDCHAIN\s*\.?$/i.test(raw)) {
-      flow.steps.push({ kind: "chain-end", phase, depth: chainDepth, line: lineNumber, source: raw });
+    if (phrase === "ENDCHAIN") {
+      flow.steps.push({ kind: "chain-end", phase, depth: chainDepth, ...at });
       chainDepth = Math.max(0, chainDepth - 1);
       continue;
     }
-    const subscreen = /^CALL\s+SUBSCREEN\s+([A-Z0-9_]+)(?:\s+INCLUDING\s+[^\s]+\s+(?:(?:'?(\d{1,4})'?)|([A-Z][A-Z0-9_-]*)))?\s*\.?$/i.exec(raw);
-    if (subscreen && phase) {
+    if (phase && phrase.startsWith("CALL SUBSCREEN ")) {
+      // INCLUDING program screen, the screen a number or a field.
+      const screen = upper.includes("INCLUDING") ? upper[upper.indexOf("INCLUDING") + 2] : undefined;
+      const literal = /^'?(\d{1,4})'?$/.exec(screen ?? "")?.[1];
       flow.steps.push({
         kind: "subscreen",
         phase,
-        area: subscreen[1].toUpperCase(),
-        screen: subscreen[2] ? paddedScreen(subscreen[2]) : undefined,
-        screenField: subscreen[3]?.toUpperCase(),
-        line: lineNumber,
-        source: raw,
+        area: upper[2],
+        screen: paddedScreen(literal),
+        screenField: literal ? undefined : screen,
+        ...at,
       });
       continue;
     }
-    const tableLoop = /^LOOP\s+AT\s+([A-Z0-9_/]+)/i.exec(raw);
-    if (tableLoop && phase && (phase === "pbo" || phase === "pai")) {
+    if ((phase === "pbo" || phase === "pai") && upper[0] === "LOOP") {
       flow.steps.push({
         kind: "table-loop-begin",
         phase,
-        table: tableLoop[1].toUpperCase(),
-        tableControl: /\bWITH\s+CONTROL\s+([A-Z0-9_]+)/i.exec(raw)?.[1]?.toUpperCase(),
-        line: lineNumber,
-        source: raw,
+        table: after("AT")?.replace(/\[\]$/, ""),
+        tableControl: has("WITH CONTROL") ? after("CONTROL") : undefined,
+        ...at,
       });
       continue;
     }
-    if (/^ENDLOOP\s*\.?$/i.test(raw) && phase && (phase === "pbo" || phase === "pai")) {
-      flow.steps.push({ kind: "table-loop-end", phase, line: lineNumber, source: raw });
+    if ((phase === "pbo" || phase === "pai") && phrase === "ENDLOOP") {
+      flow.steps.push({ kind: "table-loop-end", phase, ...at });
       continue;
     }
-    // FIELD f. and FIELD: f1, f2. name the fields a following MODULE (or the
-    // modules of their CHAIN) checks; an error message keeps them open.
-    const fieldsOnly = /^FIELD\s*:?\s+([^.]+?)\s*\.?$/i.exec(raw);
-    if (fieldsOnly && phase && !/\bMODULE\b/i.test(raw)) {
-      for (const name of fieldsOnly[1].split(/[\s,]+/).filter(Boolean)) {
-        flow.steps.push({ kind: "field", phase, field: name.toUpperCase(), chainDepth, line: lineNumber, source: raw });
+    const input = {
+      onInput: has("ON INPUT"),
+      onRequest: has("ON REQUEST") || has("ON CHAIN-REQUEST"),
+      chainDepth,
+    };
+    if (phase && upper[0] === "FIELD" && upper[1]) {
+      const name = after("MODULE");
+      if (!name) {
+        // FIELD f names a field a following MODULE, or the modules of its
+        // CHAIN, checks; an error message keeps it open.
+        flow.steps.push({ kind: "field", phase, field: upper[1], chainDepth, ...at });
+        continue;
       }
-      continue;
-    }
-    const field = /^FIELD\s+([^\s.]+)\s+MODULE\s+([^\s.]+)(.*)$/i.exec(raw);
-    if (field && phase) {
-      const entry = moduleEntry(field[2], {
-        field: field[1].toUpperCase(),
-        chainDepth,
-        onInput: /\bON\s+INPUT\b/i.test(field[3]),
-        onRequest: /\bON\s+(?:CHAIN-)?REQUEST\b/i.test(field[3]),
-        line: lineNumber,
-        source: raw,
-      });
+      const entry = moduleEntry(name, { field: upper[1], ...input, ...at });
       if (phase === "pov" || phase === "poh") {
         flow[phase].field ??= entry.field;
         flow[phase].modules.push(entry);
@@ -390,21 +409,14 @@ function parseFlowLogic(source: string, filename: string, number: string): Metad
       flow.steps.push({ kind: "field-module", phase, ...entry });
       continue;
     }
-    const module = /^MODULE\s+([^\s.]+)(.*)$/i.exec(raw);
-    if (module && phase) {
-      const entry = moduleEntry(module[1], {
-        atExitCommand: /\bAT\s+EXIT-COMMAND\b/i.test(module[2]),
-        onInput: /\bON\s+INPUT\b/i.test(module[2]),
-        onRequest: /\bON\s+(?:CHAIN-)?REQUEST\b/i.test(module[2]),
-        chainDepth,
-        line: lineNumber,
-        source: raw,
-      });
-      flow[phase].push(entry);
+    if (phase && upper[0] === "MODULE" && upper[1]) {
+      const entry = moduleEntry(upper[1], { atExitCommand: has("AT EXIT-COMMAND"), ...input, ...at });
+      if (phase === "pov" || phase === "poh") flow[phase].modules.push(entry);
+      else flow[phase].push(entry);
       flow.steps.push({ kind: "module", phase, ...entry });
       continue;
     }
-    flow.steps.push({ kind: "source", phase, chainDepth, line: lineNumber, source: raw });
+    flow.steps.push({ kind: "source", phase, chainDepth, ...at });
   }
   if (flow.pov.modules.length === 0) delete flow.pov;
   if (flow.poh.modules.length === 0) delete flow.poh;

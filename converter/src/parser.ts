@@ -1,6 +1,5 @@
 import fs from "node:fs/promises";
-import { Config, Expressions, MemoryFile, Nodes, Registry, Version, VirtualPosition } from "@abaplint/core";
-import { ABAPParser } from "@abaplint/core/build/src/abap/abap_parser.js";
+import { ABAPParser, Config, Expressions, MemoryFile, Nodes, Registry, Release, releaseAtLeast, Version, VirtualPosition } from "@abaplint/core";
 import { diagnostic, parserIssueToDiagnostic } from "./diagnostics.js";
 import { sourceLocationIndex } from "./source-resolver.js";
 import type { SourceLocationIndex } from "./source-resolver.js";
@@ -84,10 +83,8 @@ export async function readConfig(configPath = "abaplint.jsonc"): Promise<Config>
 // 7.40 SP08: VALUE #, inline declarations, xsdbool. A project configured for an
 // older release still has its reports parsed with that release, but checking
 // the generated class against it would reject every converted program.
-const PRE_SCAFFOLD_RELEASES = new Set(["v700", "v702", "v740sp02", "v740sp05"]);
-
 export function generatedSourceConfig(config: Config = Config.getDefault()): Config {
-  if (!PRE_SCAFFOLD_RELEASES.has(config.getRelease()?.name)) return config;
+  if (releaseAtLeast(config.getRelease(), Release.v740sp08) || config.getRelease() === Release["open-abap"]) return config;
   const raw = JSON.parse(JSON.stringify(config.get()));
   const version = raw.syntax.version;
   raw.syntax.version = version && typeof version === "object"

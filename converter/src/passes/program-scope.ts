@@ -1,8 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
-import { Config, MemoryFile, Registry } from "@abaplint/core";
+import { Config, Expressions, MemoryFile, Registry, Statements, SyntaxLogic } from "@abaplint/core";
 import type { ISpaghettiScope, ISpaghettiScopeNode } from "@abaplint/core";
-import { SyntaxLogic } from "@abaplint/core/build/src/abap/5_syntax/syntax.js";
 import { lexedAst } from "../abap/ast.js";
 import { methodDefinition } from "../abap/statements.js";
 import type { SourceUnit } from "../types.js";
@@ -56,7 +55,6 @@ const DICTIONARY_FILE = /^(.+)\.(?:(?:dtel|doma|tabl|ttyp)\.xml|(?:type|clas|int
 // The XML elements through which one dictionary object names another.
 const DICTIONARY_REFERENCE = /<(?:ROLLNAME|DOMNAME|ROWTYPE|PRECFIELD|REFNAME)>([^<]+)</g;
 const ABAP_WORD = /[A-Z0-9_/]+/g;
-const SUPERCLASS = /\bINHERITING\s+FROM\s+([A-Z0-9_/]+)/i;
 
 const indexes = new WeakMap<object, DictionaryIndex>();
 
@@ -144,13 +142,21 @@ export function inheritedConstructor(index: DictionaryIndex, className: string):
         return method && !method.isStatic && method.name.toUpperCase() === "CONSTRUCTOR";
       });
     if (constructor) return constructor;
-    name = SUPERCLASS.exec(definition)?.[1].toUpperCase();
+    name = superclassOf(definition);
   }
   return undefined;
 }
 
 function classDefinition(source: string): string {
   return source.split(/^\s*CLASS\s+\S+\s+IMPLEMENTATION\b/im)[0];
+}
+
+// The superclass the CLASS statement names; the words INHERITING FROM can also
+// stand in a comment.
+function superclassOf(definition: string): string | undefined {
+  return lexedAst(definition)?.statements
+    .find((statement) => statement.get() instanceof Statements.ClassDefinition)
+    ?.findFirstExpression(Expressions.SuperClassName)?.concatTokens().toUpperCase();
 }
 
 function entryOutline(entry: DictionaryEntry, source: string): DictionaryOutline {
@@ -160,7 +166,7 @@ function entryOutline(entry: DictionaryEntry, source: string): DictionaryOutline
   if (/\.abap$/i.test(entry.basename)) {
     const definition = classDefinition(source);
     for (const word of definition.toUpperCase().match(ABAP_WORD) ?? []) names.push(word);
-    if (/\.clas\.abap$/i.test(entry.basename)) superclass = SUPERCLASS.exec(definition)?.[1].toUpperCase();
+    if (/\.clas\.abap$/i.test(entry.basename)) superclass = superclassOf(definition);
   }
   return entry.outline = { names: [...new Set(names)], superclass };
 }
