@@ -9,7 +9,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { convertConfiguredPrograms } from "../converter/build/src/batch.js";
-import { discoverPrograms, loadTranspileConfig } from "../converter/build/src/config.js";
+import { discoverDictionaryFiles, discoverPrograms, loadTranspileConfig } from "../converter/build/src/config.js";
 import { emitClassXml } from "../converter/build/src/emit/class-xml.js";
 import { loadLibraries } from "../converter/build/src/libs.js";
 
@@ -34,6 +34,8 @@ const outdated = [];
 let checked = 0;
 try {
   const programs = await discoverPrograms(config);
+  // One list for all programs, so the dictionary objects are parsed once.
+  const dictionaryFiles = await discoverDictionaryFiles(config);
   for (const program of programs) {
     const id = /^ZGG_EX_(\d{3})$/i.exec(program.programName)?.[1];
     if (!id || (only.length && !only.includes(id))) continue;
@@ -45,7 +47,7 @@ try {
       programs: [program],
       write: false,
       outputFile: classFile,
-      overrides: { className: `ZCL_GG_EX_${id}`, transactionCode: `ZGG_EX_${id}` },
+      overrides: { className: `ZCL_GG_EX_${id}`, transactionCode: `ZGG_EX_${id}`, dictionaryFiles },
     });
     const result = summary.results[0]?.result;
     if (!result?.classSource) {
