@@ -1205,39 +1205,25 @@ function parseWrite(raw: string, context: LoweringContext): string {
   return `lo_writer->${type}( VALUE #( ${typeFields.join(" ")} ) ).`;
 }
 
-const LINE_CLAUSE_END = /\b(?:FIELD\s+VALUE|FIELD\s+FORMAT|LINE\s+FORMAT|LINE\s+VALUE|OF\s+PAGE|OF\s+CURRENT|INDEX)\b/i;
+const LINE_ADDITIONS = new Set(["FIELD", "LINE", "OF", "INDEX"]);
 
-// The words of an addition of READ LINE and MODIFY LINE, up to the next one.
-function lineClause(raw: string, phrase: string): string[] {
-  const start = new RegExp(`\\b${phrase.replace(" ", "\\s+")}\\s+`, "i").exec(raw);
-  if (!start) return [];
-  const rest = raw.slice(start.index + start[0].length).replace(/[.,]\s*$/, "");
-  const end = LINE_CLAUSE_END.exec(rest);
-  return rest.slice(0, end?.index).match(/'(?:''|[^'])*'|`[^`]*`|\S+/g) ?? [];
+// The nodes of an addition of READ LINE and MODIFY LINE, up to the next one.
+function lineAddition(ast: StatementAst | undefined, phrase: string): (Nodes.ExpressionNode | Nodes.TokenNode)[] {
+  const first = ast?.after(phrase, ast.node);
+  if (!ast || !first) return [];
+  const children = ast.node.getChildren();
+  const nodes = children.slice(children.indexOf(first), -1);
+  const end = nodes.findIndex((node) => node instanceof Nodes.TokenNode && LINE_ADDITIONS.has(node.getFirstToken().getUpperStr()));
+  return end < 0 ? nodes : nodes.slice(0, end);
 }
 
 // FIELD VALUE f1 [INTO g1] f2 ... of READ LINE, or [FROM g1] of MODIFY LINE.
-function listFieldClauses(raw: string, phrase: string, keyword: string): { name: string; other?: string }[] {
-  const words = lineClause(raw, phrase);
-  const result: { name: string; other?: string }[] = [];
-  for (let index = 0; index < words.length; index++) {
-    const other = words[index + 1]?.toUpperCase() === keyword ? words[index + 2] : undefined;
-    result.push({ name: words[index].toUpperCase(), other });
-    if (other !== undefined) index += 2;
-  }
-  return result;
-}
-
-const LIST_FORMAT_WORDS = new Set(["COLOR", "INTENSIFIED", "INVERSE", "HOTSPOT", "INPUT", "ON", "OFF", "RESET"]);
-
-// FIELD FORMAT f1 format f2 format ... of MODIFY LINE.
-function listFieldFormats(raw: string): { name: string; words: string[] }[] {
-  const result: { name: string; words: string[] }[] = [];
-  lineClause(raw, "FIELD FORMAT").map((word) => word.toUpperCase()).forEach((word, index, words) => {
-    if (LIST_FORMAT_WORDS.has(word) || words[index - 1] === "COLOR") result.at(-1)?.words.push(word);
-    else result.push({ name: word, words: [] });
-  });
-  return result;
+function listFieldValues(ast: StatementAst | undefined): { name: string; other?: string }[] {
+  const nodes = lineAddition(ast, "FIELD VALUE");
+  // The only keyword in the list is INTO or FROM.
+  const isKeywordAt = (at: number) => nodes[at] instanceof Nodes.TokenNode;
+  return nodes.flatMap((node, at) => isKeywordAt(at) || isKeywordAt(at - 1) ? []
+    : [{ name: ast!.source(node).toUpperCase(), other: isKeywordAt(at + 1) ? ast!.source(nodes[at + 2]) : undefined }]);
 }
 
 // The first WRITE format the host cannot preserve, including a switch that
@@ -2024,7 +2010,7 @@ function lowerSingleStatement(statement: Statement, context: LoweringContext): s
       `${target} = ${line}-${list}[ name = '${name}' ]-value.`,
       "ENDIF.",
     ];
-    const fields = listFieldClauses(raw, "FIELD VALUE", "INTO");
+    const fields = listFieldValues(ast);
     return [
       `DATA(${line}) = io_session->get_list( )->read_line( ${level ? `iv_level = ${level} ` : ""}iv_index = ${index} iv_select = abap_true ).`,
       `sy-subrc = COND #( WHEN ${line}-index > 0 THEN 0 ELSE 4 ).`,
@@ -2044,12 +2030,10 @@ function lowerSingleStatement(statement: Statement, context: LoweringContext): s
     const index = number ? valueExpression(number, context) : "io_session->get_list( )->get_context( )-selected_line";
     // The line is overwritten with sy-lisel, or LINE VALUE FROM, before the
     // additions change it.
-    const whole = /\bLINE\s+VALUE\s+FROM\s+(\S+?)[\s.]*$/i.exec(raw)?.[1] ?? /\bLINE\s+VALUE\s+FROM\s+(\S+)/i.exec(raw)?.[1];
+    const whole = operand("LINE VALUE FROM");
     const lines = [`DATA(${line}) = io_session->get_list( )->read_line( ${level ? `iv_level = ${valueExpression(level, context)} ` : ""}iv_index = ${index} iv_change = abap_true${whole ? ` iv_text = CONV string( ${valueExpression(whole, context)} )` : ""} ).`];
     // The additions after LINE FORMAT, each word in upper case.
-    const children = ast?.node.getChildren() ?? [];
-    const formatStart = children.findIndex((child, at) => ast!.source(child).toUpperCase() === "LINE" && ast!.source(children[at + 1] ?? child).toUpperCase() === "FORMAT");
-    const format = formatStart < 0 ? [] : children.slice(formatStart + 2);
+    const format = lineAddition(ast, "LINE FORMAT");
     const words = format.map((child) => ast!.source(child).toUpperCase());
     if (words.includes("RESET")) lines.push(`CLEAR ${line}-format.`);
     for (const [keyword, field] of [["INTENSIFIED", "intensified"], ["INVERSE", "inverse"], ["HOTSPOT", "hotspot"], ["INPUT", "input"]]) {
@@ -2065,11 +2049,14 @@ function lowerSingleStatement(statement: Statement, context: LoweringContext): s
     }
     // FIELD VALUE f [FROM g] writes the field's content, FIELD FORMAT f ... its
     // format, LINE VALUE FROM wa the whole line.
-    for (const { name, other } of listFieldClauses(raw, "FIELD VALUE", "FROM")) {
+    for (const { name, other } of listFieldValues(ast)) {
       lines.push(`IF line_exists( ${line}-values[ name = '${name}' ] ).`,
         `${line}-values[ name = '${name}' ]-value = ${expressionText(other ?? name.toLowerCase(), context)}.`, "ENDIF.");
     }
-    for (const { name, words: formats } of listFieldFormats(raw)) {
+    const [formatField, ...fieldFormat] = lineAddition(ast, "FIELD FORMAT");
+    if (ast && formatField) {
+      const name = ast.source(formatField).toUpperCase();
+      const formats = fieldFormat.flatMap((node) => ast.source(node).toUpperCase().split(/\s+/));
       const target = `${line}-values[ name = '${name}' ]-format`;
       const changes = formats.flatMap((word, at): string[] => {
         const field = ({ INTENSIFIED: "intensified", INVERSE: "inverse", HOTSPOT: "hotspot", INPUT: "input" } as Record<string, string>)[word];

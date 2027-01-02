@@ -5,7 +5,7 @@ import { minimatch } from "minimatch";
 import { Statements } from "@abaplint/core";
 import { lexedAst } from "./abap/ast.js";
 import { diagnostic } from "./diagnostics.js";
-import { parseTransactionXml } from "./dynpro-metadata.js";
+import { parseTransaction } from "./dynpro-metadata.js";
 import type { Transaction } from "./dynpro-metadata.js";
 import type { ConvertOptions, Diagnostic } from "./types.js";
 
@@ -521,7 +521,7 @@ export async function discoverTransactions(config: TranspileConfig): Promise<Map
   for (const filename of [...found.keys()].sort((left, right) => left.localeCompare(right))) {
     let transaction;
     try {
-      transaction = parseTransactionXml(await fs.readFile(filename, "utf8"), { language: config.language });
+      transaction = parseTransaction(filename, await fs.readFile(filename, "utf8"), { language: config.language });
     } catch {
       continue;
     }

@@ -40,11 +40,13 @@ const REPORT_METHODS = [
 const LIST_METHODS = ["get_settings", "top_of_page", "end_of_page", "top_of_page_during_line_sel", "at_line_selection", "at_user_command", "at_pf"];
 
 // Only the base level: the style fixes indent the blocks within it. A line
-// keeps the indentation it has of its own, and a * comment column one.
+// keeps the indentation it has of its own, and a * comment column one. A "
+// comment is put one column short: the indentation rule moves it into its block,
+// but leaves one that is already in the column of the ELSE or ENDIF after it.
 function indent(text: string, spaces = 2): string {
   return text.split("\n").map((line) => {
     if (!line.trim()) return "";
-    return line.trimStart().startsWith("*") ? line.trim() : `${" ".repeat(spaces)}${line.trimEnd()}`;
+    return line.trimStart().startsWith("*") ? line.trim() : `${" ".repeat(line.startsWith('"') ? spaces - 1 : spaces)}${line.trimEnd()}`;
   }).join("\n");
 }
 

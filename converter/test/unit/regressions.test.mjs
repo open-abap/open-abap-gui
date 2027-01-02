@@ -535,6 +535,31 @@ AT LINE-SELECTION.
   assert.match(result.classSource, /text = 'next' [^\n]*hide = VALUE #\( \( name = 'GV_NAME'/);
 });
 
+test("the field list of a list line ends at the next addition", async () => {
+  const result = await convertProgram({
+    source: `REPORT zlist_additions.
+DATA gv_mark TYPE c LENGTH 1.
+DATA gv_text TYPE c LENGTH 10.
+DATA gv_field TYPE c LENGTH 30.
+START-OF-SELECTION.
+  WRITE: / gv_mark AS CHECKBOX, gv_text INPUT ON.
+AT LINE-SELECTION.
+  READ LINE 1 FIELD VALUE gv_mark INTO gv_field gv_text INDEX 0.
+  MODIFY LINE 1 FIELD VALUE gv_mark FROM 'FIELD FORMAT x' gv_text LINE FORMAT INTENSIFIED FIELD FORMAT gv_text INPUT OFF.`,
+    filename: "zlist_additions.prog.abap",
+  });
+  assert.equal(result.supported, true, JSON.stringify(result.diagnostics));
+  const source = result.classSource;
+  assert.deepEqual([...new Set([...source.matchAll(/-values\[ name = '(\w+)' \]/g)].map((match) => match[1]))], ["GV_MARK", "GV_TEXT"]);
+  assert.match(source, /gv_field = ls_read_line_1-values\[ name = 'GV_MARK' \]-value\./);
+  assert.match(source, /gv_text = ls_read_line_1-values\[ name = 'GV_TEXT' \]-value\./);
+  assert.match(source, /-values\[ name = 'GV_MARK' \]-value = 'FIELD FORMAT x'\./);
+  assert.match(source, /ls_modify_line_2-format-intensified = abap_true\./);
+  // INPUT OFF is of the field, not of the line.
+  assert.doesNotMatch(source, /ls_modify_line_2-format-input/);
+  assert.match(source, /-values\[ name = 'GV_TEXT' \]-format-input = abap_false\./);
+});
+
 test("the fields of a list line are read and changed by name", async () => {
   const result = await convertProgram({
     source: `REPORT zlist_fields.

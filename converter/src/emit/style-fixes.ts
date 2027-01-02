@@ -1,8 +1,7 @@
-import { ArtifactsRules, Comment, Expressions, Nodes, Statements } from "@abaplint/core";
+import { ArtifactsRules, Expressions, Nodes } from "@abaplint/core";
 import type { ABAPFile, ABAPObject, IEdit, Issue, Position, Token } from "@abaplint/core";
 import {textLiteral} from "./abap-text.js";
 import {parsesAsStatement} from "../abap/ast.js";
-import {BLOCK_BRANCHES, BLOCK_ENDS} from "../passes/blocks.js";
 import {wrapLongLines} from "./line-wrap.js";
 import {ParsedSource} from "./parsed-source.js";
 
@@ -33,10 +32,10 @@ function ruleInstances() {
   return rules ??= ArtifactsRules.getRules()
     .filter((rule) => RULES.includes(rule.getMetadata().key))
     .map((rule) => {
-      const config = rule.getConfig() as unknown as { maxIssuesPerFile?: number };
-      // By default the rule stops after ten lines; lowering leaves the
-      // indentation of every block to it.
-      if (rule.getMetadata().key === "indentation") config.maxIssuesPerFile = Number.MAX_SAFE_INTEGER;
+      const config = rule.getConfig() as unknown as { maxIssuesPerFile?: number; indentComments?: boolean };
+      // By default the rule stops after ten lines and leaves comments where
+      // they are; lowering leaves the indentation of every block to it.
+      if (rule.getMetadata().key === "indentation") Object.assign(config, { maxIssuesPerFile: Number.MAX_SAFE_INTEGER, indentComments: true });
       rule.setConfig(config as never);
       return rule as FileRule;
     });
@@ -145,35 +144,6 @@ function breakRemainingExpressions(parsed: ParsedSource): void {
   parsed.update(source);
 }
 
-// The indentation rule leaves comments where they are. One on a line of its own
-// in a method is indented as the statement after it, or as the block that
-// statement ends or branches. A comment inside a statement moves with it, and a
-// * comment stays in column one.
-function indentComments(parsed: ParsedSource): void {
-  const lines = parsed.source.split("\n");
-  let inMethod = false;
-  let previousEnd = 0;
-  let comments: number[] = [];
-  for (const statement of parsed.file.getStatements()) {
-    const start = statement.getFirstToken().getStart();
-    if (statement.get() instanceof Comment) {
-      if (inMethod && lines[start.getRow() - 1].trimStart().startsWith('"')) comments.push(start.getRow());
-      continue;
-    }
-    const kind = statement.get().constructor.name;
-    // The bodies of CASE and TRY are two levels below their end.
-    const deeper = kind === "EndCase" || kind === "EndTry" ? 4 : BLOCK_ENDS.has(kind) || BLOCK_BRANCHES.has(kind) || kind === "EndMethod" ? 2 : 0;
-    for (const row of comments) {
-      if (row > previousEnd && row < start.getRow()) lines[row - 1] = " ".repeat(start.getCol() - 1 + deeper) + lines[row - 1].trimStart();
-    }
-    comments = [];
-    previousEnd = statement.getLastToken().getEnd().getRow();
-    if (statement.get() instanceof Statements.MethodImplementation) inMethod = true;
-    else if (statement.get() instanceof Statements.EndMethod) inMethod = false;
-  }
-  parsed.update(lines.join("\n"));
-}
-
 interface LiteralEdit {
   start: number;
   literal: string;
@@ -262,6 +232,5 @@ export function applyStyleFixes(source: string, className: string): ParsedSource
   const fixed = parsed.source;
   wrapLongLines(parsed);
   if (parsed.source !== fixed) fix();
-  indentComments(parsed);
   return parsed;
 }

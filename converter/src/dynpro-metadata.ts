@@ -1,6 +1,6 @@
 import fs from "node:fs/promises";
 import path from "node:path";
-import { Comment, Empty } from "@abaplint/core";
+import { Comment, Empty, MemoryFile, Objects } from "@abaplint/core";
 import type { Nodes } from "@abaplint/core";
 import { lexedAst } from "./abap/ast.js";
 import type { Metadata } from "./types.js";
@@ -303,8 +303,8 @@ function statementWords(statement: Nodes.StatementNode): string[] {
 
 // The statements of the flow logic as abaplint splits them: several on a line,
 // one over several lines, and each element of a chain. They are read by their
-// words, which also works for one abaplint does not know, such as MODULE m AT
-// CURSOR-SELECTION. Each keeps the line it starts on.
+// words, which also works for one abaplint does not know. Each keeps the line
+// it starts on.
 function flowStatements(source: string): FlowStatement[] {
   return (lexedAst(source.replace(/\r\n?/g, "\n"))?.statements ?? [])
     .filter((statement) => !(statement.get() instanceof Comment) && !(statement.get() instanceof Empty))
@@ -772,17 +772,18 @@ export async function loadDynproMetadata({
  * taken in `language` when given, else in English, else the first one; the
  * translations abapGit writes to I18N_TPOOL count as well.
  */
-export function parseTransactionXml(xml: string, { language }: { language?: string } = {}): Transaction | undefined {
-  const values = firstDescendant(parseXml(xml), "values");
-  const tstc = leafRecord(child(values, "TSTC"));
-  const transactionCode = recordValue(tstc, "TCODE");
-  const program = recordValue(tstc, "PGMNA");
-  if (!transactionCode || !program) return undefined;
-  const texts = [...children(values, "TSTCT"), ...children(child(values, "I18N_TPOOL"))].map(leafRecord);
-  const text = pickLanguage(texts.filter((item) => recordValue(item, "TTEXT")), (item) => item.SPRSL, language);
+export function parseTransaction(filename: string, xml: string, { language }: { language?: string } = {}): Transaction | undefined {
+  const file = new MemoryFile(filename, xml);
+  const object = new Objects.Transaction(file.getObjectName());
+  object.addFile(file);
+  const program = object.getProgramName()?.trim();
+  if (!program) return undefined;
+  const texts = [{ language: object.getDescriptionLanguage(), description: object.getDescription() }, ...object.getTextsTranslations() ?? []]
+    .filter((item) => item.description?.trim());
+  const description = pickLanguage(texts, (item) => item.language, language)?.description?.trim();
   return {
-    transactionCode: transactionCode.toUpperCase(),
+    transactionCode: object.getName(),
     program: program.toUpperCase(),
-    ...(recordValue(text ?? {}, "TTEXT") ? { description: recordValue(text!, "TTEXT") } : {}),
+    ...(description ? { description } : {}),
   };
 }
