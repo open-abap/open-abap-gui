@@ -36,7 +36,7 @@ async function visibleUnnamedControls(page) {
   });
 }
 
-test("PLAN10 - representative renderers remain usable at narrow and reference widths", async ({page, host}) => {
+test("representative renderers remain usable at narrow and reference widths", async ({page, host}) => {
   for (const number of representativeExamples) {
     await page.setViewportSize({width: 1299, height: 1009});
     await openExample(page, host, number);
@@ -57,7 +57,7 @@ test("PLAN10 - representative renderers remain usable at narrow and reference wi
   }
 });
 
-test("PLAN10 - high zoom, forced colors, and reduced motion preserve names and keyboard input", async ({page, host}) => {
+test("high zoom, forced colors, and reduced motion preserve names and keyboard input", async ({page, host}) => {
   await page.setViewportSize({width: 1299, height: 1009});
   await page.emulateMedia({forcedColors: "active", reducedMotion: "reduce"});
   await openExample(page, host, 155);

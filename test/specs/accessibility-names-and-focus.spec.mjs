@@ -5,7 +5,7 @@ import {test, expect, openExample} from "../fixtures.mjs";
 test.describe.configure({mode: "parallel"});
 
 // 65 is a gap: it demonstrated the breadcrumb band, which the shell no longer has.
-const plan7Examples = Array.from({length: 92}, (_, index) => index + 59)
+const auditedExamples = Array.from({length: 92}, (_, index) => index + 59)
   .filter((number) => number !== 65);
 const batchSize = 12;
 
@@ -86,11 +86,11 @@ async function auditExample(page, host, number) {
   }
 }
 
-for (let start = 0; start < plan7Examples.length; start += batchSize) {
-  const batch = plan7Examples.slice(start, start + batchSize);
+for (let start = 0; start < auditedExamples.length; start += batchSize) {
+  const batch = auditedExamples.slice(start, start + batchSize);
   const label = `${batch[0]}-${batch[batch.length - 1]}`;
 
-  test(`PLAN7 — every rendered control has a name and keyboard-visible focus (${label})`, async ({page, host}) => {
+  test(`every rendered control has a name and keyboard-visible focus (${label})`, async ({page, host}) => {
     for (const number of batch) {
       await auditExample(page, host, number);
     }

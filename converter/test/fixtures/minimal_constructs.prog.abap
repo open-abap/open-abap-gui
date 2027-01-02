@@ -1,4 +1,4 @@
-REPORT zplan9_minimal_constructs.
+REPORT zminimal_constructs.
 
 TYPES: BEGIN OF ty_row,
          id TYPE i,

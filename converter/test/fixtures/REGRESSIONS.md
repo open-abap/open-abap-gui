@@ -9,7 +9,7 @@ fixture here before their plan checkbox is marked complete.
 | `GGCONV-REG-001` | nested includes were flattened after the owning event, hiding declarations and FORM routines | `composite_nested_includes.abap.txt` | composite unit and behavioral tests |
 | `GGCONV-REG-002` | Open SQL `SELECT ... INTO TABLE` was indented as a control-flow block | `composite_sql_form.abap.txt` | composite unit and seeded SQLite behavior |
 | `GGCONV-REG-003` | implicit-header-table loops were copied into methods without a legality diagnostic | `regression_implicit_loop.abap.txt` | method-legality unit test |
-| `GGCONV-REG-004` | nested conditional continuation resumed sibling branches; the event also lost them, and everything after the block, at its first suspension | `regression_nested_continuation.abap.txt`, inline cockpit fixture | continuation unit tests (`continuations.test.mjs`) |
+| `GGCONV-REG-004` | nested conditional continuation resumed sibling branches; the event also lost them, and everything after the block, at its first suspension | inline unit fixtures | continuation unit tests (`continuations.test.mjs`, `converter.test.mjs`) |
 | `GGCONV-REG-005` | dynpro global state was lost across PBO/PAI requests and helper indentation broke generated ABAP | `regression_dynpro_state.prog.abap.txt` | generated dynpro host behavior test |
 | `GGCONV-REG-006` | local-class content could be omitted without a visible migration marker | `composite_local_class.abap.txt` | partial-conversion diagnostic unit test |
 | `GGCONV-REG-007` | structured, internal-table, reference, and elementary type declarations were not represented in class state | `regression_declaration_shapes.abap.txt` | declaration-shape unit and transpile tests |
