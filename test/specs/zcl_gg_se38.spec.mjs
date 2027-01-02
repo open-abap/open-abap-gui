@@ -17,6 +17,8 @@ test("SE38 offers registered reports and reads their repository source", async (
   await expect(program).toHaveValue("ZGG_EX_001");
   await page.getByRole("button", {name: "Display", exact: true}).click();
   await expect(page.getByRole("textbox", {name: "Text editor"})).toHaveValue(/REPORT zgg_ex_001\.[\s\S]*WRITE 'hello world'\./);
+  // The page handles F3 once its scripts have run.
+  await page.waitForLoadState("load");
   await page.keyboard.press("F3");
   await expect(program).toHaveValue("ZGG_EX_001");
   await page.getByRole("button", {name: "Execute (F8)", exact: true}).click();

@@ -12,6 +12,13 @@ const select = async (page, from, to) => {
   await text(page).focus();
   await text(page).evaluate((t, range) => t.setSelectionRange(...range), [from, to]);
 };
+// An event of the editor reloads the page, and the new page's startup script
+// restores the selection. The state can show before that script has run, so
+// wait for the load as well, or the script overwrites a selection made here.
+const expectReloaded = async (page, expected) => {
+  await expect(state(page)).toHaveText(expected);
+  await page.waitForLoadState("load");
+};
 const line = async (page, index) => (await text(page).inputValue()).split("\n")[index - 1];
 
 test("ZCL_GG_EX_245 — the tools of the toolbar", async ({page, host}) => {
@@ -66,18 +73,18 @@ test("ZCL_GG_EX_245 — finding and replacing by the user", async ({page, host})
 test("ZCL_GG_EX_245 — events of the editor", async ({page, host}) => {
   await openExample(page, host, 245);
   await text(page).dblclick({position: {x: 30, y: 12}});
-  await expect(state(page)).toHaveText("Double click on REPORT at 1/1");
+  await expectReloaded(page, "Double click on REPORT at 1/1");
   await select(page, 16, 21);
   await page.keyboard.press("F4");
-  await expect(state(page)).toHaveText("Values for WRITE at 2/3");
+  await expectReloaded(page, "Values for WRITE at 2/3");
   await select(page, 7, 12);
   await page.keyboard.press("F1");
-  await expect(state(page)).toHaveText("Help for zdemo at 1/8");
+  await expectReloaded(page, "Help for zdemo at 1/8");
   await text(page).click({button: "right"});
   const menu = page.getByRole("menu", {name: "Context menu"});
   await expect(menu.getByRole("menuitem")).toHaveText(["Check", "Pretty Printer"]);
   await menu.getByRole("menuitem", {name: "Pretty Printer"}).click();
-  await expect(state(page)).toHaveText("Chosen PRETTY");
+  await expectReloaded(page, "Chosen PRETTY");
   await expect(menu).toHaveCount(0);
   await submit(page, "No double click");
   await expect(state(page)).toHaveText("Result 0");

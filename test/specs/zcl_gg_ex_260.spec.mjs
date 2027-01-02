@@ -49,6 +49,8 @@ test("ZCL_GG_EX_260 — the list has a container of its own", async ({page, host
   expect(list.y + list.height).toBeLessThan(bottom.y + 1);
   await page.locator(".gg-work-area").evaluate((area) => { area.scrollTop = area.scrollHeight; });
   await expect(page.locator(".gg-list-line").last()).toBeInViewport();
+  // The page handles F3 once its scripts have run.
+  await page.waitForLoadState("load");
   await page.keyboard.press("F3");
   await expect(page.getByRole("textbox", {name: "City"})).toBeVisible();
   await expect(dock(page, "bottom")).toHaveCount(0);
