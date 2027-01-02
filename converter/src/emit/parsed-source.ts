@@ -1,5 +1,6 @@
 import { ABAPFile, ABAPObject, Config, MemoryFile, Registry, Unknown } from "@abaplint/core";
 import type { Token } from "@abaplint/core";
+import { SourceAst } from "../abap/ast.js";
 import { Lexer } from "@abaplint/core/build/src/abap/1_lexer/lexer.js";
 
 // Building the default config is costly, so all parsed sources share one.
@@ -35,6 +36,25 @@ export class ParsedSource {
 
   public get source(): string {
     return this.parsed.getRaw();
+  }
+
+  /** The syntax tree of the source as it is now; the next update moves it. */
+  public ast(): SourceAst {
+    return new SourceAst(this.source, this.parsed.getStatements(), this.source, 0);
+  }
+
+  /**
+   * Whether the source is known to parse without errors under the
+   * configuration. False when it has errors, and also when the configuration
+   * asks for another ABAP than it was parsed as: it then has to be parsed.
+   */
+  public isValidFor(other: Config): boolean {
+    const own = this.registry.getConfig();
+    return own.getRelease() === other.getRelease()
+      && own.getLanguageVersion() === other.getLanguageVersion()
+      && JSON.stringify(own.getSyntaxSetttings().globalMacros ?? []) === JSON.stringify(other.getSyntaxSetttings().globalMacros ?? [])
+      && this.object.getParsingIssues().length === 0
+      && !this.parsed.getStatements().some((statement) => statement.get() instanceof Unknown);
   }
 
   public update(source: string): void {

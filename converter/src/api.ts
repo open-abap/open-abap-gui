@@ -4,6 +4,7 @@ import { diagnostic, sortDiagnostics } from "./diagnostics.js";
 import { resolveSources, systemIncludeUse } from "./source-resolver.js";
 import { generatedSourceConfig, parseUnits, readConfig } from "./parser.js";
 import { applyStyleFixes } from "./emit/style-fixes.js";
+import type { ParsedSource } from "./emit/parsed-source.js";
 import { emptyReportIR } from "./ir/report-ir.js";
 import { classifyProgram } from "./passes/classify-program.js";
 import { collectDeclarations, renameStarWorkAreas } from "./passes/collect-declarations.js";
@@ -53,8 +54,8 @@ const SAFE_ENTRY_FAILURE_CODES = new Set([
 // parses. A field symbol whose declaration was dropped while its uses survived
 // still parses and still fails activation, so the emitted class is also checked
 // for that structurally.
-export function undeclaredFieldSymbols(source: string): [string, number][] {
-  const ast = lexedAst(source);
+export function undeclaredFieldSymbols(source: string | ParsedSource): [string, number][] {
+  const ast = typeof source === "string" ? lexedAst(source) : source.ast();
   const result: [string, number][] = [];
   const tokens = ast?.tokens() ?? [];
   const tokensByStatement = new Map<Nodes.StatementNode, typeof tokens>();
@@ -92,8 +93,13 @@ export function undeclaredFieldSymbols(source: string): [string, number][] {
   return result;
 }
 
-function undeclaredFieldSymbolDiagnostics(sources: SourceUnit[]): Diagnostic[] {
-  return sources.flatMap(({ filename, source }) => undeclaredFieldSymbols(source).map(([name, line]) => diagnostic({
+// A generated class, with its syntax tree when the style fixes left one.
+interface GeneratedUnit extends SourceUnit {
+  parsed?: ParsedSource;
+}
+
+function undeclaredFieldSymbolDiagnostics(sources: GeneratedUnit[]): Diagnostic[] {
+  return sources.flatMap(({ filename, source, parsed }) => undeclaredFieldSymbols(parsed ?? source).map(([name, line]) => diagnostic({
     code: "GGCONV-E205",
     filename,
     start: { line, column: 1 },
@@ -807,24 +813,30 @@ export async function convertProgram(input: ConvertOptions = {}): Promise<Conver
   }
   const usePartialStrategy = !supported && options.mode === "partial" && options.partialStrategy === "skeleton";
   const useDiagnosticShell = usePartialStrategy && requiresDiagnosticShell(sorted);
-  const usePartialApplication = usePartialStrategy && !useDiagnosticShell;
-  const classSource = useDiagnosticShell
+  const styled = usePartialStrategy ? undefined : applyStyleFixes(emitClassSource(ir, options), ir.targetClassName!);
+  const classSource = styled ? styled.source
+    : useDiagnosticShell
     ? emitPartialSkeleton(ir, options, sorted)
-    : usePartialApplication ? emitPartialApplication(ir, options, sorted)
-    : applyStyleFixes(emitClassSource(ir, options), ir.targetClassName!);
+    : emitPartialApplication(ir, options, sorted);
   diagnostics.push(...conversionCompletenessDiagnostics(ir, classSource, options.filename));
-  const helperSources = !useDiagnosticShell && !usePartialApplication
-    ? emitHelperSources(ir, options).map((helper) => ({ ...helper, source: applyStyleFixes(helper.source, helper.className) }))
-    : [];
+  const styledHelpers = usePartialStrategy
+    ? []
+    : emitHelperSources(ir, options).map((helper) => ({ helper, parsed: applyStyleFixes(helper.source, helper.className) }));
+  const helperSources = styledHelpers.map(({ helper, parsed }) => ({ ...helper, source: parsed.source }));
   const sourceMap = addGeneratedLocations(classSource, buildSourceMap(ir));
-  const generatedUnits = [
-    { filename: `${ir.targetClassName}.clas.abap`, source: classSource, ancestry: [], newline: "\n" },
-    ...helperSources.map((helper) => ({ filename: `${helper.className}.clas.abap`, source: helper.source, ancestry: [], newline: "\n" })),
+  const generatedUnits: GeneratedUnit[] = [
+    { filename: `${ir.targetClassName}.clas.abap`, source: classSource, ancestry: [], newline: "\n", parsed: styled },
+    ...styledHelpers.map(({ helper, parsed }) => ({ filename: `${helper.className}.clas.abap`, source: parsed.source, ancestry: [], newline: "\n", parsed })),
   ];
-  const generatedValidation = parseUnits(generatedUnits, generatedSourceConfig(config));
+  const validationConfig = generatedSourceConfig(config);
+  // Parsing the classes again finds nothing when the style fixes parsed them
+  // without errors as the same ABAP.
+  const validationDiagnostics = generatedUnits.every((unit) => unit.parsed?.isValidFor(validationConfig))
+    ? []
+    : parseUnits(generatedUnits, validationConfig).diagnostics;
   diagnostics.push(...undeclaredFieldSymbolDiagnostics(generatedUnits));
   diagnostics.push(...systemIncludeDiagnostics(resolved.systemIncludes, generatedUnits, ir));
-  diagnostics.push(...generatedValidation.diagnostics
+  diagnostics.push(...validationDiagnostics
     .map((item) => generatedValidationDiagnostic(item, generatedUnits.find((unit) => unit.filename === item.filename)))
     .map((item) => mapGeneratedDiagnostic(item, sourceMap, `${ir.targetClassName}.clas.abap`, ir.statements)));
   const finalDiagnostics = sortDiagnostics(diagnostics);

@@ -25,6 +25,21 @@ interface DictionaryEntry {
   filename?: string;
   source?: string | null;
   basename: string;
+  outline?: DictionaryOutline;
+}
+
+/** What the closure needs of a source, found once per file. */
+interface DictionaryOutline {
+  /** The names the object refers to, each once. */
+  names: string[];
+  superclass?: string;
+}
+
+interface DictionaryFile {
+  name: string;
+  basename: string;
+  source: string;
+  superclass?: string;
 }
 
 export type DictionaryIndex = Map<string, DictionaryEntry[]>;
@@ -138,19 +153,31 @@ function classDefinition(source: string): string {
   return source.split(/^\s*CLASS\s+\S+\s+IMPLEMENTATION\b/im)[0];
 }
 
+function entryOutline(entry: DictionaryEntry, source: string): DictionaryOutline {
+  if (entry.outline) return entry.outline;
+  const names = [...source.matchAll(DICTIONARY_REFERENCE)].map((match) => match[1].trim().toUpperCase());
+  let superclass: string | undefined;
+  if (/\.abap$/i.test(entry.basename)) {
+    const definition = classDefinition(source);
+    for (const word of definition.toUpperCase().match(ABAP_WORD) ?? []) names.push(word);
+    if (/\.clas\.abap$/i.test(entry.basename)) superclass = SUPERCLASS.exec(definition)?.[1].toUpperCase();
+  }
+  return entry.outline = { names: [...new Set(names)], superclass };
+}
+
 // The objects named in the sources, and the objects those name in turn: a
 // data element brings its domain, a structure its components' types, a class
 // or interface what its definition names (superclass, interfaces, the types
 // of its attributes). Only the definition is followed, so the closure stays
 // small.
-function dictionaryClosure(index: DictionaryIndex, sources: string[]): { name: string; basename: string; source: string }[] {
+function dictionaryClosure(index: DictionaryIndex, sources: string[]): DictionaryFile[] {
   if (!index.size) return [];
   const words = sources.flatMap((source) => source.toUpperCase().match(ABAP_WORD) ?? []);
   // A type pool's types are found without TYPE-POOLS: SLIS_T_FIELDCAT_ALV
   // loads the type pool SLIS.
   const pending = [...new Set([...words, ...words.map((word) => word.split("_")[0])])];
   const seen = new Set<string>();
-  const files: { name: string; basename: string; source: string }[] = [];
+  const files: DictionaryFile[] = [];
   while (pending.length) {
     const name = pending.pop()!;
     if (seen.has(name)) continue;
@@ -158,10 +185,9 @@ function dictionaryClosure(index: DictionaryIndex, sources: string[]): { name: s
     for (const entry of index.get(name) ?? []) {
       const source = entrySource(entry);
       if (source === undefined) continue;
-      files.push({ name, basename: entry.basename, source });
-      for (const match of source.matchAll(DICTIONARY_REFERENCE)) pending.push(match[1].trim().toUpperCase());
-      if (!/\.abap$/i.test(entry.basename)) continue;
-      for (const word of classDefinition(source).toUpperCase().match(ABAP_WORD) ?? []) pending.push(word);
+      const { names, superclass } = entryOutline(entry, source);
+      files.push({ name, basename: entry.basename, source, superclass });
+      for (const word of names) if (!seen.has(word)) pending.push(word);
     }
   }
   return withoutBrokenClasses(files);
@@ -171,9 +197,9 @@ function dictionaryClosure(index: DictionaryIndex, sources: string[]): { name: s
 // when the report inherits from it or looks up a component through it. A class
 // left out is void instead, as it was before classes were loaded, so loading
 // one never breaks a program that checked without it.
-function withoutBrokenClasses(files: { name: string; basename: string; source: string }[]): { name: string; basename: string; source: string }[] {
+function withoutBrokenClasses(files: DictionaryFile[]): DictionaryFile[] {
   const isClass = (file: { basename: string }) => /\.clas\.abap$/i.test(file.basename);
-  const superclass = new Map(files.filter(isClass).map((file) => [file.name, SUPERCLASS.exec(classDefinition(file.source))?.[1].toUpperCase()]));
+  const superclass = new Map(files.filter(isClass).map((file) => [file.name, file.superclass]));
   const broken = new Set<string>();
   for (let changed = true; changed;) {
     changed = false;

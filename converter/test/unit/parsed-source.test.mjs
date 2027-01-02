@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { Config } from "@abaplint/core";
+import { undeclaredFieldSymbols } from "../../build/src/api.js";
 import { ParsedSource } from "../../build/src/emit/parsed-source.js";
 
 const FILENAME = "zcl_parsed.clas.abap";
@@ -50,4 +52,24 @@ test("parses again when an edit changes the tokens", () => {
 
 test("parses a source with an unknown statement again", () => {
   assert.equal(update(source("    bar foo moo boo."), source("    bar foo", "      moo boo.")), false);
+});
+
+test("its tree finds the same undeclared field symbols as the text", () => {
+  const parsed = new ParsedSource(FILENAME, source("    FIELD-SYMBOLS <ls_a> TYPE i. <ls_a> = 1. <ls_b> = 2."));
+  parsed.update(source("    FIELD-SYMBOLS <ls_a> TYPE i.", "    <ls_a> = 1.", "", "    <ls_b> = 2."));
+  assert.deepEqual(undeclaredFieldSymbols(parsed), [["LS_B", 10]]);
+  assert.deepEqual(undeclaredFieldSymbols(parsed), undeclaredFieldSymbols(parsed.source));
+});
+
+test("is valid only without errors and for the ABAP it was parsed as", () => {
+  const config = Config.getDefault();
+  const raw = config.get();
+  const older = new Config(JSON.stringify({ ...raw, syntax: { ...raw.syntax, version: "v740sp08" } }));
+  const macros = new Config(JSON.stringify({ ...raw, syntax: { ...raw.syntax, globalMacros: ["foo"] } }));
+  const valid = new ParsedSource(FILENAME, source("    lv_a = 1."));
+  assert.equal(valid.isValidFor(config), true);
+  assert.equal(valid.isValidFor(older), false);
+  assert.equal(valid.isValidFor(macros), false);
+  assert.equal(new ParsedSource(FILENAME, source("    bar foo moo boo.")).isValidFor(config), false);
+  assert.equal(new ParsedSource(FILENAME, source("    IF lv_a = 1.")).isValidFor(config), false);
 });
